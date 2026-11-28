@@ -130,8 +130,20 @@ static func rate(run: Dictionary, speed: int) -> float:
 	if bool(run.get("sleeping", false)):
 		return SLEEP_RATE
 	if is_busy(run):
+		# 打水只占十五个游戏分钟。普通速度留出伸手握柄、摇一圈和收手的时间。
+		if speed == 1 and drawing_water(run.busy):
+			return minf(BUSY_RATE, water_draw_duration(run.busy) / 3.2)
 		return maxf(base, BUSY_RATE)
 	return base
+
+
+static func drawing_water(job: Dictionary) -> bool:
+	return job.get("kind") == "water" or (job.get("kind") == "chore" and job.get("data", {}).get("id") == "haul_water")
+
+
+static func water_draw_duration(job: Dictionary) -> int:
+	var end := int(job.end)
+	return maxi(1, end - int(job.get("start", end - int(ACTIONS.water[1]))))
 
 
 ## 到下一个"值得停下来"的时刻还有多少分钟：天黑、烧炭、宵禁、尸潮、溃兵、夜战轮次、天亮。

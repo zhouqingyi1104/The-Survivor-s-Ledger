@@ -220,7 +220,7 @@ static func _build_guest(parent: Node3D) -> Dictionary:
 	zhou.setup("villager")
 	K.collider(talk, Vector3(0.8, 1.8, 0.8), Vector3(0, 0.9, 0), {"spot": "guest_talk"})
 	K.text3d(talk, "老周", Vector3(0, 2.2, 0), 48, Color("#f2d89c"))
-	return {"root": root, "floor_exit": exit, "guest_talk": talk, "repaired_wall": repaired}
+	return {"root": root, "floor_exit": exit, "guest_talk": talk, "zhou": zhou, "repaired_wall": repaired}
 
 static func spawn(floor_id: String) -> Vector3:
 	return ORIGINS.get(floor_id, Vector3.ZERO) + Vector3(0, 0, 1.5)

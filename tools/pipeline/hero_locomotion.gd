@@ -27,6 +27,19 @@ func _bake() -> void:
 	var target_player: AnimationPlayer = target.find_child("AnimationPlayer", true, false)
 	var from_path := player.get_node(player.root_node).get_path_to(from)
 	var to_path := target_player.get_node(target_player.root_node).get_path_to(to)
+	var stature := _leg_length(to, "mixamorig_LeftUpLeg", "mixamorig_LeftFoot") / _leg_length(from, "thigh_l", "foot_l")
+	var library := AnimationLibrary.new()
+	for name in ["Walk", "Jog_Fwd", "Sprint"]:
+		var clip := player.get_animation(name)
+		var output := retarget(clip, from_path, to_path, from, to, stature)
+		library.add_animation(name, _fit_stride(output, name, target_player, to))
+	var result := ResourceSaver.save(library, OUTPUT, ResourceSaver.FLAG_COMPRESS)
+	source.free()
+	target.free()
+	quit(0 if result == OK else 1)
+
+
+static func bone_map() -> Dictionary:
 	var mapping := {"pelvis": "Hips", "spine_01": "Spine", "spine_02": "Spine1",
 		"spine_03": "Spine2", "neck_01": "Neck", "Head": "Head"}
 	for side in ["l", "r"]:
@@ -36,39 +49,36 @@ func _bake() -> void:
 		for finger: String in ["thumb", "index", "middle", "ring", "pinky"]:
 			for joint in range(1, 4):
 				mapping["%s_%02d_%s" % [finger, joint, side]] = prefix + "Hand" + finger.capitalize() + str(joint)
-	var stature := _leg_length(to, "mixamorig_LeftUpLeg", "mixamorig_LeftFoot") / _leg_length(from, "thigh_l", "foot_l")
-	var library := AnimationLibrary.new()
-	for name in ["Walk", "Jog_Fwd", "Sprint"]:
-		var clip := player.get_animation(name)
-		var output := Animation.new()
-		output.length = clip.length
-		output.loop_mode = Animation.LOOP_LINEAR
-		for bone: String in mapping:
-			var target_bone := "mixamorig_" + str(mapping[bone])
-			var src := from.find_bone(bone)
-			var dst := to.find_bone(target_bone)
-			assert(src >= 0 and dst >= 0, "Missing bone: " + bone + "/" + target_bone)
-			var input_track := clip.find_track(NodePath("%s:%s" % [from_path, bone]), Animation.TYPE_ROTATION_3D)
-			var out_track := output.add_track(Animation.TYPE_ROTATION_3D)
-			output.track_set_path(out_track, NodePath("%s:%s" % [to_path, target_bone]))
-			var src_rest := from.get_bone_rest(src).basis.get_rotation_quaternion()
-			var dst_rest := to.get_bone_rest(dst).basis.get_rotation_quaternion()
-			# A rotation relative to rest must first be expressed in the receiving bone's axes.
-			# The target Armature rotates X by 90 degrees and stores distances in centimetres.
-			var space := (_world_rest(to, dst).basis.orthonormalized().inverse() * _world_rest(from, src).basis.orthonormalized()).get_rotation_quaternion()
-			if input_track < 0:
-				output.rotation_track_insert_key(out_track, 0.0, dst_rest)
-			else:
-				for key in clip.track_get_key_count(input_track):
-					var delta: Quaternion = src_rest.inverse() * clip.track_get_key_value(input_track, key)
-					var rotation := (dst_rest * space * delta * space.inverse()).normalized()
-					output.rotation_track_insert_key(out_track, clip.track_get_key_time(input_track, key), rotation)
-		_bake_hips(clip, output, from_path, to_path, from, to, stature)
-		library.add_animation(name, _fit_stride(output, name, target_player, to))
-	var result := ResourceSaver.save(library, OUTPUT, ResourceSaver.FLAG_COMPRESS)
-	source.free()
-	target.free()
-	quit(0 if result == OK else 1)
+	return mapping
+
+
+static func retarget(clip: Animation, from_path: NodePath, to_path: NodePath, from: Skeleton3D, to: Skeleton3D, stature: float) -> Animation:
+	var mapping := bone_map()
+	var output := Animation.new()
+	output.length = clip.length
+	output.loop_mode = clip.loop_mode
+	for bone: String in mapping:
+		var target_bone := "mixamorig_" + str(mapping[bone])
+		var src := from.find_bone(bone)
+		var dst := to.find_bone(target_bone)
+		assert(src >= 0 and dst >= 0, "Missing bone: " + bone + "/" + target_bone)
+		var input_track := clip.find_track(NodePath("%s:%s" % [from_path, bone]), Animation.TYPE_ROTATION_3D)
+		var out_track := output.add_track(Animation.TYPE_ROTATION_3D)
+		output.track_set_path(out_track, NodePath("%s:%s" % [to_path, target_bone]))
+		var src_rest := from.get_bone_rest(src).basis.get_rotation_quaternion()
+		var dst_rest := to.get_bone_rest(dst).basis.get_rotation_quaternion()
+		# A rotation relative to rest must first be expressed in the receiving bone's axes.
+		# The target Armature rotates X by 90 degrees and stores distances in centimetres.
+		var space := (_world_rest(to, dst).basis.orthonormalized().inverse() * _world_rest(from, src).basis.orthonormalized()).get_rotation_quaternion()
+		if input_track < 0:
+			output.rotation_track_insert_key(out_track, 0.0, dst_rest)
+		else:
+			for key in clip.track_get_key_count(input_track):
+				var delta: Quaternion = src_rest.inverse() * clip.track_get_key_value(input_track, key)
+				var rotation := (dst_rest * space * delta * space.inverse()).normalized()
+				output.rotation_track_insert_key(out_track, clip.track_get_key_time(input_track, key), rotation)
+	_bake_hips(clip, output, from_path, to_path, from, to, stature)
+	return output
 
 
 ## Sample the feet on the actual target skeleton. During stance the grounded shoe moves
@@ -132,15 +142,15 @@ func _fit_stride(raw: Animation, clip_name: String, player: AnimationPlayer, rig
 	return fitted
 
 
-func _world_rest(skeleton: Skeleton3D, bone: int) -> Transform3D:
+static func _world_rest(skeleton: Skeleton3D, bone: int) -> Transform3D:
 	return skeleton.global_transform * skeleton.get_bone_global_rest(bone)
 
 
-func _leg_length(skeleton: Skeleton3D, hip: String, ankle: String) -> float:
+static func _leg_length(skeleton: Skeleton3D, hip: String, ankle: String) -> float:
 	return _world_rest(skeleton, skeleton.find_bone(hip)).origin.distance_to(_world_rest(skeleton, skeleton.find_bone(ankle)).origin)
 
 
-func _bake_hips(clip: Animation, output: Animation, from_path: NodePath, to_path: NodePath,
+static func _bake_hips(clip: Animation, output: Animation, from_path: NodePath, to_path: NodePath,
 		from: Skeleton3D, to: Skeleton3D, stature: float) -> void:
 	var src := from.find_bone("pelvis")
 	var dst := to.find_bone("mixamorig_Hips")

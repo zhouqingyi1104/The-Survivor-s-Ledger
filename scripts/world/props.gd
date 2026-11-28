@@ -88,8 +88,23 @@ static func _surface(shader: Shader) -> ShaderMaterial:
 	return _surface_materials[shader]
 
 
-static func well(parent: Node3D, pos: Vector3) -> Node3D:
-	var n := K.node(parent, pos)
+class Windlass extends Node3D:
+	const AXIS := Vector3(0, 1.36, -0.07)
+	var spindle: Node3D
+	var rope: MeshInstance3D
+	var pail: Node3D
+
+	func draw_water(phase: float, progress: float) -> void:
+		spindle.rotation.x = TAU * phase
+		pail.position.y = lerpf(0.47, 0.99, progress)
+		var bottom := pail.position.y + 0.125
+		rope.position.y = (AXIS.y + bottom) * 0.5
+		rope.scale.y = AXIS.y - bottom
+
+static func well(parent: Node3D, pos: Vector3) -> Windlass:
+	var n := Windlass.new()
+	n.position = pos
+	parent.add_child(n)
 	var masonry := SurfaceTool.new()
 	masonry.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for course in 3:
@@ -105,8 +120,8 @@ static func well(parent: Node3D, pos: Vector3) -> Node3D:
 	for sx in [-1, 1]:
 		K.box(n, Vector3(0.16, 1.75, 0.19), K.WOOD, Vector3(sx * 0.73, 0.88, -0.07))
 		K.box(n, Vector3(0.19, 0.075, 0.22), iron, Vector3(sx * 0.73, 1.67, -0.07))
-		K.box(n, Vector3(0.18, 0.19, 0.21), Color("#59432e"), Vector3(sx * 0.73, 1.47, -0.07))
-	var axle := Vector3(0, 1.49, -0.07)
+		K.box(n, Vector3(0.18, 0.19, 0.21), Color("#59432e"), Windlass.AXIS + Vector3.RIGHT * sx * 0.73)
+	n.spindle = K.node(n, Windlass.AXIS)
 	if _well_timber == null:
 		_well_timber = K.Assets.pbr_unique("brown_planks_09", 1.0, Color("#c9ac85"))
 		if _well_timber == null:
@@ -117,7 +132,7 @@ static func well(parent: Node3D, pos: Vector3) -> Node3D:
 		_well_timber.normal_scale = 0.45
 	var barrel := _turned_vessel(PackedVector2Array([Vector2(0.001, 0), Vector2(0.115, 0),
 		Vector2(0.135, 0.025), Vector2(0.135, 1.875), Vector2(0.115, 1.90), Vector2(0.001, 1.90)]), true)
-	K._mesh(n, barrel, _well_timber, axle + Vector3(0.95, 0, 0), Vector3(0, 0, 90))
+	K._mesh(n.spindle, barrel, _well_timber, Vector3(0.95, 0, 0), Vector3(0, 0, 90))
 	var hemp := K.mat(Color("#a18359"), 0.94)
 	var coil := TorusMesh.new()
 	coil.inner_radius = 0.121
@@ -125,23 +140,27 @@ static func well(parent: Node3D, pos: Vector3) -> Node3D:
 	coil.rings = 16
 	coil.ring_segments = 6
 	for turn in 8:
-		K._mesh(n, coil, hemp, axle + Vector3(-0.173 + 0.044 * turn, 0, 0), Vector3(0, 0, 87))
+		K._mesh(n.spindle, coil, hemp, Vector3(-0.173 + 0.044 * turn, 0, 0), Vector3(0, 0, 87))
 	for sx in [-1, 1]:
-		K.cyl(n, 0.153, 0.153, 0.075, iron, axle + Vector3(sx * 0.54, 0, 0), Vector3(0, 0, 90), 18)
-	K.box(n, Vector3(0.024, 0.65, 0.024), hemp, Vector3(0.12, 1.16, 0.065))
-	K.box(n, Vector3(0.10, 0.34, 0.075), K.WOOD, axle + Vector3(0.93, -0.15, 0))
-	K.cyl(n, 0.045, 0.045, 0.22, K.WOOD_LIGHT, axle + Vector3(1.0, -0.30, 0), Vector3(0, 0, 90))
-	var pail := Vector3(0.12, 0.78, 0.065)
+		K.cyl(n.spindle, 0.153, 0.153, 0.075, iron, Vector3(sx * 0.54, 0, 0), Vector3(0, 0, 90), 18)
+	K.box(n.spindle, Vector3(0.10, 0.34, 0.075), K.WOOD, Vector3(0.93, -0.15, 0))
+	K.cyl(n.spindle, 0.045, 0.045, 0.22, K.WOOD_LIGHT, Vector3(1.0, -0.30, 0), Vector3(0, 0, 90))
+	n.rope = K.box(n, Vector3(0.024, 1.0, 0.024), hemp, Vector3(0.12, 0.0, 0.065))
+	n.pail = K.node(n, Vector3(0.12, 0.0, 0.065))
 	var bucket := _turned_vessel(PackedVector2Array([Vector2(0.131, 0), Vector2(0.17, 0.26),
 		Vector2(0.168, 0.27), Vector2(0.149, 0.27), Vector2(0.109, 0.035), Vector2(0.001, 0.035)]), true)
-	K._mesh(n, bucket, _well_timber, pail - Vector3.UP * 0.135)
+	K._mesh(n.pail, bucket, _well_timber, Vector3.DOWN * 0.135)
 	for y in [-0.08, 0.072]:
 		var radius: float = 0.15 + 0.15 * y
 		var band := _turned_vessel(PackedVector2Array([Vector2(radius + 0.005, 0),
 			Vector2(radius + 0.009, 0.023), Vector2(radius + 0.002, 0.024)]))
-		K._mesh(n, band, iron, pail + Vector3.UP * (y - 0.012))
+		K._mesh(n.pail, band, iron, Vector3.UP * (y - 0.012))
+	House.finish_joinery(n.spindle)
+	K.merge_static(n.spindle, [])
+	K.merge_static(n.pail, [])
 	House.finish_joinery(n)
-	K.merge_static(n, [])
+	K.merge_static(n, [n.spindle, n.rope, n.pail])
+	n.draw_water(0.0, 0.0)
 	return n
 
 

@@ -1248,6 +1248,24 @@
       "success_regex": "(?m)^\\[night_music\\] [1-9][0-9]* 项检查，完成 10/10，失败 0 处\\r?$"
     },
     {
+      "id": "daily_acting",
+      "entry": "tests/daily_acting.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[daily_acting\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "npc_scene_motion",
+      "entry": "tests/npc_scene_motion.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[npc_scene_motion\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "player_motion",
       "entry": "tests/player_motion.tscn",
       "kind": "scene",
@@ -1263,7 +1281,7 @@
       "tier": "full",
       "mode": "headless",
       "timeout_seconds": 180,
-      "success_regex": "(?m)^Player animation: 18 cases, 0 failures\\r?$"
+      "success_regex": "(?m)^Player animation: 18 movement cases and 30 daily action cases, 0 failures\\r?$"
     },
     {
       "id": "sim_test",

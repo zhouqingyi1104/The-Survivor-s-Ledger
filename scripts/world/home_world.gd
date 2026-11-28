@@ -41,7 +41,7 @@ const SOLE_SAMPLES := [Vector3.ZERO, Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), 
 ## 可交互物：名称、站位（人走到哪儿做事）、头顶标签的位置
 const SPOTS := {
 	"shrine":  {"name": "神龛",   "stand": Vector3(0, 0, -6.0),    "tag": Vector3(0, 2.9, -7.4)},
-	"well":    {"name": "水井",   "stand": Vector3(-3.0, 0, 0.1),  "tag": Vector3(-3.0, 2.6, 1.5)},
+	"well":    {"name": "水井",   "stand": Vector3(-1.72, 0, 1.61), "focus": Vector3(-2.0, 1.36, 1.61), "tag": Vector3(-3.0, 2.6, 1.5)},
 	"garden":  {"name": "菜畦",   "stand": Vector3(3.5, 0, -0.1),  "tag": Vector3(3.5, 1.4, 2.3)},
 	"gate":    {"name": "大门",   "stand": Vector3(0, 0, 5.8),     "tag": Vector3(0, 3.9, 7.0)},
 	"neighbor_home": {"name": "西邻院墙", "stand": Vector3(-8.9, 0, 3.6), "tag": Vector3(-9.65, 2.4, 3.6)},
@@ -70,6 +70,7 @@ var _side_stage := ""
 var _side_lantern := {}
 var _floor := "courtyard"
 var _floor_rooms := {}
+var _conversation := preload("res://scripts/world/scene_conversation.gd").new()
 # 只给可见人物找鞋下的地面。碰撞和导航继续用各层平整的通行面。
 var _foot_surfaces := {}
 var _last_foot_point := Vector3.INF
@@ -370,6 +371,9 @@ func set_floor(id: String) -> void:
 		_outside_visibility.clear()
 	for floor_id in _floor_rooms:
 		_floor_rooms[floor_id].root.visible = floor_id == _floor
+	if _floor == "guest_zhou":
+		var zhou: Figure = _floor_rooms.guest_zhou.zhou
+		zhou.global_position.y = walking_height(zhou.global_position)
 	_refresh_room_spots()
 
 
@@ -408,6 +412,19 @@ func to_floor_local(p: Vector3) -> Vector3:
 
 func floor_spawn(id: String) -> Vector3:
 	return SPAWN if id == "courtyard" else FloorWorld.spawn(id)
+
+
+func update_conversation(id: String, listener: Vector3, delta: float) -> Vector3:
+	var actor: Figure
+	if id == "guest_talk" and _floor == "guest_zhou":
+		actor = _floor_rooms.guest_zhou.zhou
+	elif id == ChronicleVisitor.SPOT and _floor == "courtyard":
+		var visitor: ChronicleVisitor = spot_nodes.get(id)
+		if visitor != null: actor = visitor.actor
+	elif id == "case_work" and _floor == "courtyard" and _dynamic.case_work.get_child_count() > 0:
+		var station: CaseScene = _dynamic.case_work.get_child(0)
+		actor = station.partner
+	return _conversation.update(actor, listener, delta)
 
 
 func spot_info(id: String) -> Dictionary:
@@ -1024,6 +1041,13 @@ func set_time(run: Dictionary) -> void:
 	CourtyardWork.sync_letter(_dynamic.lane_letter, run)
 	_sync_chronicle_guest(run)
 	_sync_case_work(run)
+	if _floor == "courtyard":
+		var visitor: ChronicleVisitor = spot_nodes.get(ChronicleVisitor.SPOT)
+		if visitor != null:
+			visitor.actor.global_position.y = walking_height(visitor.actor.global_position)
+		if _dynamic.case_work.get_child_count() > 0:
+			var station: CaseScene = _dynamic.case_work.get_child(0)
+			station.partner.global_position.y = walking_height(station.partner.global_position)
 	var cold := int(State.weather(run).cold) if int(run.get("pday", 0)) > 0 else 10
 	var snow := 250 + cold * 30
 	var c := Post.clock(run) if run.has("t") else 720

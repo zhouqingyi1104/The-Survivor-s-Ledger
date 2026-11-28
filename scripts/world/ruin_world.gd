@@ -24,6 +24,7 @@ var player_ref: Node3D
 var _spots := []
 var _wanderers := []
 var _hunter: Node3D
+var _conversation := preload("res://scripts/world/scene_conversation.gd").new()
 # Each site is a different connected footprint. The last cell is a dead-end
 # behind the gate, so the locked area cannot be reached by walking around it.
 const CELL := 6.0
@@ -213,7 +214,9 @@ func setup(pid: String, spots: Array) -> void:
 		f.hopping = true
 		f.speed_scale = 0.7
 		f.position = Vector3(-6 + k * 5.0, 0, -8.5)
-		_wanderers.append({"fig": f, "dir": 1.0 if k % 2 == 0 else -1.0})
+		var dir := 1.0 if k % 2 == 0 else -1.0
+		f.face(Vector3.RIGHT * dir)
+		_wanderers.append({"fig": f, "dir": dir})
 
 
 func _room() -> void:
@@ -522,6 +525,14 @@ func spot_position(idx: int) -> Vector3:
 	return _spot_positions[idx]
 
 
+func update_conversation(idx: int, listener: Vector3, delta: float) -> Vector3:
+	var actor: Figure
+	if idx >= 0 and idx < _spots.size():
+		var scene: CaseScene = _spots[idx].case_scene
+		if scene != null: actor = scene.partner
+	return _conversation.update(actor, listener, delta)
+
+
 func nearest(pos: Vector3) -> int:
 	var flat := Vector3(pos.x, 0, pos.z)
 	if flat.distance_to(ENTRY) < 1.6 and _visible_from(flat, ENTRY): return -2
@@ -567,10 +578,10 @@ func _process(delta: float) -> void:
 		f.position.x += w.dir * delta * 1.2
 		if absf(f.position.x) > 9.0:
 			w.dir = -w.dir
-		f.rotation.y = PI / 2.0 if w.dir > 0 else -PI / 2.0
+		f.face_travel(Vector3.RIGHT * float(w.dir), delta)
 	if _hunter != null and player_ref != null:
 		var to := player_ref.global_position - _hunter.position
 		to.y = 0
 		if to.length() > 0.9:
 			_hunter.position += to.normalized() * delta * 3.2
-			_hunter.face(to, 1.0)
+			_hunter.face_travel(to, delta)

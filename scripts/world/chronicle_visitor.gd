@@ -24,6 +24,7 @@ const PEOPLE := {
 var event_id := ""
 var caption := ""
 var tag := Vector3.ZERO
+var actor: Figure
 
 
 static func spawn_actor(parent: Node3D, person: String) -> Figure:
@@ -44,7 +45,7 @@ func setup(event: Dictionary) -> void:
 	position = PLACE
 	var height := float(look[3])
 	tag = PLACE + Vector3.UP * (2.05 * height)
-	var actor := spawn_actor(self, person)
+	actor = spawn_actor(self, person)
 	actor.face(STAND - PLACE)
 	match str(look[4]):
 		"bucket":

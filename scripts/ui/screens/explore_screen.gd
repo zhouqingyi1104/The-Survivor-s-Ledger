@@ -35,6 +35,7 @@ var _return_button: Button
 var _work_label: Label
 var _work_hint := false
 var _budget_label: Label
+var _conversation_idx := -1
 
 
 func build_world() -> void:
@@ -112,12 +113,23 @@ func _process(delta: float) -> void:
 	var job: Dictionary = Game.run.busy
 	var idx := int(job.get("data", {}).get("idx", -1)) if job.get("kind") == "case_search" else -1
 	var investigating: bool = idx >= 0 and idx < Game.run.explore.spots.size() and Game.run.explore.spots[idx].has("side_case")
+	if _conversation_idx >= 0 and (not UI.host.has_modal("side_case_site") or investigating or _fleeing):
+		_conversation_idx = -1
+	var partner: Vector3 = world.update_conversation(_conversation_idx, player.global_position, delta)
+	player.figure.set_conversation(partner != Vector3.INF)
+	if partner != Vector3.INF:
+		player.face_point(partner)
 	player.enabled = not blocked and not investigating
 	player.figure.working = investigating
+	player.figure.work_aligned = true
 	if investigating:
 		var prop: String = Game.run.explore.spots[idx].prop
 		player.figure.work_anim = RuinWorld.CaseScene.ANIMATIONS.get(prop, "Interact")
-		player.face_point(world.spot_position(idx))
+		var target: Vector3 = world.spot_position(idx)
+		player.face_point(target)
+		var direction := target - player.global_position
+		direction.y = 0.0
+		player.figure.work_aligned = direction.is_zero_approx() or player.figure.global_basis.z.dot(direction.normalized()) > cos(deg_to_rad(12.0))
 	rig.input_enabled = not blocked
 	player.cam_yaw = rig.yaw
 	var feature: String = "" if blocked else world.nearest_feature(player.global_position)
@@ -427,6 +439,7 @@ func search(idx: int) -> void:
 	var spot: Dictionary = ex.spots[idx]
 	if spot.has("side_case"):
 		if not _feature_blocked():
+			_conversation_idx = idx if world.nearest(player.global_position) == idx else -1
 			UI.open_modal("side_case_site", str(spot.name), _case_site_panel.bind(idx, str(spot.side_case)), true, 660)
 		return
 	if spot.done:
@@ -440,6 +453,10 @@ func search(idx: int) -> void:
 			_execute_search(idx, "normal")
 		return
 	_execute_search(idx, "")
+
+
+func conversation_panel(key: String) -> bool:
+	return key == "side_case_site" and _conversation_idx >= 0
 
 
 func _case_site_panel(body: VBoxContainer, idx: int, id: String) -> void:

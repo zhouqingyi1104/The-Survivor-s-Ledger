@@ -14,5 +14,12 @@ Library clips (Walk, Jog_Fwd and Sprint), retargeted to this skeleton.
 They are bundled in assets/models/folk/hero_locomotion.res and can be
 rebuilt from assets/third_party/quaternius/ual/UAL1_Standard.glb using
 tools/pipeline/hero_locomotion.gd. Both character variants share this rig.
+Daily character motion is built from the bundled CC0 Quaternius UAL Idle,
+Idle_Talking, Interact, PickUp_Table, Crouch_Idle and Fixing_Kneeling poses.
+Project-authored edits add listening beats, hand-cranking, cooking, sorting,
+gardening, reading and entry/exit motion. tools/pipeline/daily_actions.gd
+bakes assets/models/folk/daily_quaternius.res and daily_mixamo.res. It also
+extracts the existing ReadingBook geometry in the open Camp_Reading pose
+from moon-motion-v7.glb into assets/models/folk/open_reading_book.res.
 The downloaded MMD archives in output/character-library are NOT these assets
 and are NOT included or cleared for commercial game distribution.

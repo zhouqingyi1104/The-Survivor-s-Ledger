@@ -30,8 +30,18 @@ const Agenda = preload("res://scripts/core/agenda.gd")
 ## 流速数值在 core（Post.SPEEDS），界面只负责显示与切换
 const SPEED_LABELS := ["Ⅱ", "▶", "▶▶", "▶▶▶"]
 ## 忙什么就放什么动作
-const WORK_ANIMS := {"cook": "Interact", "garden": "Crouch_Idle", "build": "Fixing_Kneeling", "repair": "Fixing_Kneeling",
-	"neighbor_wall": "Fixing_Kneeling", "read": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "PickUp_Table"}
+const WORK_ANIMS := {"cook": "Cook", "garden": "Crouch_Idle", "build": "Fixing_Kneeling", "repair": "Fixing_Kneeling",
+	"neighbor_wall": "Fixing_Kneeling", "fix_furniture": "Fixing_Kneeling", "furnish": "Fixing_Kneeling", "attic_build": "Fixing_Kneeling",
+	"expansion_build": "Fixing_Kneeling", "expansion_clear": "Crouch_Idle", "mend": "Fixing_Kneeling", "ward": "PickUp_Table",
+	"read": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "Water_Draw"}
+const TALK_PANELS := {"chronicle_visitor": "hundred_days", "guest_talk": "neighbor_home", "neighbor_home": "neighbor_home"}
+const CHORE_ANIMS := {
+	"haul_water": "Water_Draw", "melt_snow": "Cook", "ginger_tea": "Cook", "practice_cook": "Cook",
+	"pickle_veg": "PickUp_Table", "study_craft": "Sitting_Idle", "draw_map": "Spell_Simple_Idle",
+	"write_letter": "Spell_Simple_Idle", "copy_sutra": "Spell_Simple_Idle", "share_bread": "PickUp_Table",
+	"gather_twigs": "Crouch_Idle", "till_soil": "Crouch_Idle", "cover_crops": "Crouch_Idle",
+	"shore_up": "Fixing_Kneeling", "thicken_door": "Fixing_Kneeling", "build_kang": "Fixing_Kneeling",
+}
 ## 打更：戌时一更（19:00）敲一下……寅时五更（3:00）敲五下，先一声更鼓
 const WATCHES := {19: 1, 21: 2, 23: 3, 1: 4, 3: 5}
 ## 忙什么出什么声：[开工时, 忙的时候每隔一会儿, 间隔秒]
@@ -58,6 +68,7 @@ var _hover_node: Node3D
 var _pending := Callable()
 var _pending_spot := ""
 var _pending_stand := Vector3.ZERO
+var _conversation_spot := ""
 ## HUD 上的快捷键提示（动作名 → 那个显示键名的 Label）。改键后 refresh_key_hints 刷新。
 var _key_hints: Dictionary = {}
 var _acc := 0.0
@@ -116,6 +127,7 @@ func build_overlay() -> void:
 
 func sync_world() -> void:
 	if _show == null:
+		var loaded := not is_same(world._current_run, Game.run)
 		_sync_floor()
 		# 回溯或读取旧档会关上侧墙；取消旧路径并把墙外的人送回院内。
 		if world._side_stage == "complete" and not Expansion.complete(Game.run):
@@ -127,6 +139,13 @@ func sync_world() -> void:
 				player.global_position = HomeWorld.SPAWN
 				player.velocity = Vector3.ZERO
 		world.sync(Game.run)
+		# 存档保留任务进度，进院时人物也应在先前的井柄边。
+		if loaded and world._floor == "courtyard" and Post.drawing_water(Game.run.busy):
+			var well: Dictionary = HomeWorld.SPOTS.well
+			player.stop()
+			player.position = well.stand
+			player.figure.face(well.focus - well.stand)
+			rig.snap()
 		world.show_fight(Game.run.get("fight", {}))
 
 
@@ -150,6 +169,7 @@ func _sync_floor() -> void:
 	elif target == "courtyard" and world._floor != "courtyard" and is_equal_approx(rig.dist, ROOM_DISTANCE):
 		rig.dist = COURTYARD_DISTANCE
 	world.set_floor(target)
+	_conversation_spot = ""
 	player.global_position = world.floor_spawn(target)
 	player.velocity = Vector3.ZERO
 	rig.snap()
@@ -179,6 +199,8 @@ func _process(delta: float) -> void:
 	world.update_roofs(player.global_position)
 	player.figure.step_sound = "step_wood" if world.indoors(player.global_position) else "step_stone"
 	_update_pose(run)
+	_update_conversation(delta)
+	_update_well(run)
 	_work_sounds(run, delta)
 	_night_sounds(run, delta)
 	_update_hover(ui_blocked)
@@ -420,6 +442,8 @@ func _update_pose(run: Dictionary) -> void:
 		fig.work_anim = WORK_ANIMS.get(run.busy.kind, "Interact")
 		if run.busy.kind == "case_work":
 			fig.work_anim = preload("res://scripts/world/side_case_scene.gd").ANIMATIONS.get(run.busy.get("data", {}).get("prop", ""), "Interact")
+		elif run.busy.kind == "chore":
+			fig.work_anim = CHORE_ANIMS.get(run.busy.data.get("id", ""), "Interact")
 	if not resting:
 		if fig.lying:
 			fig.lying = false
@@ -998,18 +1022,14 @@ func do_at(id: String, cb: Callable) -> void:
 		return
 	var stand: Vector3 = info.stand
 	var flat := Vector3(player.global_position.x, 0, player.global_position.z)
-	if flat.distance_to(stand) < 0.8:
-		player.stop()
-		_pending = Callable()
-		_pending_spot = ""
-		_face(id)
-		cb.call()
-		return
 	_pending = cb
 	_pending_spot = id
 	_pending_stand = stand
+	# 家具前已经伸手可及就原地转身；井柄的位置固定，需要走到把手旁。
+	if id != "well" and flat.distance_to(Vector3(stand.x, 0, stand.z)) < 0.55:
+		stand = player.global_position
 	world.prepare_navigation()
-	player.walk_to(stand)
+	player.walk_to(stand, info.get("focus", info.tag))
 
 
 func _on_arrived() -> void:
@@ -1022,20 +1042,44 @@ func _on_arrived() -> void:
 	if _pending_spot == "floor_use" and not info.is_empty() and not _pending_stand.is_equal_approx(info.stand):
 		do_at(_pending_spot, cb)
 		return
-	if info.is_empty() or Vector2(player.global_position.x - info.stand.x, player.global_position.z - info.stand.z).length() >= 1.0:
+	var reach := 0.12 if _pending_spot == "well" else 0.75
+	if info.is_empty() or Vector2(player.global_position.x - info.stand.x, player.global_position.z - info.stand.z).length() >= reach:
+		_pending_spot = ""
 		Game.toast.emit("走不到那里，请调整摆放或清出通路。")
 		return
-	_face(_pending_spot)
+	var spot := _pending_spot
+	_pending_spot = ""
+	player.face_point(info.get("focus", info.tag))
+	_conversation_spot = spot if TALK_PANELS.has(spot) else ""
 	cb.call()
 
 
-func _face(id: String) -> void:
-	if id == "":
+func conversation_panel(key: String) -> bool:
+	return not _conversation_spot.is_empty() and TALK_PANELS.get(_conversation_spot) == key
+
+
+func _update_conversation(delta: float) -> void:
+	if not _conversation_spot.is_empty() and (UI.host == null or not UI.host.has_modal(TALK_PANELS[_conversation_spot])):
+		_conversation_spot = ""
+	var target: Vector3 = world.update_conversation(_conversation_spot, player.global_position, delta)
+	if target != Vector3.INF:
+		player.face_point(target)
+	player.figure.set_conversation(target != Vector3.INF or _conversation_spot == "neighbor_home")
+
+
+func _update_well(run: Dictionary) -> void:
+	var well: HomeWorld.Props.Windlass = world.spot_nodes.get("well")
+	if well == null or world._floor != "courtyard":
 		return
-	var info := _spot_info(id)
-	if info.is_empty():
-		return
-	player.face_point(info.tag)
+	if Post.drawing_water(run.busy):
+		var duration := Post.water_draw_duration(run.busy)
+		var progress := clampf(1.0 - (float(run.busy.end - run.t) - _acc) / duration, 0.0, 1.0)
+		# 先握柄收紧绳子，桶随第一圈离开水面。
+		well.draw_water(maxf(0.0, player.figure.work_phase()), smoothstep(0.14, 1.0, progress))
+	elif run.well_used and not is_equal_approx(well.pail.position.y, 0.99):
+		well.draw_water(well.spindle.rotation.x / TAU, 1.0)
+	elif not run.well_used and not is_equal_approx(well.pail.position.y, 0.47):
+		well.draw_water(0.0, 0.0)
 
 
 func begin_case_work(id: String, choice: String) -> void:

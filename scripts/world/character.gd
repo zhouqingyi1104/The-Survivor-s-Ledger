@@ -9,6 +9,9 @@ const Gear = preload("res://scripts/world/character_gear.gd")
 const WEAVE := preload("res://assets/models/folk/dyed_weave.png")
 const WEAVE_NORMAL := preload("res://assets/models/folk/dyed_weave_normal.png")
 const HERO_LOCOMOTION := preload("res://assets/models/folk/hero_locomotion.res")
+const DAILY_QUATERNIUS := preload("res://assets/models/folk/daily_quaternius.res")
+const DAILY_MIXAMO := preload("res://assets/models/folk/daily_mixamo.res")
+const OPEN_BOOK := preload("res://assets/models/folk/open_reading_book.res")
 
 const BODIES := {
 	"male_short": "res://assets/models/characters/male_short.glb",
@@ -77,6 +80,7 @@ var force_body := ""
 var moving := false
 var hopping := false
 var working := false
+var work_aligned := true
 var lying := false
 var speed_scale := 1.0
 ## 实际移动速度（米/秒）。不设（< 0）就按每帧位置变化自己量。
@@ -101,6 +105,11 @@ var _last_pos := Vector3.INF
 var _measured := 0.0
 var _step_phase := -1
 var _hero_gaits := false
+var _in_conversation := false
+var _work_occlusion := false
+var _xray_materials: Array[BaseMaterial3D] = []
+var _reading_book: MeshInstance3D
+var _book_hand := -1
 var _silk_wind := 0.42
 ## 仙气装束的活件，每帧要动
 var _ribbons: Array = []
@@ -153,16 +162,17 @@ func setup(k: String, robe := Color(0, 0, 0, 0)) -> Node3D:
 		_ap.root_node = NodePath("..")
 		_ap.add_animation_library("", _anim_library())
 	_hero_gaits = hero and BODY_RIG.get(_look.body, "q") == "m"
+	_ap.add_animation_library("daily", DAILY_MIXAMO if BODY_RIG.get(_look.body, "q") == "m" else DAILY_QUATERNIUS)
+	_ap.deterministic = true
 	if _hero_gaits:
 		_ap.add_animation_library("locomotion", HERO_LOCOMOTION)
-		# Camp_Idle and the working clips omit the toe and some upper-body tracks.
-		# Blend those bones back to rest when the run finishes.
-		_ap.deterministic = true
 		_rig = _rig.duplicate()
 		_rig.walk = "locomotion/Walk"
 		_rig.jog = "locomotion/Jog_Fwd"
 		_rig.sprint = "locomotion/Sprint"
 	_look.idle = _pick(str(_look.get("idle", "")), "idle")
+	if _look.idle in ["Idle", "Camp_Idle"]:
+		_look.idle = "daily/Idle"
 	_look.walk = _pick(str(_look.get("walk", "")), "walk")
 	# Imported clips (notably Camp_Walk / Camp_Idle) may be one-shot.
 	# These states must keep playing while movement or idle persists.
@@ -181,7 +191,7 @@ func setup(k: String, robe := Color(0, 0, 0, 0)) -> Node3D:
 		var arms := ArmsForward.new()
 		_skel.add_child(arms)
 	_play(_look.get("idle", "Idle"), 0.0)
-	_ap.seek(randf() * 1.0, true)
+	_ap.seek(randf() * _ap.current_animation_length, true)
 	return self
 
 
@@ -496,11 +506,19 @@ func _enable_xray() -> void:
 				mi.set_surface_override_material(s, _xray_mat(mat))
 
 
-static func _xray_mat(mat: BaseMaterial3D) -> BaseMaterial3D:
+func _xray_mat(mat: BaseMaterial3D) -> BaseMaterial3D:
 	var m: BaseMaterial3D = mat.duplicate()
 	m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
 	m.stencil_color = Color(1.0, 0.86, 0.55, 0.5)
+	_xray_materials.append(m)
 	return m
+
+
+func _set_work_occlusion(active: bool) -> void:
+	if _work_occlusion == active: return
+	_work_occlusion = active
+	for mat in _xray_materials:
+		mat.stencil_mode = BaseMaterial3D.STENCIL_MODE_DISABLED if active else BaseMaterial3D.STENCIL_MODE_XRAY
 
 
 func _play(anim: String, blend := 0.2) -> void:
@@ -512,9 +530,54 @@ func _play(anim: String, blend := 0.2) -> void:
 	_ap.play(anim, blend)
 
 
+## The two participants enter opposite halves of the speaking/listening cycle.
+func set_conversation(active: bool) -> void:
+	_in_conversation = active
+
+
+## Phase of the visible work stroke, for tools operated by the hands.
+func work_phase() -> float:
+	if _cur == "daily/TakeGrip" and working and not moving: return 0.0
+	if _ap == null or not working or moving or _cur != "daily/" + work_anim or _ap.current_animation_length <= 0.0:
+		return -1.0
+	return _ap.current_animation_position / _ap.current_animation_length
+
+
+func _work_pose() -> void:
+	var action := "daily/" + work_anim
+	if work_anim in ["Fixing_Kneeling", "Water_Draw"] and _cur != action:
+		var enter := "daily/KneelDown" if work_anim == "Fixing_Kneeling" else "daily/TakeGrip"
+		if _cur != enter:
+			_play(enter, 0.34)
+			return
+		if _ap.is_playing(): return
+	if not _ap.has_animation(action):
+		action = work_anim if _ap.has_animation(work_anim) else "daily/Interact"
+	var blend := 0.52 if work_anim in ["Crouch_Idle", "Sitting_Idle"] else 0.32
+	_play(action, blend)
+
+
+func _show_reading_book(active: bool) -> void:
+	if _reading_book == null:
+		if not active: return
+		_reading_book = MeshInstance3D.new()
+		_reading_book.mesh = OPEN_BOOK
+		_reading_book.rotation.x = -0.42
+		_reading_book.scale = Vector3.ONE * 0.70
+		add_child(_reading_book)
+		_book_hand = _skel.find_bone("mixamorig_LeftHandMiddle1" if _rig.own_dress else "middle_01_l")
+	_reading_book.visible = active
+	if active:
+		var hand := to_local(_skel.to_global(_skel.get_bone_global_pose(_book_hand).origin))
+		_reading_book.position = hand + Vector3(-0.105, 0.014, 0.018)
+
+
 func _process(delta: float) -> void:
 	if _ap == null or _fallen:
 		return
+	var hands_busy := working and work_aligned and not moving and not lying and not hopping
+	if xray: _set_work_occlusion(hands_busy)
+	_show_reading_book(hands_busy and work_anim == "Sitting_Idle")
 	_t += delta * speed_scale
 	_ap.speed_scale = speed_scale
 	_measure(delta)
@@ -541,10 +604,16 @@ func _process(delta: float) -> void:
 			_play(gait[0])
 		_ap.speed_scale = gait[1]
 		_footstep()
-	elif working:
-		_play(_pick(work_anim, "work"))
+	elif working and work_aligned:
+		_work_pose()
+	elif _in_conversation:
+		if _cur != "daily/Talk":
+			_play("daily/Talk", 0.32)
+			if hero: _ap.seek(_ap.current_animation_length * 0.5)
+	elif _cur == "daily/Fixing_Kneeling" or (_cur == "daily/StandUp" and _ap.is_playing()):
+		_play("daily/StandUp", 0.28)
 	else:
-		_play(_look.idle, 0.16 if _hero_gaits else 0.2)
+		_play(_look.idle, 0.34 if _cur.begins_with("daily/") else 0.20)
 		if _hero_gaits: _step_phase = -1
 	_tick_fairy(delta, moving)
 
@@ -608,6 +677,8 @@ func fall() -> void:
 	hopping = false
 	moving = false
 	_fallen = true
+	if xray: _set_work_occlusion(false)
+	_show_reading_book(false)
 	_model.position.y = 0.0
 	_ap.speed_scale = 1.0
 	_cur = _pick("Death01", "death")

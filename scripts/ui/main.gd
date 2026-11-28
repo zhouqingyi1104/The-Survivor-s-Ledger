@@ -185,13 +185,13 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 		m.theme = UI.dark_theme()
 	UI.use_dark(m.dark)
 	UI.full_rect(m)
+	var talking: bool = _screen != null and _screen.has_method("conversation_panel") and _screen.conversation_panel(key) and get_viewport_rect().size.x >= 960
 	var dim := UI.full_rect(ColorRect.new())
-	dim.color = Color(0, 0, 0, 0.42) if m.dark else Color(0.12, 0.09, 0.06, 0.55)
+	dim.color = Color(0, 0, 0, 0.12 if talking else 0.42) if m.dark else Color(0.12, 0.09, 0.06, 0.55)
 	m.add_child(dim)
-	var center := UI.full_rect(CenterContainer.new())
-	m.add_child(center)
 	var outer := UI.vbox(10)
-	outer.custom_minimum_size = Vector2(width, 0)
+	if not talking:
+		outer.custom_minimum_size.x = width
 	var head := UI.hbox(8)
 	head.add_child(_title_slip(title))
 	head.add_child(UI.spacer())
@@ -200,14 +200,33 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 	outer.add_child(head)
 	outer.add_child(UI.sep())
 	m.body = UI.vbox(8)
-	outer.add_child(m.body)
+	if talking:
+		var scroll := ScrollContainer.new()
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		outer.add_child(scroll)
+		m.body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(m.body)
+	else:
+		outer.add_child(m.body)
 	var p := UI.panel(outer)
 	var page_color := Color("#232b28") if m.dark else Color("#f2ead9")
 	var page_edge := Color("#697267") if m.dark else Color("#bca98a")
 	p.add_theme_stylebox_override("panel", UI._box(page_color, page_edge, 1, 0, 10, 12))
 	var frame := ModalFrame.new()
 	frame.add_child(p)
-	center.add_child(frame)
+	if talking:
+		# 留出玩家和街坊所在的画面，长回信在右侧面板内滚动。
+		m.add_child(frame)
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		frame.anchor_left = 0.59
+		frame.offset_top = 14
+		frame.offset_right = -14
+		frame.offset_bottom = -14
+	else:
+		var center := UI.full_rect(CenterContainer.new())
+		m.add_child(center)
+		center.add_child(frame)
 	_modal_layer.add_child(m)
 	_modals[key] = m
 	build.call(m.body)

@@ -24,6 +24,8 @@ var _idx := 0
 var _walk_time := 0.0
 var _stuck_time := 0.0
 var _interaction_facing := Vector3.ZERO
+var _approach_focus := Vector3.INF
+var _settling := false
 
 
 func setup(kind: String) -> void:
@@ -42,8 +44,10 @@ func setup(kind: String) -> void:
 
 
 ## 寻路走到 pos，到了发 arrived。导航网格还没烘好时就直线走。
-func walk_to(pos: Vector3) -> void:
+func walk_to(pos: Vector3, focus := Vector3.INF) -> void:
 	_goal = pos
+	_approach_focus = focus
+	_settling = false
 	_auto = true
 	_walk_time = 0.0
 	_stuck_time = 0.0
@@ -54,6 +58,8 @@ func walk_to(pos: Vector3) -> void:
 
 func stop() -> void:
 	_auto = false
+	_settling = false
+	_approach_focus = Vector3.INF
 	_interaction_facing = Vector3.ZERO
 	velocity.x = 0.0
 	velocity.z = 0.0
@@ -86,6 +92,7 @@ func _physics_process(delta: float) -> void:
 	var target_speed := SPEED
 	if dir.length() > 0.1:
 		_auto = false
+		_settling = false
 	elif _auto and enabled:
 		_walk_time += delta
 		# 拐角要走到一个物理步长内再转向，否则会抄进家具的碰撞角。
@@ -94,13 +101,18 @@ func _physics_process(delta: float) -> void:
 			_idx += 1
 		# 到了；或者被挡住一秒多没挪窝、走了太久，就地算到
 		var remaining := _flat_dist(_goal)
-		if remaining < ARRIVAL_RADIUS or _stuck_time > 1.2 or _walk_time > 10.0:
+		var radius := ARRIVAL_RADIUS if _approach_focus == Vector3.INF else 0.04
+		var stalled := _stuck_time > 1.2 or _walk_time > 10.0
+		var walk_finished := _approach_focus == Vector3.INF and (remaining < radius or stalled)
+		if walk_finished or (stalled and remaining >= 0.75):
 			stop()
 			arrived.emit()
+		elif _settling or remaining < radius or stalled:
+			_settling = true
 		else:
 			var next := _path[_idx]
 			dir = Vector3(next.x - global_position.x, 0, next.z - global_position.z).normalized()
-			target_speed = minf(SPEED, sqrt(2.0 * BRAKING * maxf(remaining - ARRIVAL_RADIUS + 0.02, 0.0)))
+			target_speed = minf(SPEED, sqrt(2.0 * BRAKING * maxf(remaining - radius + 0.02, 0.0)))
 			if _idx < _path.size() - 1:
 				var next_leg := _path[_idx + 1] - next
 				next_leg.y = 0
@@ -108,7 +120,7 @@ func _physics_process(delta: float) -> void:
 					target_speed = minf(target_speed, sqrt(1.0 + 2.0 * BRAKING * _flat_dist(next)))
 	var planar := Vector3(velocity.x, 0.0, velocity.z)
 	var target := dir * target_speed
-	var rate := BRAKING if target.is_zero_approx() or planar.dot(target) < 0.0 else ACCELERATION
+	var rate := BRAKING if target.length_squared() < planar.length_squared() or planar.dot(target) < 0.0 else ACCELERATION
 	planar = planar.move_toward(target, rate * delta) if enabled else Vector3.ZERO
 	velocity.x = planar.x
 	velocity.z = planar.z
@@ -123,7 +135,16 @@ func _physics_process(delta: float) -> void:
 		_stuck_time = _stuck_time + delta if travel.length() < planar.length() * 0.2 else 0.0
 	figure.move_speed = travel.length()
 	figure.moving = figure.move_speed > 0.06 and enabled
-	if figure.moving:
+	if _settling:
+		face_point(_approach_focus)
+		figure.face_travel(_interaction_facing, delta)
+		var facing := _interaction_facing.is_zero_approx() or figure.global_basis.z.dot(_interaction_facing.normalized()) > cos(deg_to_rad(8.0))
+		if not figure.moving and facing and enabled:
+			var focus := _approach_focus
+			stop()
+			face_point(focus)
+			arrived.emit()
+	elif figure.moving:
 		_interaction_facing = Vector3.ZERO
 		var heading := dir if dir.dot(travel) < 0.0 else travel
 		figure.face_travel(heading, delta)

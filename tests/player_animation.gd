@@ -94,14 +94,15 @@ func _ready() -> void:
 			for joint: String in idle_rotations:
 				var a: Quaternion = idle_rotations[joint]
 				check(a.angle_to(after_stop[joint]) < deg_to_rad(1.0), "%s kept its running %s pose after stopping" % [body, joint])
+		check_daily_actions(figure, body)
 		player.queue_free()
 		await get_tree().process_frame
 	keys([])
-	print("Player animation: 18 cases, %d failures" % failures)
+	print("Player animation: 18 movement cases and 30 daily action cases, %d failures" % failures)
 	get_tree().quit(0 if failures == 0 else 1)
 
 
-## Compare the same idle frame on either side of running. Native idle omits these tracks.
+## Compare the same idle frame on either side of running, including the toes and upper spine.
 func sample_idle_joints(ap: AnimationPlayer, skel: Skeleton3D) -> Dictionary:
 	ap.seek(0.23, true)
 	var sample := {}
@@ -164,3 +165,76 @@ func check_shoe_contact(figure: Node3D, body: String) -> void:
 		height_range.x = minf(height_range.x, toe.y)
 		height_range.y = maxf(height_range.y, toe.y)
 	check(height_range.y < 0.06 and height_range.y - height_range.x < 0.025, "%s idle shoe leaves the ground (%s)" % [body, height_range])
+
+## Exercise the live state machine. Sample the second lap, so a one-shot retry or frozen tail cannot pass.
+func check_daily_actions(figure: Node3D, body: String) -> void:
+	var ap: AnimationPlayer = figure._ap
+	var sk: Skeleton3D = figure._skel
+	var mix := body in ["moon", "maid"]
+	var head := sk.find_bone("mixamorig_Head" if mix else "Head")
+	var right := sk.find_bone("mixamorig_RightHandMiddle1" if mix else "middle_01_r")
+	var left := sk.find_bone("mixamorig_LeftHandMiddle1" if mix else "middle_01_l")
+	for action in ["Idle", "Talk", "Interact", "PickUp_Table", "Water_Draw", "Cook", "Spell_Simple_Idle", "Sitting_Idle", "Crouch_Idle", "Fixing_Kneeling"]:
+		figure.working = action not in ["Idle", "Talk"]
+		figure.work_anim = action
+		figure.set_conversation(action == "Talk")
+		var expected: String = "daily/" + action
+		var loop := ap.get_animation(expected)
+		var hand_bounds := [AABB(), AABB()]
+		var head_bounds := AABB()
+		var max_grip_error := 0.0
+		var max_brace_error := 0.0
+		var last_palm := Vector3.INF
+		var max_step := 0.0
+		var held := false
+		var samples := 0
+		for i in ceili((loop.length * 2.0 + 1.35) * 60.0):
+			figure._process(1.0 / 60.0)
+			ap.advance(1.0 / 60.0)
+			if action == "Water_Draw" and ap.current_animation == "daily/TakeGrip":
+				held = held or is_zero_approx(figure.work_phase())
+			if i < ceili((loop.length + 1.3) * 60.0): continue
+			if ap.current_animation != expected: continue
+			var a := figure.to_local(sk.to_global(sk.get_bone_global_pose(left).origin))
+			var b := figure.to_local(sk.to_global(sk.get_bone_global_pose(right).origin))
+			var h := figure.to_local(sk.to_global(sk.get_bone_global_pose(head).origin))
+			if samples == 0:
+				hand_bounds = [AABB(a, Vector3.ZERO), AABB(b, Vector3.ZERO)]
+				head_bounds = AABB(h, Vector3.ZERO)
+			else:
+				max_step = maxf(max_step, last_palm.distance_to(b))
+			last_palm = b
+			samples += 1
+			hand_bounds[0] = hand_bounds[0].expand(a)
+			hand_bounds[1] = hand_bounds[1].expand(b)
+			head_bounds = head_bounds.expand(h)
+			if action == "Water_Draw" and mix:
+				var angle: float = TAU * figure.work_phase()
+				var handle := Vector3(-0.18 - 0.30 * sin(angle), 1.282 - 0.30 * cos(angle), 0.28)
+				max_grip_error = maxf(max_grip_error, b.distance_to(handle))
+				max_brace_error = maxf(max_brace_error, a.distance_to(Vector3(-0.099, 1.22, 0.475)))
+		check(samples > 40 and ap.is_playing(), "%s %s froze before its second lap" % [body, action])
+		var motion := maxf(hand_bounds[0].size.length(), hand_bounds[1].size.length())
+		check(motion > (0.018 if action == "Idle" else 0.10), "%s %s hands frozen: %.3f m" % [body, action, motion])
+		check(max_step < 0.11, "%s %s snapped %.3f m between frames" % [body, action, max_step])
+		if figure._reading_book != null or action == "Sitting_Idle":
+			check(figure._reading_book != null and figure._reading_book.visible == (action == "Sitting_Idle"), body + " has a missing or stale handheld book")
+		if figure.xray:
+			var mode := BaseMaterial3D.STENCIL_MODE_DISABLED if figure.working else BaseMaterial3D.STENCIL_MODE_XRAY
+			check(not figure._xray_materials.is_empty(), body + " has no occlusion materials")
+			for mat: BaseMaterial3D in figure._xray_materials:
+				check(mat.stencil_mode == mode, body + " incorrect hand occlusion on " + action)
+		if action == "Water_Draw" and mix:
+			check(held, body + " turned the well before gripping it")
+			check(head_bounds.position.y > 1.25 and head_bounds.size.y < 0.15, body + " folded its torso while winding")
+			check(max_grip_error < 0.025 and max_brace_error < 0.035, body + " lost contact with the crank or upright")
+			print("%s at the crank: max grip %.3f m, brace %.3f m" % [body, max_grip_error, max_brace_error])
+		if action == "Fixing_Kneeling": check(head_bounds.end.y < 1.16, body + " stood up during the repair loop")
+	figure.working = false
+	figure.set_conversation(false)
+	figure.lying = true
+	for frame in 80:
+		figure._process(1.0 / 60.0)
+		ap.advance(1.0 / 60.0)
+	check(figure._model.rotation_degrees.x < -85.0, body + " did not yield to the lying state")
+	figure.lying = false

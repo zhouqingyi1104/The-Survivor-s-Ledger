@@ -13,6 +13,7 @@ const HomeHouse = preload("res://scripts/world/home_house.gd")
 const Props = preload("res://scripts/world/props.gd")
 const SkyKit = preload("res://scripts/world/sky.gd")
 const Figure = preload("res://scripts/world/character.gd")
+const Customer = preload("res://scripts/world/shop_customer.gd")
 const Pre = preload("res://scripts/core/pre.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Assets = preload("res://scripts/world/assets.gd")
@@ -360,13 +361,11 @@ func sync(run: Dictionary) -> void:
 func _sync_place(run: Dictionary, id: String) -> void:
 	var label: Label3D = _labels[id]
 	var crowd: Node3D = _crowds[id]
-	K.clear(crowd)
 	if id == "home":
 		label.text = "家" + ("（在此）" if run.loc == "home" else "")
 		label.modulate = Color("#f4ead6")
 		return
 	var status := Pre.status(run, id)
-	var cost := Pre.travel_cost(run, id)
 	var here: bool = run.loc == id
 	# 所有铺子都挂两行字会挤成一片（尤其斜着看一排铺子时），所以只有当前所在的那家写全，
 	# 其余只留个名字；字号也收小一点。
@@ -382,16 +381,21 @@ func _sync_place(run: Dictionary, id: String) -> void:
 	var n: int = {"正常": 1, "拥挤": 5, "哄抢": 10, "关门": 0}.get(status, 0)
 	if Pre.shop(id).kind != "goods":
 		n = mini(n, 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(id) + int(run.day)
-	for k in n:
-		var f: Node3D = Figure.new()
+	while crowd.get_child_count() > n:
+		var departing := crowd.get_child(-1)
+		crowd.remove_child(departing)
+		departing.queue_free()
+	for k in range(crowd.get_child_count(), n):
+		var f := Customer.new()
 		crowd.add_child(f)
-		f.setup("villager", Color.from_hsv(rng.randf_range(0.0, 0.15), rng.randf_range(0.2, 0.45), rng.randf_range(0.3, 0.6)))
-		f.position = Vector3(rng.randf_range(-2.8, 2.8), 0, rng.randf_range(-0.8, 1.6))
-		f.rotation.y = rng.randf_range(0, TAU)
-		if status == "哄抢":
-			f.moving = true
+		f.join_shop(id, k, func(local: Vector3) -> float: return _street_height(crowd.transform * local))
+	if n >= 5:
+		var front: Customer = crowd.get_child(1)
+		var next: Customer = crowd.get_child(4)
+		front.wait_with(next, true)
+		next.wait_with(front, false)
+	elif n > 1:
+		(crowd.get_child(1) as Customer).wait_with(null, true)
 
 
 func _street_height(pos: Vector3) -> float:
@@ -436,12 +440,6 @@ func walk(from: String, dest: String) -> void:
 
 
 func _process(delta: float) -> void:
-	var t := Time.get_ticks_msec() / 1000.0
-	for id in _crowds:
-		for node in _crowds[id].get_children():
-			var f = node
-			if f.moving:
-				f.position += Vector3(sin(t * 3.0 + f.get_index()), 0, cos(t * 2.0 + f.get_index())) * delta * 0.6
 	if not walking:
 		walker.face_travel(Vector3(sin(_shop_facing), 0.0, cos(_shop_facing)), delta)
 		return

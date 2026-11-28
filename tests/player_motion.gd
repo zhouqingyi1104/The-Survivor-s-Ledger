@@ -112,17 +112,21 @@ func wall_and_work() -> void:
 	Input.action_release("move_right")
 	player.enabled = true
 	var target := player.global_position + Vector3(2, 0, 2)
+	var focus := target + Vector3.LEFT
 	var arrivals := []
 	player.arrived.connect(func():
 		arrivals.append(player.global_position)
+		check(horizontal_velocity(player).length() <= 0.06, "仍在移动时就伸手开工")
+		var direction := (focus - player.global_position).normalized()
+		check(player.figure.global_basis.z.dot(direction) >= cos(deg_to_rad(8.1)), "还背对工位就开工")
 		player.figure.working = true
 		player.enabled = false)
-	player.walk_to(target)
+	player.walk_to(target, focus)
 	await ticks(180)
 	check(arrivals.size() == 1 and not player.is_walking(), "自动走向工作点未触发一次抵达")
 	if not arrivals.is_empty():
 		var arrived_at: Vector3 = arrivals[0]
-		check(target.distance_to(arrived_at) < 0.6, "未走至工作点便已开工")
+		check(target.distance_to(arrived_at) < 0.08, "未走至工作点便已开工")
 		check(player.global_position.distance_to(arrived_at) < 0.02 and not player.figure.moving, "开工后角色继续滑离操作点")
 	player.queue_free()
 	await ticks(2)
@@ -140,10 +144,10 @@ func villager() -> void:
 	npc.moving = false
 	npc.working = true
 	npc._process(1.0 / 60.0)
-	check(npc._ap.current_animation == "Interact", "街坊工作动作改变")
+	check(npc._ap.current_animation == "daily/Interact" and npc._ap.is_playing(), "街坊没有切换到持续工作动作")
 	npc.working = false
 	npc._process(1.0 / 60.0)
-	check(npc._ap.current_animation == "Idle", "街坊站定后没有恢复待机")
+	check(npc._ap.current_animation == "daily/Idle" and npc._ap.is_playing(), "街坊站定后没有恢复待机")
 	npc.queue_free()
 
 

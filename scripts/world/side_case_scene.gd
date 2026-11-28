@@ -32,7 +32,11 @@ func setup(spot: Dictionary) -> void:
 	partner = Visitor.spawn_actor(self, str(spot.person))
 	partner.position = Vector3(0.86, 0.06, -0.44)
 	partner.face(-partner.position)
-	partner.work_anim = str(ANIMATIONS[prop])
+	# 一人整理桌面，另一人递取物件；主角俯身修查时，同伴蹲在旁边查看。
+	match ANIMATIONS[prop]:
+		"Interact": partner.work_anim = "PickUp_Table"
+		"PickUp_Table": partner.work_anim = "Interact"
+		"Fixing_Kneeling": partner.work_anim = "Crouch_Idle"
 
 
 func sync(working: bool, done: bool, caught: bool) -> void:
