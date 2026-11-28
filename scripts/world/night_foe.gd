@@ -1,7 +1,14 @@
 extends "res://scripts/world/character.gd"
 ## 院门短战的可见角色。坐标和生死由 NightFight 决定，这里只衔接两次快照之间的画面。
 const LANTERN_LAYER := 1 << 18
+const CrowdPose = preload("res://scripts/world/night_crowd_pose.gd")
 static var _indigo: Dictionary = {}
+var _index := 0
+var _crowd: CrowdPose
+var _motion := ""
+var _motion_phase := 0.0
+var _travel_speed := 0.0
+var _stride_phase := 0.0
 var _destination := Vector3.ZERO
 var _anchor := Vector3.ZERO
 var _aim := Vector3.ZERO
@@ -13,11 +20,13 @@ var _recoil := Vector3.ZERO
 var _down_time := -1.0
 var _down_length := 0.0
 var _fall_lift := 0.0
+var _fall_pitch := 0.0
 var _leaving := -1.0
 var _fade_materials: Dictionary = {}
 
 
 func spawn(at: Vector3, aim: Vector3, index: int, already_down: bool) -> void:
+	_index = index
 	global_position = at
 	_anchor = at
 	_destination = at
@@ -41,29 +50,49 @@ func spawn(at: Vector3, aim: Vector3, index: int, already_down: bool) -> void:
 	face(aim - at)
 	speed_scale = 0.88 + 0.06 * (index % 5)
 	if already_down:
-		_drop()
+		fall()
 		_ap.seek(_down_length, true)
 		_ap.pause()
 		_down_time = _down_length
 
 
-func follow(at: Vector3, aim: Vector3, dead: bool) -> void:
+func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void:
 	_destination = at
 	_aim = aim
+	if foe.has("motion") and not _fallen:
+		if _crowd == null: _join_crowd()
+		_motion = str(foe.motion)
+		var duration := float(foe.get("motion_duration", 0.0))
+		_motion_phase = clampf(1.0 - float(foe.get("motion_left", 0.0)) / duration, 0.0, 1.0) if duration > 0.0 else 0.0
 	if dead and not _lethal and not _fallen:
 		# 普通轮询可能先读到死亡；留足挥动前半拍，显式命中通知不会重启这段等待。
 		_lethal = true
 		if _hit_in < 0.0: _hit_in = COMBAT_HIT_BEAT
 
 
+func _join_crowd() -> void:
+	_crowd = CrowdPose.new()
+	_skel.add_child(_crowd)
+	# 先解算个体架势，受击、格挡踉跄仍可覆盖它，最后由倒地动画全身接管。
+	if _night != null: _skel.move_child(_crowd, _night.get_index())
+	_crowd.configure(_index)
+	_arms_forward.active = false
+	_look.idle = "daily/Idle"
+	_look.walk = "Walk_Formal" if _index % 3 == 1 else "Walk"
+	_stride_phase = _crowd.step_phase
+	step_sound = ""
+
+
 func contact(action: String, source: Vector3, dead: bool, delay := COMBAT_HIT_BEAT) -> void:
 	if _fallen: return
+	if _crowd != null: _crowd.contact(action)
 	if action == "hit":
 		_contact_aim = source
 		_lethal = _lethal or dead
 		if _hit_in < 0.0: _hit_in = delay
 	elif not _lethal:
 		_contact_aim = source
+		if _crowd != null and action in ["bite", "miss", "bash"]: return
 		match action:
 			"parry": play_combat("stagger")
 			"bite": play_combat("lunge")
@@ -74,12 +103,15 @@ func leave() -> void:
 	if _leaving < 0.0: _leaving = 0.0
 
 
-func _drop() -> void:
+func fall() -> void:
+	if _fallen or _ap == null: return
 	_lethal = true
 	_recoil_time = -1.0
 	_anchor = global_position
 	_fall_lift = _model.position.y
-	fall()
+	_fall_pitch = _model.rotation.x
+	if _crowd != null: _crowd.active = false
+	super()
 	_model.position.y = _fall_lift
 	_down_time = 0.0
 	_down_length = _ap.current_animation_length
@@ -92,7 +124,7 @@ func _process(delta: float) -> void:
 		if _hit_in <= 0.00001:
 			_hit_in = -1.0
 			if _lethal:
-				_drop()
+				fall()
 			else:
 				play_combat("hit")
 				_recoil = global_position - _contact_aim
@@ -104,9 +136,17 @@ func _process(delta: float) -> void:
 		# 半空中或尚未退完时倒下，保留接触时的位置和高度，随落地动作归位。
 		global_position = _anchor.lerp(_destination, smoothstep(0.0, 0.30, _down_time))
 		_model.position.y = maxf(0.0, _fall_lift - 4.9 * _down_time * _down_time)
+		_model.rotation.x = _fall_pitch * (1.0 - smoothstep(0.0, 0.23, _down_time))
 	else:
 		_follow_motion(delta)
+		var previous_clip := _cur
 		super(delta)
+		if _crowd != null:
+			_crowd.advance(_motion, _motion_phase, _travel_speed, delta, _aim.z)
+			_model.rotation.x = _crowd.heel_lean
+			if moving and _ap.current_animation_length > 0.0:
+				if _cur != previous_clip: _ap.seek(_stride_phase * _ap.current_animation_length)
+				_stride_phase = fposmod(_ap.current_animation_position / _ap.current_animation_length, 1.0)
 	if _leaving >= 0.0:
 		_leaving += delta
 		# 最后一击结算时动画才刚起势；在地上留一拍再收去。幸存者朝街外退开。
@@ -126,7 +166,7 @@ func _follow_motion(delta: float) -> void:
 		var forward := maxf(0.0, global_basis.z.normalized().dot(retreat.normalized()))
 		_destination = _anchor + retreat.normalized() * forward * 1.3 * delta
 	var gap := _destination - _anchor
-	var step := gap.limit_length(delta * 3.2)
+	var step := gap.limit_length(delta * (4.6 if _crowd != null else 3.2))
 	var action := combat_action()
 	if action == "stagger":
 		# 一次真实格挡会把规则坐标推走 1.4 米，按步伐滑退，不瞬移到终点。
@@ -134,7 +174,10 @@ func _follow_motion(delta: float) -> void:
 	_anchor += step
 	if _leaving < 0.0 or _lethal:
 		var focus := _contact_aim if action != "" else _aim
-		_face_slow(focus - _anchor, delta)
+		var heading := focus - _anchor
+		if _crowd != null and action == "" and _motion in ["approach", "cross", "raid"] and step.length_squared() > 0.000001:
+			heading = step
+		_face_slow(heading, delta)
 	global_position = _anchor
 	if _recoil_time >= 0.0:
 		_recoil_time += delta
@@ -142,6 +185,13 @@ func _follow_motion(delta: float) -> void:
 		global_position += _recoil * sin(PI * phase)
 		if phase >= 1.0: _recoil_time = -1.0
 	var stepping := Vector2(step.x, step.z).length() > 0.08 * delta and action == ""
+	if _crowd != null:
+		var speed := Vector2(step.x, step.z).length() / maxf(delta, 0.00001)
+		_travel_speed = move_toward(_travel_speed, speed if action.is_empty() else 0.0, delta * 9.0)
+		move_speed = _travel_speed
+		moving = _travel_speed > 0.08
+		hopping = false
+		return
 	if stepping and not hopping:
 		_hop_weight = clampf(_model.position.y / 0.32, 0.0, 1.0)
 	hopping = stepping

@@ -54,6 +54,9 @@ var sky: Dictionary
 var surroundings: Node3D
 var halls := []
 var gate: Dictionary
+var _gate_open := false
+var _gate_travel := 0.0
+var _gate_kick := Vector2.ZERO
 var lanterns := []
 var spot_nodes := {}
 var nav_region: NavigationRegion3D
@@ -594,6 +597,7 @@ func _nav_bounds_for(floor_id: String) -> AABB:
 # ---------- 按局面重画 ----------
 
 func sync(run: Dictionary) -> void:
+	var changed_run := not is_same(_current_run, run)
 	_current_run = run
 	_sync_neighbor_visual(run)
 	var side_changed := _sync_side_yard(run)
@@ -610,7 +614,7 @@ func sync(run: Dictionary) -> void:
 	_rebuild_furniture(run)
 	CourtyardWork.sync_tray(_dynamic.drying_tray, run)
 	var fittings_changed := _sync_floor_furnishings(run)
-	_update_gate(run)
+	sync_gate(run, changed_run)
 	_update_window(run)
 	set_time(run)
 	# 灶台、工作台是每次同步重画的，砸掉的那件要重画之后再藏
@@ -1005,14 +1009,16 @@ func show_fight(fight: Dictionary, striking := -1) -> void:
 		at.y = walking_height(at)
 		var aim := Vector3(NightFight.GATE.x, at.y, NightFight.GATE.y)
 		var target := int(foe.get("target", -1))
-		if foe.inside and target >= 0 and target < targets.size():
+		if foe.has("aim_x") and foe.has("aim_z"):
+			aim = Vector3(float(foe.aim_x), at.y, float(foe.aim_z))
+		elif foe.inside and target >= 0 and target < targets.size():
 			aim = Vector3(float(targets[target][1]), at.y, float(targets[target][2]))
 		if i == _fight_figs.size():
 			var actor := NightFoe.new()
 			_dynamic.night_foes.add_child(actor)
 			actor.spawn(at, aim, i, bool(foe.dead) and i != striking)
 			_fight_figs.append(actor)
-		_fight_figs[i].follow(at, aim, bool(foe.dead) and i != striking)
+		_fight_figs[i].follow(at, aim, bool(foe.dead) and i != striking, foe)
 
 
 func fight_contact(fight: Dictionary, index: int, action: String, source: Vector3, delay := Figure.COMBAT_HIT_BEAT) -> void:
@@ -1022,20 +1028,47 @@ func fight_contact(fight: Dictionary, index: int, action: String, source: Vector
 
 
 ## 门：越破越暗、越歪；破了以后一扇门倒开。开着的时候门扇拉到两边。
-func _update_gate(run: Dictionary) -> void:
+func sync_gate(run: Dictionary, snap := false) -> void:
 	var door: Dictionary = run.get("door", {"cur": 100, "max": 100})
 	show_gate_ratio(float(door.cur) / maxf(1.0, float(door.max)))
-	show_gate_open(bool(run.get("door_open", false)))
+	show_gate_open(bool(run.get("door_open", false)) or int(door.cur) <= 0, snap)
 
 
-func show_gate_open(open: bool) -> void:
+func show_gate_open(open: bool, snap := false) -> void:
+	_gate_open = open
+	if snap:
+		_gate_travel = 1.0 if open else 0.0
+		_gate_kick = Vector2.ZERO
+		_pose_gate()
 	var latch := (_dynamic.extras as Node3D).get_node_or_null("door_bar") as Node3D
 	if latch:
-		latch.visible = not open and int(_current_run.get("door", {}).get("cur", 100)) > 0
+		latch.visible = not open and _gate_travel <= 0.02
+
+
+func strike_gate(x: float) -> void:
+	if not _gate_open:
+		_gate_kick[0 if x < gate.node.global_position.x else 1] = 0.24
+
+
+func advance_gate(delta: float) -> void:
+	var goal := 1.0 if _gate_open else 0.0
+	if _gate_travel == goal and _gate_kick == Vector2.ZERO: return
+	_gate_travel = move_toward(_gate_travel, goal, delta / 0.42)
+	_gate_kick.x = maxf(0.0, _gate_kick.x - delta)
+	_gate_kick.y = maxf(0.0, _gate_kick.y - delta)
+	_pose_gate()
+	if not _gate_open and _gate_travel == 0.0:
+		var latch := (_dynamic.extras as Node3D).get_node_or_null("door_bar") as Node3D
+		if latch: latch.visible = true
+
+
+func _pose_gate() -> void:
 	for k in 2:
 		var pivot: Node3D = gate.leaves[k]
-		var sx := -1.0 if k == 0 else 1.0
-		pivot.rotation_degrees.y = sx * (105.0 if open else 0.0)
+		var swing := smoothstep(0.0 if k == 0 else 0.10, 1.0, _gate_travel)
+		var phase := 1.0 - _gate_kick[k] / 0.24
+		var jolt := sin(phase * TAU) * (1.0 - phase) * 5.5
+		pivot.rotation_degrees.y = (1.0 if k == 0 else -1.0) * (102.0 * swing + jolt * (1.0 - swing))
 
 
 func show_gate_ratio(ratio: float) -> void:
@@ -1044,14 +1077,7 @@ func show_gate_ratio(ratio: float) -> void:
 		m.albedo_color = K.LACQUER.lerp(Color("#2a1d18"), 1.0 - ratio)
 		var pivot: Node3D = gate.leaves[k]
 		var sx := -1 if k == 0 else 1
-		pivot.rotation_degrees = Vector3.ZERO
-		if ratio <= 0.0:
-			if k == 1:
-				pivot.rotation_degrees.y = -70.0
-			else:
-				pivot.rotation_degrees.z = -6.0
-		elif ratio < 0.5:
-			pivot.rotation_degrees.z = sx * (1.0 - ratio) * 3.0
+		pivot.rotation_degrees.z = sx * (1.0 - ratio) * 4.0 if ratio < 0.5 else 0.0
 
 
 func _update_window(run: Dictionary) -> void:

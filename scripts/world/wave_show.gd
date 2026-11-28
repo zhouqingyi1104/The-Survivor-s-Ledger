@@ -1,15 +1,17 @@
 extends Node3D
-## 入夜演出。结果已经由 Post.night 算好（报告在 run.report），这里只负责把它演出来：
-## 僵尸从街两头蹦过来，该斩的在守具前闪光倒下，剩下的扑到门窗上砸，门破了就蹦进院子。
+## 首轮尸潮按战报分派到门、窗、墙。守具截住的在街上倒下，漏过院门的错开穿过门洞。
 
 signal finished
 
 const K = preload("res://scripts/world/kit.gd")
-const Figure = preload("res://scripts/world/character.gd")
+const NightFoe = preload("res://scripts/world/night_foe.gd")
 
 const GATE := Vector3(0, 0, 7.9)
 const WINDOW := Vector3(5.6, 0, 7.9)
+const WALL := Vector3(-5.6, 0, 7.9)
 const KILL_RADIUS := 4.2
+const YARD_SLOTS := [Vector3(-0.86, 0, 0.45), Vector3(0.86, 0, 0.45), Vector3(0, 0, 1.0),
+	Vector3(-0.94, 0, -0.62), Vector3(0.94, 0, -0.62)]
 
 var _world: Node3D
 var _rig: Node3D
@@ -18,7 +20,8 @@ var _dur := 3.0
 var _actors := []
 var _effects := []
 var _breach_at := -1.0
-var _breached := false
+var _gate_entries := 0
+var _breach_focus := GATE
 var _done := false
 var _player_pos := Vector3.ZERO
 var _groan_in := 0.8
@@ -26,7 +29,7 @@ var _bell_rung := false
 var banner := ""
 
 
-## report：本夜战报；before：入夜前的局面（演出期间宅院按它画，演完再画结果）。
+## 演出期间宅院显示开战前的状态，结束后由界面同步战报结果。
 func play(world: Node3D, rig: Node3D, report: Dictionary, player_pos: Vector3) -> void:
 	_world = world
 	_rig = rig
@@ -41,30 +44,49 @@ func play(world: Node3D, rig: Node3D, report: Dictionary, player_pos: Vector3) -
 		return
 	banner = "尸潮%s · 来 %d 只" % [("（" + wave.name + "）") if wave.name != "" else "", wave.count]
 	rig.goto(Vector3(0, 13.5, 15.2), Vector3(0, 0.5, 8.0))
-	var visual := clampi(int(wave.count), 4, 30)
-	var killed := int(round(visual * float(wave.killed) / maxf(1.0, float(wave.count))))
-	var win_share := 0.65 if wave.name.contains("夹击") else 0.35
+	var visual := mini(int(wave.count), 30)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(wave.count) * 31 + int(wave.killed)
-	for k in visual:
-		var side := -1.0 if k % 2 == 0 else 1.0
-		var start := Vector3(side * rng.randf_range(13, 19), 0, rng.randf_range(9.6, 12.8))
-		var target := WINDOW if rng.randf() < win_share else GATE
-		target += Vector3(rng.randf_range(-0.9, 0.9), 0, rng.randf_range(0.0, 0.6))
-		var fig: Node3D = Figure.new()
-		add_child(fig)
-		fig.setup("jiangshi")
-		fig.position = start
-		fig.hopping = false
-		fig.speed_scale = rng.randf_range(0.9, 1.2)
-		_actors.append({
-			"fig": fig, "target": target, "spawn": rng.randf_range(0.0, 5.0), "speed": rng.randf_range(1.9, 2.6),
-			"die": k < killed, "die_d": rng.randf_range(1.2, KILL_RADIUS), "state": "wait", "timer": 0.0,
-		})
-	_breached = bool(wave.get("breached", false)) or int(wave.get("hp_loss", 0)) > 0
+	var represented := 0
+	for sid in ["gate", "window", "wall"]:
+		var surface: Dictionary = wave.get("surfaces", {}).get(sid, {})
+		var count := int(surface.get("count", 0))
+		var front := 0
+		for k in range(_actors.size(), visual):
+			var enemy := floori((k + 0.5) * int(wave.count) / visual) - represented
+			if enemy >= count: break
+			var killed := int(surface.get("killed", 0))
+			var dies := enemy < killed
+			var enters: bool = sid == "gate" and not dies and enemy < killed + int(surface.get("enter", 0))
+			_spawn_attacker(sid, front, dies, enters, rng)
+			if not dies: front += 1
+		represented += count
+	_gate_entries = int(wave.get("surfaces", {}).get("gate", {}).get("enter", 0))
 	_dur = 13.0
-	if _breached:
-		_breach_at = 9.5
+	if _gate_entries > 0 or bool(wave.get("breached", false)) or int(wave.get("enter", 0)) > 0:
+		_breach_at = 8.6
+		if _gate_entries == 0 and "gate" not in wave.get("broke", []):
+			var window: Dictionary = wave.get("surfaces", {}).get("window", {})
+			_breach_focus = WINDOW if int(window.get("enter", 0)) > 0 or "window" in wave.get("broke", []) else WALL
+
+
+func _spawn_attacker(surface: String, rank: int, dies: bool, enters: bool, rng: RandomNumberGenerator) -> void:
+	var i := _actors.size()
+	var side := -1.0 if i % 2 == 0 else 1.0
+	var target := GATE if surface == "gate" else (WINDOW if surface == "window" else WALL)
+	target.x += -0.55 if rank % 2 == 0 else 0.55
+	target.z += floori(rank * 0.5) * 0.96
+	var start := Vector3(side * rng.randf_range(12, 16), 0, rng.randf_range(10, 13))
+	var fig := NightFoe.new()
+	add_child(fig)
+	fig.spawn(start, target, i, false)
+	fig.visible = false
+	_actors.append({
+		"fig": fig, "at": start, "target": target, "surface": surface, "rank": rank,
+		"spawn": rng.randf_range(0.0, 1.9), "speed": rng.randf_range(2.1, 2.8),
+		"die": dies, "enter": enters, "die_d": rng.randf_range(1.2, KILL_RADIUS), "state": "wait",
+		"timer": 0.0, "beat": rng.randf_range(1.05, 1.55), "lead": rng.randf_range(0.23, 0.39),
+	})
 
 
 func skip() -> void:
@@ -99,34 +121,78 @@ func _step(a: Dictionary, delta: float) -> void:
 		"wait":
 			fig.visible = _t >= a.spawn
 			if _t >= a.spawn:
-				a.state = "hop"
-				fig.hopping = true
-		"hop":
-			var to: Vector3 = a.target - fig.position
-			to.y = 0
-			var d := to.length()
+				a.state = "approach"
+		"approach":
+			var d: float = a.at.distance_to(a.target)
 			if a.die and d <= a.die_d:
 				_kill(a)
 				return
-			if d < 0.3:
+			if d < 0.08:
 				a.state = "pound"
-				fig.hopping = false
+				a.timer = a.beat * (0.2 if a.rank % 2 == 0 else 0.6)
 				return
-			fig.position += to.normalized() * minf(d, a.speed * delta)
-			fig.face(to, 1.0)
+			_move(a, a.target, a.speed, delta, "approach")
 		"pound":
-			a.timer += delta
-			fig.position.z = a.target.z + sin(a.timer * 9.0) * 0.12
-			if fmod(a.timer, 1.1) < delta:
+			if _breach_at < 0.0 and a.enter:
+				a.state = "cross"
+				a.timer = 0.32 * int(a.rank)
+				return
+			var aim: Vector3 = a.target + Vector3.FORWARD
+			if a.surface == "gate": aim.z = _world.gate.node.global_position.z
+			if int(a.rank) >= 2 or (a.surface == "gate" and _world._gate_open):
+				_pose(a, aim, "queue")
+				return
+			a.timer -= delta
+			if a.timer <= 0.0:
+				a.timer += a.beat
+				fig.contact("bash", aim, false)
+				if a.surface == "gate": _world.strike_gate(a.target.x)
 				_rig.shake = maxf(_rig.shake, 0.35)
 				Sfx.play_at("hit_door", fig.position + Vector3(0, 1.2, 0), self, 2.0)
+			if float(a.timer) <= float(a.lead):
+				_pose(a, aim, "bash", a.timer, a.lead)
+			elif a.beat - a.timer < 0.32:
+				_pose(a, aim, "recover", 0.32 - (a.beat - a.timer), 0.32)
+			else:
+				_pose(a, aim, "queue")
+		"cross":
+			var inside := Vector3(a.target.x, 0, 6.0)
+			a.timer -= delta
+			if a.timer > 0.0:
+				_pose(a, inside, "queue")
+			else:
+				_move(a, inside, a.speed, delta, "cross")
+				if a.at.distance_to(inside) < 0.05: a.state = "inside"
 		"inside":
-			var to: Vector3 = _player_pos - fig.position
-			to.y = 0
-			if to.length() > 1.1:
-				fig.position += to.normalized() * a.speed * delta
-				fig.face(to, 1.0)
+			var flank: Vector3 = YARD_SLOTS[int(a.rank) % YARD_SLOTS.size()]
+			flank *= 1.0 + floori(float(a.rank) / YARD_SLOTS.size()) * 1.1
+			_move(a, _player_pos + flank, a.speed, delta, "chase")
+			if a.at.distance_to(_player_pos + flank) < 0.06:
+				a.state = "windup" if int(a.rank) < YARD_SLOTS.size() else "wait_inside"
+				a.timer = a.lead
+		"wait_inside":
+			_pose(a, _player_pos, "chase")
+		"windup":
+			a.timer -= delta
+			_pose(a, _player_pos, "windup", maxf(a.timer, 0.0), a.lead)
+			if a.timer <= 0.0:
+				fig.contact("bite", _player_pos, false)
+				a.state = "recover"
+				a.timer = a.beat
+		"recover":
+			a.timer -= delta
+			_pose(a, _player_pos, "recover", maxf(a.timer, 0.0), a.beat)
+			if a.timer <= 0.0: a.state = "inside"
 		# 倒下的留在街面，随本次演出一起退场；完整落地后自然保持末姿。
+
+
+func _move(a: Dictionary, aim: Vector3, speed: float, delta: float, motion: String) -> void:
+	a.at = (a.at as Vector3).move_toward(aim, speed * delta)
+	_pose(a, aim, motion)
+
+
+func _pose(a: Dictionary, aim: Vector3, motion: String, left := 0.0, duration := 0.0) -> void:
+	a.fig.follow(a.at, aim, false, {"motion": motion, "motion_left": left, "motion_duration": duration})
 
 
 func _kill(a: Dictionary) -> void:
@@ -142,27 +208,23 @@ func _kill(a: Dictionary) -> void:
 	_effects.append({"node": n, "orb": orb, "light": l, "t": 0.0})
 
 
-## 门窗破了：几只蹦进院子，镜头一震。
+## 镜头跟随战报中的缺口。只有从院门漏入的才穿过门洞。
 func _break_in() -> void:
 	_rig.shake = 1.0
 	Sfx.play("hit_plank", 2.0)
 	Sfx.play("creak", 0.0)
-	Sfx.play("punch", 0.0)
-	_rig.goto(Vector3(0, 10, 14), Vector3(0, 0.5, 3))
-	var n := 0
-	for a in _actors:
-		if a.state == "pound" and n < 3:
-			a.state = "inside"
-			a.fig.position = Vector3(randf_range(-0.8, 0.8), 0, 6.2)
-			a.fig.hopping = true
-			n += 1
+	if _breach_focus == GATE:
+		_rig.goto(Vector3(0, 10, 14), Vector3(0, 0.5, 3))
+		_world.show_gate_open(true)
+	else:
+		_rig.goto(_breach_focus + Vector3(0, 7.8, 9.8), _breach_focus + Vector3.UP)
 
 
-## 蹦过来的路上一阵阵低吼；头一只露面时远处一声赶尸铃。
+## 尸群在街上接近时传来低吼，头一只露面时响铃。
 func _sounds(delta: float) -> void:
 	var alive := []
 	for a in _actors:
-		if a.state in ["hop", "pound", "inside"]:
+		if a.state not in ["dead", "wait"]:
 			alive.append(a)
 	if alive.is_empty():
 		return

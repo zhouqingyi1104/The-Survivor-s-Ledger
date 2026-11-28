@@ -209,6 +209,8 @@ func _process(delta: float) -> void:
 	_sync_player_battle(run.fight)
 	player.figure.combat_paused = ui_blocked
 	world.set_fight_paused(ui_blocked)
+	if not ui_blocked or (_show != null and not modal_open()):
+		world.advance_gate(delta)
 	player.enabled = not ui_blocked and not run.sleeping and not Post.is_busy(run)
 	rig.input_enabled = not modal_open() and _show == null
 	player.cam_yaw = rig.yaw
@@ -401,8 +403,11 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 	for e in evs:
 		match str(e[0]):
 			"bash":
-				world.fight_contact(run.fight, int(e[2]), "bash", Vector3(NightFight.GATE.x, 0.0, NightFight.GATE.y))
+				var gate_x := clampf(float(e[1].x), -1.0, 1.0)
+				world.fight_contact(run.fight, int(e[2]), "bash", Vector3(gate_x, 0.0, HomeWorld.GATE_Z))
+				world.strike_gate(gate_x)
 				run.door.cur = maxi(0, int(run.door.cur) - NightFight.BASH_DMG)
+				world.sync_gate(run)
 				Sfx.play("hit_door", -7.0)
 				rig.shake = maxf(rig.shake, 0.18)
 			"bite":
@@ -410,6 +415,9 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 				player.figure.play_combat("hit")
 				Sfx.play("punch", -4.0)
 				rig.shake = maxf(rig.shake, 0.45)
+			"miss":
+				var foe: Dictionary = e[1]
+				world.fight_contact(run.fight, int(e[2]), "miss", Vector3(foe.aim_x, p.y, foe.aim_z))
 			"parry":
 				world.fight_contact(run.fight, int(e[2]), "parry", p)
 				player.figure.play_combat("block")
@@ -1031,6 +1039,11 @@ func _act(fn: Callable) -> Callable:
 	return func(): Game.act(fn)
 
 
+func _gate_status(run: Dictionary) -> String:
+	if Defense.is_broken(run, "gate"): return "已破"
+	return "开着" if bool(run.door_open) else "关着"
+
+
 ## 开关院门：拉开是门轴响，闩上是闩子响。
 func _toggle_gate() -> void:
 	var res = Game.act(func(): return Post.toggle_gate(Game.run))
@@ -1395,7 +1408,7 @@ func _left_top(run: Dictionary) -> void:
 		f.add_child(_live.fight_count)
 		f.add_child(_live.guard_hint)
 	elif Post.in_night(run):
-		f.add_child(Hud.text("院门%s" % ("开着" if bool(run.door_open) else "闩着"), 13, Hud.GOLD if bool(run.door_open) else Hud.SUB))
+		f.add_child(Hud.text("院门%s" % _gate_status(run), 13, Hud.GOLD if bool(run.door_open) or Defense.is_broken(run, "gate") else Hud.SUB))
 	# 摆放家具：这一行常驻，进摆放模式后才显示（面板是建界面时搭的，之后改不了内容）
 	var place_line := Hud.text("", 13, Hud.GOLD)
 	place_line.custom_minimum_size.x = 260
@@ -1758,7 +1771,7 @@ func _update_fight_hint(fight: Dictionary) -> void:
 	if fight.is_empty(): return
 	var inside := NightFight.inside_count(fight)
 	var outside := NightFight.alive(fight) - inside
-	_live.fight_count.text = "院门%s · 门外 %d 只 · 进院 %d 只 · 左键挥刀" % ["开着" if Game.run.door_open else "关着", outside, inside]
+	_live.fight_count.text = "院门%s · 门外 %d 只 · 进院 %d 只 · 左键挥刀" % [_gate_status(Game.run), outside, inside]
 	var status := "（就绪）"
 	var tint := Hud.GOLD
 	if NightFight.block_window(fight) > 0:
