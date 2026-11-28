@@ -25,6 +25,7 @@ const Assets = preload("res://scripts/world/assets.gd")
 const Figure = preload("res://scripts/world/character.gd")
 const NightFoe = preload("res://scripts/world/night_foe.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
+const RaidImpact = preload("res://scripts/world/raid_impact.gd")
 const CourtyardWork = preload("res://scripts/world/courtyard_work.gd")
 const ChronicleVisitor = preload("res://scripts/world/chronicle_visitor.gd")
 const CaseScene = preload("res://scripts/world/side_case_scene.gd")
@@ -48,7 +49,7 @@ const SPOTS := {
 	"gate":    {"name": "大门",   "stand": Vector3(0, 0, 5.8),     "tag": Vector3(0, 3.9, 7.0)},
 	"neighbor_home": {"name": "西邻院墙", "stand": Vector3(-8.9, 0, 3.6), "tag": Vector3(-9.65, 2.4, 3.6)},
 }
-const PLOT_POS := [Vector3(2.6, 0, 1.4), Vector3(4.5, 0, 1.4), Vector3(2.6, 0, 3.3), Vector3(4.5, 0, 3.3)]
+const PLOT_POS := NightFight.PLOT_POS
 
 var sky: Dictionary
 var surroundings: Node3D
@@ -411,6 +412,29 @@ func prepare_navigation() -> void:
 		NavigationServer3D.map_force_update(get_world_3d().navigation_map)
 
 
+## 院内敌人走和主角相同的导航网格。被封死的终点可能只返回走到墙边的半条路。
+func raid_path(from: Vector2, stand: Vector2) -> PackedVector2Array:
+	var route := PackedVector2Array()
+	if not _baked or not is_inside_tree(): return route
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0: return route
+	var points := NavigationServer3D.map_get_path(map, Vector3(from.x, 0, from.y), Vector3(stand.x, 0, stand.y), true)
+	for point in points:
+		if point.y > 1.0: return PackedVector2Array()
+		route.append(Vector2(point.x, point.z))
+	if route.is_empty() or route[0].distance_to(from) > 0.70 or route[-1].distance_to(stand) > 0.28:
+		return PackedVector2Array()
+	return route
+
+
+## 作坊与灶房的墙柱也能藏人。两端取胸口高度，忽略主角自己的胶囊体。
+func raid_visible(from: Vector2, target: Vector2, player_body: RID) -> bool:
+	if from.is_equal_approx(target): return true
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(from.x, 1.12, from.y), Vector3(target.x, 1.12, target.y))
+	ray.exclude = [player_body]
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
 func floor_origin() -> Vector3:
 	return FloorWorld.ORIGINS.get(_floor, Vector3.ZERO)
 
@@ -707,12 +731,19 @@ func _furniture_nav_key(run: Dictionary) -> String:
 
 func _rebuild_stock(run: Dictionary) -> void:
 	var home: Dictionary = run.home
-	K.clear(_dynamic.sacks)
-	Props.rice_sacks(_dynamic.sacks, Vector3(-8.9, 0, -0.2), Inv.total(home, Inv.GRAINS))
-	K.clear(_dynamic.firewood)
-	Props.firewood(_dynamic.firewood, Vector3(-8.9, 0, -3.0), Inv.count(home, "firewood") + Inv.count(home, "charcoal") * 2)
+	_refresh_raid_stock(home, "grain")
+	_refresh_raid_stock(home, "fuel")
 	K.clear(_dynamic.wood)
 	Props.wood_pile(_dynamic.wood, Vector3(8.7, 0, 1.4), Inv.count(home, "wood"), 90)
+
+
+func _refresh_raid_stock(home: Dictionary, kind: String) -> void:
+	if kind == "grain":
+		K.clear(_dynamic.sacks)
+		Props.rice_sacks(_dynamic.sacks, NightFight.GRAIN_ORIGIN, Inv.total(home, Inv.GRAINS))
+	elif kind == "fuel":
+		K.clear(_dynamic.firewood)
+		Props.firewood(_dynamic.firewood, NightFight.FUEL_ORIGIN, Inv.count(home, "firewood") + Inv.count(home, "charcoal") * 2)
 
 
 func _rebuild_garden(run: Dictionary) -> void:
@@ -899,34 +930,31 @@ func _fit_garden(rows: int) -> void:
 
 var _fight_figs: Array[NightFoe] = []
 var _fight_source := {}
-var _debris: Array = []
+var _debris: Array[RaidImpact] = []
 var _rubbles: Dictionary = {}   # 砸烂的家具 spot -> 塌料节点
 var _furn_spots: Dictionary = {}  # 玩家添置的家具 spot -> uid
 
-## 院子里的东西被啃了：原地留一堆碎屑。
-## 存货、柴垛、菜畦靠 sync(run) 重画；家具塌不塌由 run.broken 决定（见 _apply_wrecked）。
-func show_wreck(idx: int, pos: Vector3, kind: String) -> void:
-	var root := K.node(self, Vector3.ZERO, Vector3.ZERO, "wreck")
-	_debris.append(root)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(absf(pos.x) * 131.0 + absf(pos.z) * 17.0) + idx * 977
-	var col := K.EARTH
+## 命中哪件只更新哪件，将同一帧中其他人的瞄准点和其他陈设留在原位。
+func sync_raid_damage(run: Dictionary, kind: String) -> void:
 	match kind:
-		"crop":
-			col = K.GREEN
-		"grain":
-			col = K.RICE_SACK
-		"fuel":
-			col = K.WOOD_LIGHT
-		"furniture":
-			col = K.WOOD
-	for i in 7:
-		var p := pos + Vector3(rng.randf_range(-0.85, 0.85), 0.045, rng.randf_range(-0.85, 0.85))
-		var size := Vector3(rng.randf_range(0.08, 0.3), rng.randf_range(0.04, 0.1), rng.randf_range(0.08, 0.26))
-		K.box(root, size, col if i % 3 != 0 else col.darkened(0.3), p,
-			Vector3(0, rng.randf_range(0, 90), rng.randf_range(-20, 20)))
-	# 地上留一片暗渍，远看也知道这块被翻过
-	K.box(root, Vector3(1.7, 0.012, 1.7), K.mat(Color("#3a2a24"), 0.95, 0.0, 0.5), pos + Vector3(0, 0.03, 0))
+		"crop": _rebuild_garden(run)
+		"grain", "fuel": _refresh_raid_stock(run.home, kind)
+		"furniture": _apply_wrecked(run)
+
+
+func show_wreck(idx: int, pos: Vector3, kind: String, attacker := Vector3.ZERO, hit_number := 0) -> void:
+	# 保留每一处最近两次散落的物料，久守米袋时地上也不会层层堆满。
+	var count := 0
+	for i in range(_debris.size() - 1, -1, -1):
+		if _debris[i].target_index != idx: continue
+		count += 1
+		if count >= 2:
+			_debris[i].queue_free()
+			_debris.remove_at(i)
+	var burst := RaidImpact.new()
+	add_child(burst)
+	_debris.append(burst)
+	burst.scatter(idx, pos, attacker, walking_height(pos), kind, idx * 977 + hit_number * 31)
 
 
 ## 被砸烂的家具：好的一件藏起来，原处留一堆塌掉的木料——点了还能修。
@@ -940,23 +968,32 @@ func _apply_wrecked(run: Dictionary) -> void:
 		var spot := "f_%d" % int(f.uid)
 		if id in run.get("broken", []):
 			active.append(spot)
-			_wreck_spot(spot, Vector3(float(f.x), 0, float(f.z)))
+			_wreck_spot(spot, f)
 	for spot in _rubbles.keys():
 		if not spot in active:
 			_heal_spot(spot)
 
 
-func _wreck_spot(spot: String, pos: Vector3) -> void:
+func _wreck_spot(spot: String, furniture: Dictionary) -> void:
+	var pos := Vector3(float(furniture.x), 0, float(furniture.z))
 	if spot_nodes.has(spot):
 		spot_nodes[spot].visible = false
 	if _rubbles.has(spot):
 		_rubbles[spot].position = pos
+		_rubbles[spot].rotation_degrees.y = float(furniture.rot)
 		return
-	var r := K.node(self, pos, Vector3.ZERO, "rubble_" + spot)
-	K.solid(r, Vector3(1.4, 0.26, 1.0), K.WOOD.darkened(0.25), Vector3(0, 0.13, 0))
-	for i in 5:
-		K.box(r, Vector3(0.34, 0.16, 0.22), K.WOOD_LIGHT.darkened(0.25),
-			Vector3((i - 2) * 0.42, 0.1, (i % 2) * 0.36), Vector3(0, i * 27, (i - 2) * 8))
+	var r := K.node(self, pos, Vector3(0, float(furniture.rot), 0), "rubble_" + spot)
+	K.collider(r, Vector3(1.4, 0.32, 0.9), Vector3(0, 0.16, 0))
+	if str(furniture.id) == "stove":
+		K.box(r, Vector3(1.35, 0.22, 0.92), K.BRICK, Vector3(0, 0.11, 0))
+		for i in 5:
+			K.box(r, Vector3(0.38, 0.15, 0.19), K.BRICK, Vector3((i - 2) * 0.27, 0.24, 0.23 - 0.48 * (i % 2)), Vector3(8, 13 * i, -9))
+		K.cyl(r, 0.31, 0.17, 0.12, K.mat(Color("#443f37"), 0.49), Vector3(0.17, 0.32, -0.08), Vector3(17, 0, -12))
+	else:
+		for i in 3:
+			K.box(r, Vector3(1.45 - 0.13 * i, 0.07, 0.24), K.WOOD_LIGHT, Vector3(0.1 * i, 0.09 + 0.04 * i, (i - 1) * 0.24), Vector3(2, i * 12 - 7, i * 3 - 5))
+		for side in [-1, 1]:
+			K.box(r, Vector3(0.12, 0.12, 0.72), K.WOOD, Vector3(side * 0.6, 0.10, 0.18), Vector3(5, side * 28, 0))
 	_tag_colliders(r, spot)
 	_rubbles[spot] = r
 
@@ -978,6 +1015,7 @@ func set_fight_paused(paused: bool) -> void:
 	var mode := Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
 	if _dynamic.night_foes.process_mode != mode:
 		_dynamic.night_foes.process_mode = mode
+		for piece in _debris: piece.process_mode = mode
 
 
 ## 结算即可释放输入，但当场角色要完成这一击，然后退去。
@@ -1010,7 +1048,7 @@ func show_fight(fight: Dictionary, striking := -1) -> void:
 		var aim := Vector3(NightFight.GATE.x, at.y, NightFight.GATE.y)
 		var target := int(foe.get("target", -1))
 		if foe.has("aim_x") and foe.has("aim_z"):
-			aim = Vector3(float(foe.aim_x), at.y, float(foe.aim_z))
+			aim = Vector3(float(foe.aim_x), float(foe.get("aim_y", at.y)), float(foe.aim_z))
 		elif foe.inside and target >= 0 and target < targets.size():
 			aim = Vector3(float(targets[target][1]), at.y, float(targets[target][2]))
 		if i == _fight_figs.size():
@@ -1465,12 +1503,20 @@ func indoors(pos: Vector3) -> bool:
 	return false
 
 
-## 人在屋檐下时，把那间屋的屋顶淡掉，免得挡住。
+## 守院时也要看见屋檐下被砸的东西，尤其是默认放在东西厢的工位。
 func update_roofs(player_pos: Vector3) -> void:
 	for h in halls:
 		var n: Node3D = h.node
 		var local := n.to_local(player_pos)
 		var inside := Geometry2D.is_point_in_polygon(Vector2(local.x, local.z), h.eaves)
+		if not inside and _floor == "courtyard":
+			for foe: Dictionary in _fight_source.get("foes", []):
+				if foe.dead or not foe.inside: continue
+				if foe.get("motion", "") not in ["raid", "raid_turn", "wreck_windup", "wreck_recover", "raid_hold", "raid_lured"]: continue
+				local = n.to_local(Vector3(foe.x, 0, foe.z))
+				if Geometry2D.is_point_in_polygon(Vector2(local.x, local.z), h.eaves):
+					inside = true
+					break
 		var target := 0.15 if inside else 1.0
 		for m in h.fade_mats:
 			_fade(m, target)

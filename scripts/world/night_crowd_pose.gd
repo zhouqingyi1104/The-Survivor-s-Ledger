@@ -18,6 +18,19 @@ var _posture := Vector3.ZERO  # 前倾、扭肩、侧倾（弧度）
 var _upper_dirs: Array[Vector3] = [Vector3.DOWN, Vector3.DOWN]
 var _lower_dirs: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD]
 var _head := 0.0
+var _head_yaw := 0.0
+var _hips: int
+var _legs: Array[Vector3i] = []
+var _kneel := 0.0
+var _forward_shift := 0.0
+var _pivot_motion := ""
+var _support_leg := 0
+var _support_point := Vector3.INF
+var _support_weight := 0.0
+var _step_lift := 0.0
+var _palm_weight := 0.0
+var _strike_hand := 0
+var _palm_goal := Vector3.INF
 var _last_attack := "windup"
 var _interrupted := false
 var _door_z := INF
@@ -28,12 +41,14 @@ func configure(index: int) -> void:
 	_waist = _rig.find_bone("spine_01")
 	_chest = _rig.find_bone("spine_03")
 	_neck = _rig.find_bone("neck_01")
+	_hips = _rig.find_bone("pelvis")
 	for suffix in ["l", "r"]:
 		var upper := _rig.find_bone("upperarm_" + suffix)
 		_upper.append(upper)
 		_lower.append(_rig.find_bone("lowerarm_" + suffix))
 		_hand.append(_rig.find_bone("hand_" + suffix))
 		_sides.append(signf(_rig.get_bone_global_rest(upper).origin.x - _rig.get_bone_global_rest(_chest).origin.x))
+		_legs.append(Vector3i(_rig.find_bone("thigh_" + suffix), _rig.find_bone("calf_" + suffix), _rig.find_bone("foot_" + suffix)))
 	lead = 1.0 if index % 2 == 0 else -1.0
 	habit = [0.25, 0.95, -0.65, -0.20, 0.58][index % 5]
 	step_phase = fposmod(float(index) * 0.381966 + 0.11, 1.0)
@@ -42,13 +57,14 @@ func configure(index: int) -> void:
 
 func contact(action: String) -> void:
 	if action == "hit": _interrupted = true
-	elif action == "bash" or action == "wreck": _last_attack = "bash"
+	elif action == "bash": _last_attack = "bash"
 	elif action == "bite" or action == "miss": _last_attack = "windup"
 
 
-func advance(motion: String, phase: float, speed: float, delta: float, target_z := INF) -> void:
+func advance(motion: String, phase: float, speed: float, delta: float, target_z := INF,
+		gaze := 0.0, prop := Vector3.INF, beat := 0) -> void:
 	var chase := 1.0 if motion == "chase" else 0.0
-	var waiting := 1.0 if motion == "queue" else 0.0
+	var waiting := 1.0 if motion in ["queue", "raid_wait"] else 0.0
 	var gather := 0.0
 	var reach := 0.0
 	var braced := 0.0
@@ -64,9 +80,19 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 	_door_z = target_z if motion in ["bash", "queue"] or (motion == "recover" and braced > 0.0) else INF
 	# 蓄力时先收颈屈肘。冲门让惯用肩与掌根先到，扑人则头颈领着双手探出。
 	var blend := 1.0 - exp(-delta * 21.0)
+	step_phase = fposmod(step_phase + delta * (0.27 + speed * (0.75 + 0.09 * habit)), 1.0)
+	if motion in ["raid_turn", "raid", "wreck_windup", "wreck_recover", "raid_lured", "raid_hold"] and prop.is_finite():
+		_raid_pose(motion, phase, gaze, prop, beat, delta)
+		return
+	_pivot_motion = ""
+	_support_weight = 0.0
+	_step_lift = lerpf(_step_lift, 0.0, blend)
+	_head_yaw = lerpf(_head_yaw, 0.0, blend)
+	_palm_weight = lerpf(_palm_weight, 0.0, blend)
+	_kneel = lerpf(_kneel, 0.0, blend)
+	_forward_shift = lerpf(_forward_shift, 0.0, blend)
 	# 最后一下以前脚为支点前倾，带头和肩一起接近目标；收势时重心退回鞋跟。
 	heel_lean = lerpf(heel_lean, deg_to_rad(-3.0 * gather + (9.0 + 2.0 * braced) * reach), blend)
-	step_phase = fposmod(step_phase + delta * (0.27 + speed * (0.75 + 0.09 * habit)), 1.0)
 	var swing := sin(TAU * step_phase) * minf(1.0, speed)
 	# 被同伴挡住时错肩探看门缝，另一边袖子垂下来；前排起步后自然松手跟上。
 	var peek := waiting * smoothstep(0.15, 0.9, 0.5 + 0.5 * sin(TAU * step_phase))
@@ -91,15 +117,109 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 		_lower_dirs[i] = _lower_dirs[i].lerp(fore.normalized(), blend)
 
 
+## 砸物时前手从侧上方落向物件边缘。被引开就从当时的位置撤手，脚跟起转时还能看见肩膀回收。
+func _raid_pose(motion: String, phase: float, gaze: float, prop: Vector3, beat: int, delta: float) -> void:
+	var blend := 1.0 - exp(-delta * 18.0)
+	var lift := 0.0
+	var fall := 0.0
+	var withdraw := 0.0
+	if motion == "wreck_windup":
+		lift = smoothstep(0.0, 0.40, phase) * (1.0 - smoothstep(0.40, 0.86, phase))
+		fall = smoothstep(0.40, 0.88, phase)
+	elif motion == "wreck_recover":
+		fall = 1.0 - smoothstep(0.05, 0.85, phase)
+		withdraw = sin(PI * phase)
+	elif motion == "raid_lured":
+		withdraw = sin(PI * (0.16 + 0.84 * phase))
+	var low := clampf((1.04 + _rig.global_position.y - prop.y) / 0.82, 0.0, 1.12)
+	var side := lead if beat % 2 == 1 else -lead
+	_strike_hand = 0 if _sides[0] == side else 1
+	if motion in ["wreck_windup", "wreck_recover"]: _palm_goal = prop + Vector3.UP * 0.09
+	var reach := fall * (1.0 if motion == "wreck_recover" else smoothstep(0.52, 0.84, phase))
+	_palm_weight = lerpf(_palm_weight, reach, blend)
+	var squat := 0.10 + 0.40 * low + 0.13 * smoothstep(0.56, 1.08, low)
+	_kneel = lerpf(_kneel, squat * fall + (0.045 + 0.07 * low) * lift, blend)
+	var distance := Vector2(prop.x - _rig.global_position.x, prop.z - _rig.global_position.z).length()
+	var over_foot := 0.08 + 0.09 * low + 0.15 * smoothstep(0.68, 1.02, distance)
+	_forward_shift = lerpf(_forward_shift, over_foot * fall, blend)
+	heel_lean = lerpf(heel_lean, deg_to_rad(1.5 * fall - 1.5 * lift), blend)
+	var look := clampf(gaze, -1.05, 1.05)
+	var turning := motion in ["raid_turn", "raid_lured"]
+	if turning and _pivot_motion != motion:
+		_support_point = Vector3.INF
+		_support_leg = 0 if _sides[0] * gaze > 0.0 else 1
+	_pivot_motion = motion if turning else ""
+	_support_weight = 1.0 - smoothstep(0.48, 1.0, phase) if turning else 0.0
+	var tiptoe := sin(PI * phase) * minf(absf(gaze), 1.0) * 0.13 if turning else 0.0
+	_step_lift = lerpf(_step_lift, tiptoe, blend)
+	_head_yaw = lerpf(_head_yaw, 0.64 * look, blend)
+	var bend := deg_to_rad(9.0 + 4.0 * habit + 4.0 * lift + (43.0 + 23.0 * low) * fall)
+	var twist := deg_to_rad(side * (5.0 + 29.0 * lift - 13.0 * fall)) + 0.27 * look
+	var roll := deg_to_rad(side * (4.0 + 7.0 * lift + 10.0 * fall - 12.0 * withdraw))
+	_posture = _posture.lerp(Vector3(bend, twist, roll), blend)
+	_head = lerpf(_head, deg_to_rad(8.0 + 7.0 * low + 7.0 * lift - 11.0 * fall - 14.0 * withdraw), blend)
+	for i in 2:
+		var arm_side := _sides[i]
+		var swing := sin(TAU * step_phase) * arm_side if motion == "raid" else 0.0
+		var raised := arm_side * lead * (0.19 + habit * 0.08)
+		var upper := Vector3(arm_side * 0.35, -0.54 + raised, 0.51 + 0.17 * swing)
+		var fore := Vector3(arm_side * 0.07, -0.23 + raised + 0.17 * swing, 0.83)
+		if i == _strike_hand:
+			upper = upper.lerp(Vector3(arm_side * 0.62, 0.85, -0.30), lift)
+			fore = fore.lerp(Vector3(-arm_side * 0.16, 0.81, -0.44), lift)
+			upper = upper.lerp(Vector3(arm_side * 0.19, -0.80, 0.61), fall)
+			fore = fore.lerp(Vector3(-arm_side * 0.36, -0.59, 0.75), fall)
+		else:
+			upper = upper.lerp(Vector3(arm_side * 0.75, -0.55, 0.10), lift + 0.65 * fall)
+			fore = fore.lerp(Vector3(arm_side * 0.24, -0.62, 0.60), fall)
+		upper = upper.lerp(Vector3(arm_side * 0.42, -0.61, -0.39), withdraw)
+		fore = fore.lerp(Vector3(-arm_side * 0.45, 0.53, 0.66), withdraw)
+		_upper_dirs[i] = _steer(_upper_dirs[i], upper, blend, delta * 10.0)
+		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, delta * 13.0)
+
+
+func _steer(current: Vector3, target: Vector3, blend: float, max_angle: float) -> Vector3:
+	var angle := current.angle_to(target)
+	return current.normalized().slerp(target.normalized(), minf(blend, max_angle / maxf(angle, 0.0001)))
+
+
 func _process_modification() -> void:
 	if _rig == null: return
+	if _kneel > 0.001 or _support_weight > 0.0 or _step_lift > 0.001: _plant_feet()
 	_turn(_waist, Quaternion.from_euler(_posture * 0.56))
 	_turn(_chest, Quaternion.from_euler(_posture * 0.44))
-	_turn(_neck, Quaternion(Vector3.RIGHT, _head))
+	_turn(_neck, Quaternion.from_euler(Vector3(_head, _head_yaw, 0.0)))
 	for i in 2:
 		_aim_bone(_upper[i], _upper_dirs[i])
 		_aim_bone(_lower[i], _lower_dirs[i])
 		if _door_z != INF and _rig.global_position.z > _door_z: _brace_palm(i)
+		elif i == _strike_hand and _palm_weight > 0.001:
+			var wrist := _rig.get_bone_global_pose(_hand[i]).origin
+			var goal := wrist.lerp(_rig.to_local(_palm_goal), _palm_weight)
+			_bend_limb(_upper[i], _lower[i], _hand[i], goal, Vector3(_sides[i], -0.65, 0.0))
+
+
+## 蹲低时膝盖分担重量；改追新目标时一脚支住、另一脚抬起换向。
+func _plant_feet() -> void:
+	var ankles: Array[Transform3D] = []
+	for leg in _legs: ankles.append(_rig.get_bone_global_pose(leg.z))
+	var parent := _rig.get_bone_parent(_hips)
+	var axes := _rig.global_basis
+	if parent >= 0: axes *= _rig.get_bone_global_pose(parent).basis
+	var ahead := _rig.global_basis.z.slide(Vector3.UP).normalized()
+	var weight_shift := Vector3.DOWN * _kneel + ahead * _forward_shift
+	_rig.set_bone_pose_position(_hips, _rig.get_bone_pose_position(_hips) + axes.inverse() * weight_shift)
+	for i in _legs.size():
+		var leg := _legs[i]
+		var goal := ankles[i].origin
+		if i == _support_leg and _support_weight > 0.0:
+			if not _support_point.is_finite(): _support_point = _rig.to_global(goal)
+			goal = goal.lerp(_rig.to_local(_support_point), _support_weight)
+		elif i != _support_leg:
+			goal += _rig.global_basis.inverse() * Vector3.UP * _step_lift
+		_bend_limb(leg.x, leg.y, leg.z, goal, Vector3.BACK, true)
+		var ankle := _rig.get_bone_global_pose(leg.z).basis.get_rotation_quaternion()
+		_turn(leg.z, ankles[i].basis.get_rotation_quaternion() * ankle.inverse())
 
 
 ## 门板厚 0.16m，掌根到腕约 0.10m。离门过近时屈肘抵住板面，不能让手穿木。
@@ -108,20 +228,26 @@ func _brace_palm(i: int) -> void:
 	var excess := _door_z + 0.18 - _rig.to_global(wrist).z
 	if excess <= 0.0: return
 	var goal := wrist + _rig.global_basis.inverse() * Vector3.BACK * excess
-	var shoulder := _rig.get_bone_global_pose(_upper[i]).origin
-	var elbow := _rig.get_bone_global_pose(_lower[i]).origin
+	_bend_limb(_upper[i], _lower[i], _hand[i], goal, Vector3(_sides[i], -0.65, 0.0))
+
+
+func _bend_limb(root: int, middle: int, tip: int, goal: Vector3, bend_dir: Vector3, fixed_pole := false) -> void:
+	var shoulder := _rig.get_bone_global_pose(root).origin
+	var elbow := _rig.get_bone_global_pose(middle).origin
+	var wrist := _rig.get_bone_global_pose(tip).origin
 	var axis := shoulder.direction_to(goal)
+	if axis.length_squared() < 0.5: return
 	var reach := maxf(0.001, shoulder.distance_to(goal))
 	var arm := shoulder.distance_to(elbow)
 	var forearm := elbow.distance_to(wrist)
 	var along := clampf((arm * arm - forearm * forearm + reach * reach) / (2.0 * reach), -arm, arm)
 	var pole := (elbow - shoulder).slide(axis)
-	if pole.length_squared() < 0.0001: pole = Vector3(_sides[i], -0.65, 0.0).slide(axis)
+	if fixed_pole or pole.length_squared() < 0.0001: pole = bend_dir.slide(axis)
 	var bend := shoulder + axis * along + pole.normalized() * sqrt(maxf(0.0, arm * arm - along * along))
-	_turn(_upper[i], Quaternion(shoulder.direction_to(elbow), shoulder.direction_to(bend)))
-	elbow = _rig.get_bone_global_pose(_lower[i]).origin
-	wrist = _rig.get_bone_global_pose(_hand[i]).origin
-	_turn(_lower[i], Quaternion(elbow.direction_to(wrist), elbow.direction_to(goal)))
+	_turn(root, Quaternion(shoulder.direction_to(elbow), shoulder.direction_to(bend)))
+	elbow = _rig.get_bone_global_pose(middle).origin
+	wrist = _rig.get_bone_global_pose(tip).origin
+	_turn(middle, Quaternion(elbow.direction_to(wrist), elbow.direction_to(goal)))
 
 
 func _aim_bone(bone: int, direction: Vector3) -> void:

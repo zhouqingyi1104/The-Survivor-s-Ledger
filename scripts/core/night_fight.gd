@@ -8,6 +8,7 @@ extends RefCounted
 ## 这里只有判定，不画东西：位置用世界坐标的 x / z，3D 那边照着摆人。
 
 const Home = preload("res://scripts/core/home.gd")
+const Inv = preload("res://scripts/core/inv.gd")
 
 const SPEED := 3.4
 const Z_SPEED := 1.05
@@ -35,12 +36,17 @@ const LANES := [-0.55, 0.55, -0.55, 0.55, 0.55]
 const PURSUIT_YARD := Rect2(-5.7, 2.35, 11.4, 4.48)
 const FLANKS := [Vector2(-0.94, 0.45), Vector2(-0.53, -0.88), Vector2(0, 1.04),
 		Vector2(0.94, 0.45), Vector2(0.55, -0.88)]
+const GRAIN_ORIGIN := Vector3(-8.9, 0, -0.2)
+const FUEL_ORIGIN := Vector3(-8.9, 0, -3.0)
+const PLOT_POS := [Vector3(2.6, 0, 1.4), Vector3(4.5, 0, 1.4), Vector3(2.6, 0, 3.3), Vector3(4.5, 0, 3.3)]
+const RAID_YARD := Rect2(-9.75, -3.45, 19.5, 10.29)
+const WAIT_SPOTS := [Vector2(-2.4, 5.85), Vector2(0.9, 3.65), Vector2(-3.4, 3.1), Vector2(3.0, 5.0), Vector2(-0.35, 4.9)]
 
 ## Fixed supplies plus the original workstations at their saved positions.
 const TARGETS := [
 	["菜畦", 3.5, 1.4, "crop", ""],
-	["米袋", -9.0, 1.5, "grain", ""],
-	["柴垛", -8.6, 2.6, "fuel", ""],
+	["米袋", GRAIN_ORIGIN.x, GRAIN_ORIGIN.z, "grain", ""],
+	["柴垛", FUEL_ORIGIN.x, FUEL_ORIGIN.z, "fuel", ""],
 	["灶台", -8.9, -1.6, "furniture", "stove"],
 	["工作台", 9.0, -1.2, "furniture", "bench"],
 ]
@@ -59,11 +65,72 @@ static func targets(run: Dictionary) -> Array:
 
 static func fight_targets(run: Dictionary) -> Array:
 	var fight: Dictionary = run.get("fight", {})
+	if fight.is_empty(): return targets(run)
 	if not fight.has("targets"):
 		fight["targets"] = targets(run)
-	if fight.get("foes", []).size() > 1 and not fight.has("pursuit_blocks"):
+	if not fight.has("pursuit_blocks"):
 		fight.pursuit_blocks = _pursuit_blocks(run)
+	_sync_raid_props(fight, run)
 	return fight.targets
+
+
+## 固定堆只取一件可见的顶层实物。陆地菜和花盆共用存档数组，另记渲染中的地栽序号。
+static func _sync_raid_props(s: Dictionary, run: Dictionary) -> void:
+	var slot := -1
+	var bed := -1
+	for j in run.get("plots", []).size():
+		var plot: Dictionary = run.plots[j]
+		if plot.has("pot"): continue
+		bed += 1
+		if bed >= PLOT_POS.size(): break
+		if not str(plot.get("crop", "")).is_empty():
+			slot = j
+			break
+	var home: Dictionary = run.get("home", {})
+	var grain := mini(16, Inv.total(home, Inv.GRAINS))
+	var fuel := Inv.count(home, "firewood")
+	var billets := mini(12, fuel + Inv.count(home, "charcoal") * 2)
+	var stove_ok: bool = "stove" not in run.get("broken", [])
+	var bench_ok: bool = "bench" not in run.get("broken", [])
+	# Standalone rules simulations do not own a player's inventory.
+	if not run.has("home") and not run.has("plots"):
+		slot = 0
+		bed = 0
+		grain = 6
+		fuel = 4
+		billets = 4
+	var key := [slot, bed, grain, fuel > 0, billets, stove_ok, bench_ok]
+	if s.has("raid_props") and s.get("raid_layout_key", []) == key: return
+	var props := []
+	var crop: Vector3 = PLOT_POS[clampi(bed, 0, PLOT_POS.size() - 1)]
+	props.append(_prop(crop + Vector3.UP * 0.22, Vector2(0.79, 0.76), slot >= 0))
+	props[0].plot = slot
+	props[0].outer = -1 if bed % 2 == 0 else 1
+	var k := maxi(0, grain - 1)
+	var layer := floori(k / 6.0)
+	var sack := GRAIN_ORIGIN + Vector3((k % 3 - 1) * 0.519 + 0.05 * (layer % 2), 0.24 + layer * 0.197, (-0.5 + floori((k % 6) / 3.0)) * 0.377)
+	props.append(_prop(sack, Vector2(0.20, 0.12), grain > 0))
+	k = maxi(0, billets - 1)
+	layer = floori(k / 4.0)
+	var billet := FUEL_ORIGIN + Vector3(-0.354 + (k % 4) * 0.227 + (layer % 2) * 0.045, 0.20 + layer * 0.174, 0.063 * sin(k * 1.4))
+	props.append(_prop(billet, Vector2(0.06, 0.27), fuel > 0))
+	for i in [3, 4]:
+		var row: Array = s.targets[i]
+		var f := Home.core(run, str(row[4]))
+		var active: bool = stove_ok if i == 3 else bench_ok
+		if run.has("home") and (f.is_empty() or (row.size() > 5 and int(row[5]) != int(f.get("uid", -1)))): active = false
+		var half := Vector2(0.68, 0.47) if i == 3 else Vector2(1.0, 0.46)
+		if posmod(int(f.get("rot", 90)), 180) == 90: half = Vector2(half.y, half.x)
+		props.append(_prop(Vector3(row[1], 0.91, row[2]), half, active))
+	for i in [1, 2]:
+		s.targets[i][1] = TARGETS[i][1]
+		s.targets[i][2] = TARGETS[i][2]
+	s.raid_layout_key = key
+	s.raid_props = props
+
+
+static func _prop(center: Vector3, half: Vector2, active: bool) -> Dictionary:
+	return {"x": center.x, "y": center.y, "z": center.z, "w": half.x, "d": half.y, "active": active}
 
 
 ## 开一场。count 是这一轮院门本该来几只；armored 时铜甲要两刀。
@@ -87,97 +154,64 @@ static func begin(count: int, armored: bool, run := {}) -> Dictionary:
 		"wrecked": [], "done": false, "swing": 0.0,
 		"block": 0.0, "block_cd": 0.0, "parries": 0,
 	}
-	if n > 1: fight.pursuit_blocks = _pursuit_blocks(run)
+	fight.pursuit_blocks = _pursuit_blocks(run)
+	_sync_raid_props(fight, run)
 	return fight
 
 
 ## 走一步。door_open：门是不是开着。返回这一帧发生的事（给界面弹提示）。
-static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool) -> Array:
+static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool, raid_path := Callable(), raid_visible := Callable()) -> Array:
 	var events := []
-	var targets_now: Array = s.get("targets", TARGETS)
 	if bool(s.done):
 		return events
 	s.t = float(s.t) + dt
-	if float(s.t) >= MAX_SECONDS:
+	if float(s.t) >= MAX_SECONDS or s.foes.is_empty():
 		s.done = true
 		return events
 	s.swing = maxf(0.0, float(s.swing) - dt)
 	s.block = maxf(0.0, float(s.block) - dt)
 	s.block_cd = maxf(0.0, float(s.block_cd) - dt)
-	if s.foes.size() > 1:
+	if s.foes.size() > 1 or bool(s.foes[0].inside):
 		if not s.has("pursuit_blocks"): s.pursuit_blocks = _pursuit_blocks({})
-		_step_crowd(s, dt, Vector2(px, pz), door_open, events)
+		if not s.has("targets"): s.targets = targets({})
+		if not s.has("raid_props"): _sync_raid_props(s, {})
+		_step_crowd(s, dt, Vector2(px, pz), door_open, events, raid_path, raid_visible)
 		return events
-	for i in s.foes.size():
-		var f: Dictionary = s.foes[i]
-		if bool(f.dead):
-			continue
-		f.cd = maxf(0.0, float(f.cd) - dt)
-		var tx: float = GATE.x
-		var tz: float = GATE.y
-		if bool(f.inside):
-			var t: Array = targets_now[clampi(int(f.target), 0, targets_now.size() - 1)]
-			tx = float(t[1])
-			tz = float(t[2])
-		elif door_open:
-			# 门开着：从门口穿进来
-			if float(f.z) > INSIDE_Z:
-				tz = INSIDE_Z
-		var dx: float = tx - float(f.x)
-		var dz: float = tz - float(f.z)
-		var d := sqrt(dx * dx + dz * dz)
-		var reached := d <= 0.9
-		if bool(f.inside):
-			reached = d <= 1.1
-		if not reached:
-			var k: float = Z_SPEED * dt / maxf(d, 0.001)
-			f.x = float(f.x) + dx * k
-			f.z = float(f.z) + dz * k
-			continue
-		# 到了：门开着就进屋，门关着就砸门
-		if not bool(f.inside):
-			if door_open:
-				f.inside = true
-				f.target = i % targets_now.size()
-				f.z = INSIDE_Z
-				events.append(["enter", f])
-				continue
-			if float(f.cd) <= 0.0:
-				f.cd = Z_TICK
-				s.bashes = int(s.bashes) + 1
-				events.append(["bash", f, i])
-			continue
-		# 在院子里啃东西
-		if float(f.cd) <= 0.0:
-			f.cd = Z_TICK
-			s.wrecked.append(int(f.target))
-			events.append(["wreck", f, i])
-	# 贴到人身上就咬（不管它是不是在院里）。架着刀的那一下，咬不进来。
-	for i in s.foes.size():
-		var f: Dictionary = s.foes[i]
-		if bool(f.dead):
-			continue
-		var dx2: float = px - float(f.x)
-		var dz2: float = pz - float(f.z)
-		var d2 := sqrt(dx2 * dx2 + dz2 * dz2)
-		if d2 > Z_REACH or float(f.cd) > 0.0:
-			continue
-		_bite(s, f, i, Vector2(px, pz), events)
-	if alive(s) == 0:
+	# 单只在门外仍按原本的贴身短战处理；进院后和群袭使用同一套砸物动作。
+	var f: Dictionary = s.foes[0]
+	if f.dead:
 		s.done = true
+		return events
+	f.cd = maxf(0.0, float(f.cd) - dt)
+	var goal := Vector2(GATE.x, INSIDE_Z) if door_open and float(f.z) > INSIDE_Z else GATE
+	if Vector2(f.x, f.z).distance_to(goal) > 0.9:
+		_walk(f, goal, Z_SPEED * dt)
+	elif door_open:
+		f.z = INSIDE_Z
+		_enter(s, f, 0, events)
+	elif float(f.cd) <= 0.0:
+		f.cd = Z_TICK
+		s.bashes = int(s.bashes) + 1
+		events.append(["bash", f, 0])
+	var player := Vector2(px, pz)
+	if float(f.cd) <= 0.0 and Vector2(f.x, f.z).distance_to(player) <= Z_REACH:
+		_bite(s, f, 0, player, events)
 	return events
 
 
 ## 群袭只在前院空地或同一侧街面追人。挡着视线的陈设按战斗开始时的布局记录；
 ## 家具在战斗中不能挪动。存标量以便从 JSON 恢复正在蓄力的一口。
 static func _pursuit_blocks(run: Dictionary) -> Array:
-	var garden_depth := 3.6 if run.get("plots", []).size() > 2 else 1.8
+	var rows := 0
+	for plot in run.get("plots", []):
+		if not plot.has("pot"): rows += 1
+	var garden_depth := 3.6 if rows > 2 else 1.8
 	var blocks := [[-1.94, 4.26, 0.68, 0.68], [1.26, 4.26, 0.68, 0.68],
 			[-5.28, 3.72, 1.36, 1.36], [1.75, 0.50, 3.6, garden_depth]]
 	for furniture in run.get("furniture", []):
 		if str(furniture.get("floor", "courtyard")) != "courtyard": continue
 		var rect := Home.rect_of(str(furniture.id), float(furniture.x), float(furniture.z), int(furniture.get("rot", 0)))
-		if PURSUIT_YARD.intersects(rect):
+		if RAID_YARD.intersects(rect):
 			blocks.append([rect.position.x, rect.position.y, rect.size.x, rect.size.y])
 	return blocks
 
@@ -208,16 +242,34 @@ static func _walk(foe: Dictionary, goal: Vector2, stride: float) -> void:
 	foe.z = next.y
 
 
-static func _can_chase(foe: Dictionary, at: Vector2, player: Vector2, blocks: Array) -> bool:
-	var radius := 5.25 if foe.get("motion", "") in ["chase", "windup", "recover"] else 4.15
+static func _can_chase(foe: Dictionary, at: Vector2, player: Vector2, blocks: Array, visible: Callable) -> bool:
+	var state := str(foe.get("motion", ""))
+	var radius := 5.25 if state in ["chase", "windup", "recover"] else 4.15
+	if state in ["wreck_windup", "wreck_recover", "raid_hold"]: radius = 2.65
 	if at.distance_squared_to(player) > radius * radius: return false
 	if not bool(foe.inside): return minf(at.y, player.y) > DOOR_Z + 0.48
-	return PURSUIT_YARD.has_point(player) and PURSUIT_YARD.has_point(at) and _clear_line(at, player, blocks)
+	if player.y >= DOOR_Z: return false
+	# 挪入正屋或侧院的工位也能守。限定在工位附近，隔墙仍须通过真实视线检查。
+	var area := RAID_YARD if foe.has("raid_route") or foe.get("yard_chase", false) or foe.has("wreck_beat") else PURSUIT_YARD
+	if not _at_remote_station(foe, at, player):
+		if not area.has_point(player) or not area.has_point(at): return false
+		if absf(player.x) < 6.0 and player.y < -2.05: return false
+	return _clear_line(at, player, blocks) and _visible_in_yard(at, player, visible)
 
 
-static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bool, events: Array) -> void:
+static func _at_remote_station(f: Dictionary, at: Vector2, player: Vector2) -> bool:
+	if int(f.target) < 3 or not f.has("stand_x"): return false
+	var stand := Vector2(f.stand_x, f.stand_z)
+	if RAID_YARD.has_point(stand) and not (absf(stand.x) < 6.0 and stand.y < -2.05): return false
+	return at.distance_squared_to(stand) < 9.0 and player.distance_squared_to(stand) < 12.25
+
+
+static func _visible_in_yard(at: Vector2, goal: Vector2, visible: Callable) -> bool:
+	return (PURSUIT_YARD.has_point(at) and PURSUIT_YARD.has_point(goal)) or not visible.is_valid() or bool(visible.call(at, goal))
+
+
+static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bool, events: Array, raid_path: Callable, raid_visible: Callable) -> void:
 	var blocks: Array = s.get("pursuit_blocks", [])
-	var targets_now: Array = s.get("targets", TARGETS)
 	for i in s.foes.size():
 		var foe: Dictionary = s.foes[i]
 		if foe.dead: continue
@@ -226,19 +278,35 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 		var state := str(foe.get("motion", "approach"))
 		foe.motion_left = maxf(0, float(foe.get("motion_left", 0.0)) - dt)
 		if state == "windup":
-			_windup(s, foe, i, player, dt, events)
+			_windup(s, foe, i, player, dt, events, raid_visible)
 			continue
 		if state in ["recover", "stagger"] and float(foe.motion_left) > 0.00001:
 			# 门刚打开时，撞门者先撤手；恢复结束后才踏进门槛。
 			continue
+		if state == "raid_lured" and float(foe.motion_left) > 0.00001: continue
+		# 独斗保留贴身立即咬/架的节奏；正砸物时则必须先撤手，再接下一次贴身动作。
+		if s.foes.size() == 1 and state not in ["wreck_windup", "wreck_recover", "raid_hold"] and player.y < DOOR_Z and at.distance_to(player) <= Z_REACH and float(foe.cd) <= 0.0 and _visible_in_yard(at, player, raid_visible):
+			foe.erase("raid_route")
+			foe.aim_y = 1.15
+			_motion(foe, "recover", player, 0.30)
+			_bite(s, foe, i, player, events)
+			continue
 		if not foe.inside and at.y <= 6.56 and absf(at.x) < 1.10:
 			_enter(s, foe, i, events)
 			continue
-		if _can_chase(foe, at, player, blocks):
+		if _can_chase(foe, at, player, blocks, raid_visible):
+			if foe.inside: foe.yard_chase = true
+			foe.erase("look_left")
+			foe.erase("raid_route")
+			foe.aim_y = 1.15
+			if state in ["wreck_windup", "wreck_recover", "raid_hold"]:
+				_motion(foe, "raid_lured", player, 0.24 + 0.03 * (i % 3))
+				continue
 			var flank := player + Vector2(FLANKS[i % FLANKS.size()])
 			if foe.inside:
-				flank = flank.clamp(PURSUIT_YARD.position, PURSUIT_YARD.end)
-				if not _clear_line(at, flank, blocks): flank = player
+				var area := RAID_YARD if foe.get("yard_chase", false) or foe.has("wreck_beat") else PURSUIT_YARD
+				if not _at_remote_station(foe, at, player): flank = flank.clamp(area.position, area.end)
+				if not _clear_line(at, flank, blocks) or not _visible_in_yard(at, flank, raid_visible): flank = player
 			else:
 				flank.y = maxf(flank.y, DOOR_Z + 0.5)
 			if at.distance_to(player) <= 1.56 and float(foe.cd) <= 0.0 and float(s.t) >= float(s.get("next_windup", 0.0)):
@@ -252,16 +320,12 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 		elif not foe.inside:
 			_gate_step(s, foe, i, at, dt, door_open, events)
 		else:
-			if int(foe.target) < 0 or int(foe.target) >= targets_now.size(): foe.target = i % targets_now.size()
-			var target: Array = targets_now[int(foe.target)]
-			var goal := Vector2(target[1], target[2])
-			_motion(foe, "raid", goal)
-			if at.distance_to(goal) > 1.1:
-				_walk(foe, goal, Z_SPEED * dt)
-			elif float(foe.cd) <= 0.0:
-				foe.cd = Z_TICK
-				s.wrecked.append(int(foe.target))
-				events.append(["wreck", foe, i])
+			if state == "chase":
+				# 在最后看到人的位置望一眼；短暂经过灯柱或拐角不让整群同时改主意。
+				foe.look_left = float(foe.get("look_left", 0.16 + 0.115 * ((i * 3) % 5))) - dt
+				if float(foe.look_left) > 0.0: continue
+				foe.erase("look_left")
+			_raid_step(s, foe, i, at, dt, events, raid_path)
 	# 相邻一对分开后会挤到下一只，重复投影使五只在同一个小圈里也留得下肩宽。
 	for pass_index in 3:
 		_separate_crowd(s.foes, dt)
@@ -277,7 +341,126 @@ static func _enter(s: Dictionary, foe: Dictionary, i: int, events: Array) -> voi
 	events.append(["enter", foe, i])
 
 
-static func _windup(s: Dictionary, foe: Dictionary, i: int, player: Vector2, dt: float, events: Array) -> void:
+## 每只占一个打击位。路径、落点和当前挥次存为普通数字，存档可在抬手或落手时恢复。
+static func _raid_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, dt: float, events: Array, pathfinder: Callable) -> void:
+	var state := str(f.get("motion", ""))
+	var target := int(f.target)
+	var active: bool = target >= 0 and target < s.raid_props.size() and bool(s.raid_props[target].active)
+	if state == "wreck_recover" and float(f.motion_left) > 0.00001: return
+	if active and f.has("raid_route"):
+		var prop: Dictionary = s.raid_props[target]
+		# A second plant or a lower sack may be exposed by the previous impact.
+		if float(prop.x) != float(f.prop_center_x) or float(prop.z) != float(f.prop_center_z) or float(prop.y) != float(f.prop_y) or int(prop.get("plot", -1)) != int(f.prop_plot):
+			active = false
+	if not active: f.erase("raid_route")
+	if not f.has("raid_route"):
+		if state == "raid_wait" and float(f.motion_left) > 0.00001:
+			_follow_route(f, "wait_route", dt * Z_SPEED)
+			return
+		if not _reserve_target(s, f, at, pathfinder):
+			f.target = -1
+			var standby: Vector2 = WAIT_SPOTS[i % WAIT_SPOTS.size()]
+			f.wait_route = _route(at, standby, pathfinder)
+			_motion(f, "raid_wait", standby, 0.9 + 0.11 * (i % 4))
+			return
+		var aim := Vector2(f.prop_x, f.prop_z)
+		f.aim_y = f.prop_y
+		if state in ["chase", "windup", "recover", "raid_lured", "wreck_recover", "wreck_windup"]:
+			_motion(f, "raid_turn", aim, 0.27 + 0.04 * (i % 3))
+			return
+		_motion(f, "raid", aim)
+		state = "raid"
+	var contact := Vector2(f.prop_x, f.prop_z)
+	f.aim_y = f.prop_y
+	if state == "raid_turn" and float(f.motion_left) > 0.00001:
+		_follow_route(f, "raid_route", dt * 0.28)
+		return
+	if state == "wreck_windup":
+		if float(f.motion_left) > 0.00001: return
+		if at.distance_to(Vector2(f.stand_x, f.stand_z)) <= 0.36:
+			f.cd = Z_TICK
+			s.wrecked.append(int(f.target))
+			_motion(f, "wreck_recover", contact, 0.43 + 0.035 * (i % 3))
+			events.append(["wreck", f, i])
+			return
+	if not f.raid_route.is_empty() or at.distance_to(Vector2(f.stand_x, f.stand_z)) > 0.16:
+		if f.raid_route.is_empty(): f.raid_route = _route(at, Vector2(f.stand_x, f.stand_z), pathfinder)
+		_motion(f, "raid", contact)
+		_follow_route(f, "raid_route", (Z_SPEED + 0.04 * (i % 3)) * dt)
+		return
+	if float(f.cd) <= 0.0:
+		f.wreck_beat = int(f.get("wreck_beat", 0)) + 1
+		_motion(f, "wreck_windup", contact, 0.62 + 0.045 * (i % 3))
+	else:
+		_motion(f, "raid_hold", contact)
+
+
+static func _route(at: Vector2, stand: Vector2, pathfinder: Callable) -> Array:
+	var points: PackedVector2Array = pathfinder.call(at, stand) if pathfinder.is_valid() else PackedVector2Array([stand])
+	var route := []
+	for p in points:
+		if at.distance_squared_to(p) <= 0.0001 and points.size() > 1: continue
+		route.append([p.x, p.y])
+	return route
+
+
+static func _follow_route(f: Dictionary, field: String, stride: float) -> void:
+	var route: Array = f[field]
+	while not route.is_empty() and stride > 0.00001:
+		var waypoint := Vector2(route[0][0], route[0][1])
+		var distance := Vector2(f.x, f.z).distance_to(waypoint)
+		# 路拐在烘焙格的共用边；相邻同伴不能同时精确踩上同一点。
+		if route.size() > 1 and distance < 0.29:
+			route.pop_front()
+			continue
+		if route.size() == 1 and distance <= 0.11:
+			route.pop_front()
+			break
+		_walk(f, waypoint, stride)
+		if distance > stride: break
+		stride -= distance
+		route.pop_front()
+
+
+static func _reserve_target(s: Dictionary, f: Dictionary, at: Vector2, pathfinder: Callable) -> bool:
+	var occupied := []
+	for other: Dictionary in s.foes:
+		if not is_same(f, other) and not other.dead and other.has("raid_route"): occupied.append(int(other.target))
+	var options := []
+	for j in s.raid_props.size():
+		var prop: Dictionary = s.raid_props[j]
+		if not prop.active or j in occupied: continue
+		var center := Vector2(prop.x, prop.z)
+		var directions := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+		if j == 0: directions = [Vector2(float(prop.outer), 0)]
+		for dir: Vector2 in directions:
+			var touch := center + dir * Vector2(prop.w, prop.d)
+			var stand := touch + dir * (0.70 if j <= 2 else 0.78)
+			if not RAID_YARD.has_point(stand) and not (j >= 3 and (absf(stand.x) > 5.7 or stand.y < -2.0)): continue
+			options.append({"dist": at.distance_to(stand), "target": j, "touch": touch, "stand": stand})
+	options.sort_custom(func(a, b): return a.dist < b.dist)
+	for opt: Dictionary in options:
+		var route := _route(at, opt.stand, pathfinder)
+		if route.is_empty(): continue
+		var end := Vector2(route.back()[0], route.back()[1])
+		if end.distance_to(opt.touch) > 1.02: continue
+		var j := int(opt.target)
+		var p: Dictionary = s.raid_props[j]
+		f.target = j
+		f.raid_route = route
+		f.prop_center_x = p.x
+		f.prop_center_z = p.z
+		f.prop_plot = int(p.get("plot", -1))
+		f.prop_x = opt.touch.x
+		f.prop_z = opt.touch.y
+		f.prop_y = p.y
+		f.stand_x = end.x
+		f.stand_z = end.y
+		return true
+	return false
+
+
+static func _windup(s: Dictionary, foe: Dictionary, i: int, player: Vector2, dt: float, events: Array, visible: Callable) -> void:
 	var locked := Vector2(foe.aim_x, foe.aim_z)
 	var at := Vector2(foe.x, foe.z)
 	if float(foe.motion_left) <= float(foe.motion_duration) * 0.48:
@@ -286,7 +469,7 @@ static func _windup(s: Dictionary, foe: Dictionary, i: int, player: Vector2, dt:
 	at = Vector2(foe.x, foe.z)
 	var same_side := player.y < DOOR_Z if foe.inside else player.y > DOOR_Z
 	var connected := same_side and player.distance_to(locked) <= 0.76 and player.distance_to(at) <= Z_REACH
-	if connected and foe.inside: connected = _clear_line(at, player, s.pursuit_blocks)
+	if connected and foe.inside: connected = _clear_line(at, player, s.pursuit_blocks) and _visible_in_yard(at, player, visible)
 	foe.cd = Z_TICK
 	_motion(foe, "recover", locked, 0.30 + (i % 3) * 0.045)
 	if not connected:
@@ -304,12 +487,12 @@ static func _bite(s: Dictionary, foe: Dictionary, i: int, player: Vector2, event
 		var at := Vector2(foe.x, foe.z)
 		if at.distance_to(player) > 0.001:
 			var retreat := at + player.direction_to(at) * PARRY_PUSH
-			if s.foes.size() > 1:
+			if foe.has("motion"):
 				retreat.y = minf(retreat.y, DOOR_Z - 0.12) if foe.inside else maxf(retreat.y, DOOR_Z + 0.12)
 			foe.x = retreat.x
 			foe.z = retreat.y
 		foe.cd = Z_TICK + PARRY_STAGGER
-		if s.foes.size() > 1: _motion(foe, "stagger", player, PARRY_STAGGER)
+		if foe.has("motion"): _motion(foe, "stagger", player, PARRY_STAGGER)
 		events.append(["parry", foe, i])
 	else:
 		foe.cd = Z_TICK
@@ -430,7 +613,13 @@ static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
 		best.dead = true
 		s.kills = int(s.kills) + 1
 		return {"hit": true, "kill": true, "i": best_i, "x": float(best.x), "z": float(best.z)}
-	if best.get("motion", "") in ["windup", "bash"]:
+	if best.get("motion", "") in ["wreck_windup", "wreck_recover", "raid_hold"]:
+		best.erase("raid_route")
+		best.yard_chase = true
+		best.aim_y = 1.15
+		_motion(best, "raid_lured", Vector2(px, pz), 0.32)
+		best.cd = maxf(float(best.cd), 0.42)
+	elif best.get("motion", "") in ["windup", "bash"]:
 		_motion(best, "recover", Vector2(px, pz), 0.36)
 		best.cd = maxf(float(best.cd), 0.55)
 	return {"hit": true, "kill": false, "i": best_i}

@@ -81,6 +81,7 @@ var _lit_t := -1
 var _busy_kind := ""
 var _busy_beat := 0.0
 var _ending_fight := false
+var _raid_sight: Callable
 var _shown_fight := {}
 var _finishing_motion := false
 var _impact_in := -1.0
@@ -105,6 +106,7 @@ func build_world() -> void:
 	player = Player.new()
 	world.add_child(player)
 	player.setup(Game.run.role)
+	_raid_sight = world.raid_visible.bind(player.get_rid())
 	player.position = HomeWorld.SPAWN
 	player.arrived.connect(_on_arrived)
 	rig = CamRig.new()
@@ -399,7 +401,7 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 	var p := player.global_position
 	var passable := bool(run.door_open) or int(run.door.cur) <= 0
 	NightFight.fight_targets(run) # 已进行中的旧战斗也绑定当前存档位置
-	var evs := NightFight.step(run.fight, delta, p.x, p.z, passable)
+	var evs := NightFight.step(run.fight, delta, p.x, p.z, passable, world.raid_path, _raid_sight)
 	for e in evs:
 		match str(e[0]):
 			"bash":
@@ -428,17 +430,7 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 				Game.toast.emit("有东西挤进院子了！")
 				Sfx.play("creak", -5.0)
 			"wreck":
-				var idx: int = int(e[1].target)
-				var text: String = Post.apply_wreck(run, idx)
-				var t: Array = NightFight.fight_targets(run)[idx]
-				world.fight_contact(run.fight, int(e[2]), "wreck", Vector3(float(t[1]), 0.0, float(t[2])))
-				world.show_wreck(idx, Vector3(float(t[1]), 0.0, float(t[2])), str(t[3]))
-				# 存货、柴垛、菜畦按新状态重画（米袋少了、菜畦空了，一眼能看见）
-				world.sync(run)
-				Sfx.play("hit_plank", -8.0)
-				rig.shake = maxf(rig.shake, 0.2)
-				if text != "":
-					Game.toast.emit(text)
+				_raid_contact(run, e[1], int(e[2]))
 	world.show_fight(run.fight)
 	if bool(run.fight.get("done", false)):
 		_ending_fight = true
@@ -449,6 +441,24 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 			Post.end_fight(Game.run, sum)
 			return "")
 		_ending_fight = false
+
+
+func _raid_contact(run: Dictionary, foe: Dictionary, actor_index: int) -> void:
+	var idx := int(foe.target)
+	var target: Array = run.fight.targets[idx]
+	var kind := str(target[3])
+	var material := str(target[4]) if kind == "furniture" else kind
+	var contact := Vector3(foe.get("prop_x", target[1]), foe.get("prop_y", 0.35), foe.get("prop_z", target[2]))
+	var outcome := Post.damage_raid_target(run, idx, int(foe.get("prop_plot", -1)))
+	world.fight_contact(run.fight, actor_index, "wreck", contact)
+	if outcome.changed:
+		world.sync_raid_damage(run, kind)
+		var at := Vector3(foe.x, contact.y, foe.z)
+		world.show_wreck(idx, contact, material, at, run.fight.wrecked.size())
+		var sound := str({"crop": "dig", "grain": "cloth", "stove": "pot"}.get(material, "hit_plank"))
+		Sfx.play_at(sound, contact, world, -6.0)
+		if kind == "furniture": rig.shake = maxf(rig.shake, 0.16)
+	if outcome.text != "": Game.toast.emit(outcome.text)
 
 
 ## 开工那一下、忙的时候的敲打声（忙碌时时间加速，一件事只有一两秒，敲几下就完）。

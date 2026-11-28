@@ -12,6 +12,8 @@ var _stride_phase := 0.0
 var _destination := Vector3.ZERO
 var _anchor := Vector3.ZERO
 var _aim := Vector3.ZERO
+var _property_point := Vector3.INF
+var _wreck_beat := 0
 var _contact_aim := Vector3.ZERO
 var _hit_in := -1.0
 var _lethal := false
@@ -62,6 +64,8 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 	if foe.has("motion") and not _fallen:
 		if _crowd == null: _join_crowd()
 		_motion = str(foe.motion)
+		_property_point = Vector3(foe.prop_x, foe.prop_y, foe.prop_z) if foe.has("prop_x") and foe.has("prop_y") and foe.has("prop_z") else Vector3.INF
+		_wreck_beat = int(foe.get("wreck_beat", 0))
 		var duration := float(foe.get("motion_duration", 0.0))
 		_motion_phase = clampf(1.0 - float(foe.get("motion_left", 0.0)) / duration, 0.0, 1.0) if duration > 0.0 else 0.0
 	if dead and not _lethal and not _fallen:
@@ -92,7 +96,7 @@ func contact(action: String, source: Vector3, dead: bool, delay := COMBAT_HIT_BE
 		if _hit_in < 0.0: _hit_in = delay
 	elif not _lethal:
 		_contact_aim = source
-		if _crowd != null and action in ["bite", "miss", "bash"]: return
+		if _crowd != null and action in ["bite", "miss", "bash", "wreck"]: return
 		match action:
 			"parry": play_combat("stagger")
 			"bite": play_combat("lunge")
@@ -142,7 +146,8 @@ func _process(delta: float) -> void:
 		var previous_clip := _cur
 		super(delta)
 		if _crowd != null:
-			_crowd.advance(_motion, _motion_phase, _travel_speed, delta, _aim.z)
+			var look := to_local(_aim)
+			_crowd.advance(_motion, _motion_phase, _travel_speed, delta, _aim.z, atan2(look.x, look.z), _property_point, _wreck_beat)
 			_model.rotation.x = _crowd.heel_lean
 			if moving and _ap.current_animation_length > 0.0:
 				if _cur != previous_clip: _ap.seek(_stride_phase * _ap.current_animation_length)
@@ -177,7 +182,12 @@ func _follow_motion(delta: float) -> void:
 		var heading := focus - _anchor
 		if _crowd != null and action == "" and _motion in ["approach", "cross", "raid"] and step.length_squared() > 0.000001:
 			heading = step
-		_face_slow(heading, delta)
+		if _crowd != null and action == "" and _motion in ["raid_turn", "raid_lured"]:
+			# 刚听到动静时，头先找新目标；重心从支撑脚卸下，脚尖才跟着转。
+			var weight := smoothstep(0.12, 0.78, _motion_phase)
+			_face_slow(heading, delta * weight * 0.82)
+		else:
+			_face_slow(heading, delta)
 	global_position = _anchor
 	if _recoil_time >= 0.0:
 		_recoil_time += delta

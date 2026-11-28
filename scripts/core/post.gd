@@ -736,26 +736,36 @@ static func end_fight(run: Dictionary, sum: Dictionary) -> void:
 
 
 ## 门开着的时候，进院子的那几只开始砸东西。
-static func apply_wreck(run: Dictionary, idx: int) -> String:
+static func apply_wreck(run: Dictionary, idx: int, plot_index := -1) -> String:
+	return damage_raid_target(run, idx, plot_index).text
+
+
+static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> Dictionary:
 	var targets := NightFight.fight_targets(run)
-	var t: Array = targets[clampi(idx, 0, targets.size() - 1)]
+	if idx < 0 or idx >= targets.size(): return {"text": "", "changed": false}
+	var t: Array = targets[idx]
 	var text := ""
+	var changed := false
 	match str(t[3]):
 		"crop":
-			for plot in run.plots:
-				if plot.crop != "":
+			for i in run.plots.size():
+				var plot: Dictionary = run.plots[i]
+				if (plot_index < 0 or i == plot_index) and not plot.has("pot") and plot.crop != "":
 					text = "菜畦被啃光了，%s全没了。" % Data.table("crops")[plot.crop].name
 					plot.crop = ""
 					plot.days = 0.0
+					changed = true
 					break
 			if text == "":
 				text = "僵尸在菜畦里踩了一圈，好在没种东西。"
 		"grain":
 			var lost := Inv.take_any(run.home, Inv.GRAINS, 2)
-			text = "米袋被扯开了，%s撒了一地。" % Data.describe_items(lost) if not lost.is_empty() else "僵尸扒开米袋，里面已经空了。"
+			changed = not lost.is_empty()
+			text = "米袋被扯开了，%s撒了一地。" % Data.describe_items(lost) if changed else "僵尸扒开米袋，里面已经空了。"
 		"fuel":
 			if Inv.count(run.home, "firewood") > 0:
 				Inv.add(run.home, "firewood", -1)
+				changed = true
 				text = "柴垛被踢散了，少了一捆柴。"
 			else:
 				text = "僵尸在柴垛边打了个转。"
@@ -767,12 +777,13 @@ static func apply_wreck(run: Dictionary, idx: int) -> String:
 			var target := Home.core(run, want)
 			if not target.is_empty() and (t.size() < 6 or int(target.uid) == int(t[5])) and not want in run.broken:
 				run.broken.append(want)
+				changed = true
 				text = "%s被砸烂了，得拿木料和铁钉重做。" % Home.data(want).get("name", "家具")
 			else:
 				text = "这件家具已经砸坏了。"
 	if text != "":
 		State.note(run, text)
-	return text
+	return {"text": text, "changed": changed}
 
 
 # ---------- 一天的开始 ----------
