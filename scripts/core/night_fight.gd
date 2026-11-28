@@ -94,7 +94,8 @@ static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool
 	s.swing = maxf(0.0, float(s.swing) - dt)
 	s.block = maxf(0.0, float(s.block) - dt)
 	s.block_cd = maxf(0.0, float(s.block_cd) - dt)
-	for f in s.foes:
+	for i in s.foes.size():
+		var f: Dictionary = s.foes[i]
 		if bool(f.dead):
 			continue
 		f.cd = maxf(0.0, float(f.cd) - dt)
@@ -123,22 +124,23 @@ static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool
 		if not bool(f.inside):
 			if door_open:
 				f.inside = true
-				f.target = int(s.foes.find(f)) % targets_now.size()
+				f.target = i % targets_now.size()
 				f.z = INSIDE_Z
 				events.append(["enter", f])
 				continue
 			if float(f.cd) <= 0.0:
 				f.cd = Z_TICK
 				s.bashes = int(s.bashes) + 1
-				events.append(["bash", f])
+				events.append(["bash", f, i])
 			continue
 		# 在院子里啃东西
 		if float(f.cd) <= 0.0:
 			f.cd = Z_TICK
 			s.wrecked.append(int(f.target))
-			events.append(["wreck", f])
+			events.append(["wreck", f, i])
 	# 贴到人身上就咬（不管它是不是在院里）。架着刀的那一下，咬不进来。
-	for f in s.foes:
+	for i in s.foes.size():
+		var f: Dictionary = s.foes[i]
 		if bool(f.dead):
 			continue
 		var dx2: float = px - float(f.x)
@@ -155,12 +157,12 @@ static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool
 			if d2 > 0.001:
 				f.x = float(f.x) - dx2 / d2 * PARRY_PUSH
 				f.z = float(f.z) - dz2 / d2 * PARRY_PUSH
-			events.append(["parry", f])
+			events.append(["parry", f, i])
 			continue
 		f.cd = Z_TICK
 		s.hp_loss = int(s.hp_loss) + HIT_DMG
 		s.contacts = int(s.contacts) + 1
-		events.append(["bite", f])
+		events.append(["bite", f, i])
 	# 互相挤开
 	for i in s.foes.size():
 		var a: Dictionary = s.foes[i]

@@ -23,6 +23,8 @@ const FloorFittings = preload("res://scripts/world/floor_fittings.gd")
 const DecorationWorld = preload("res://scripts/world/home_decoration.gd")
 const Assets = preload("res://scripts/world/assets.gd")
 const Figure = preload("res://scripts/world/character.gd")
+const NightFoe = preload("res://scripts/world/night_foe.gd")
+const NightFight = preload("res://scripts/core/night_fight.gd")
 const CourtyardWork = preload("res://scripts/world/courtyard_work.gd")
 const ChronicleVisitor = preload("res://scripts/world/chronicle_visitor.gd")
 const CaseScene = preload("res://scripts/world/side_case_scene.gd")
@@ -109,7 +111,7 @@ func _ready() -> void:
 		_floor_rooms[floor_id] = FloorWorld.build(self, floor_id)
 		_cache_foot_surfaces(floor_id, [_floor_rooms[floor_id].root])
 		_floor_rooms[floor_id].root.visible = false
-	for key in ["sacks", "firewood", "wood", "garden", "devices", "extras", "furnish", "decoration", "lookout", "drying_tray", "lane_letter", "chronicle_guest", "case_work"]:
+	for key in ["sacks", "firewood", "wood", "garden", "devices", "extras", "furnish", "decoration", "lookout", "drying_tray", "lane_letter", "chronicle_guest", "case_work", "night_foes"]:
 		_dynamic[key] = K.node(self, Vector3.ZERO, Vector3.ZERO, key)
 	_dynamic.lane_letter.position = WINDOW_POS + Vector3(-0.33, 1.23, 0)
 	# 菜畦整块的拾取碰撞（菜苗每次重画，碰撞固定在这里；大小随画出来的畦数变，见 _fit_garden）
@@ -315,8 +317,12 @@ func _decor() -> void:
 	Assets.prop(self, "ceramic_vase_01", Vector3(5.2, 0, -7.6))
 	Props.plum_tree(self, Vector3(-7.6, 0, 5.3))
 	Props.stone_table(self, Vector3(-4.6, 0, 4.4))
-	Props.stone_lantern(self, Vector3(-1.6, 0, 4.6))
-	Props.stone_lantern(self, Vector3(1.6, 0, 4.6))
+	for x in [-1.6, 1.6]:
+		var lantern := Props.stone_lantern(self, Vector3(x, 0, 4.6))
+		# 石灯原有灯芯的近光只打在夜战人物上，院墙和铺路沿用宅院的灯光。
+		var wick := K.light(lantern, Color("#ffdaaa"), 2.1, 7.5, Vector3.UP * 0.954)
+		wick.light_cull_mask = NightFoe.LANTERN_LAYER
+		wick.omni_attenuation = 1.15
 	Props.clay_jar(self, Vector3(-6.2, 0, 3.8))
 	Props.clay_jar(self, Vector3(-6.0, 0, 4.7), 0.8)
 	Props.potted_bamboo(self, Vector3(-5.6, 0, -7.5))
@@ -887,7 +893,8 @@ func _fit_garden(rows: int) -> void:
 	_garden_body.position = Vector3(3.55, 0.5, PLOT_POS[0].z - 0.9 + depth / 2.0)
 
 
-var _fight_figs := []
+var _fight_figs: Array[NightFoe] = []
+var _fight_source := {}
 var _debris: Array = []
 var _rubbles: Dictionary = {}   # 砸烂的家具 spot -> 塌料节点
 var _furn_spots: Dictionary = {}  # 玩家添置的家具 spot -> uid
@@ -958,37 +965,60 @@ func _heal_spot(spot: String) -> void:
 		_rubbles.erase(spot)
 
 
-## 院门口的活人：门开着的时候，这一轮的僵尸会真的走进来。
-func show_fight(fight: Dictionary) -> void:
+func clear_fight_visuals() -> void:
+	K.clear(_dynamic.night_foes)
+	_forget_fight()
+
+
+func set_fight_paused(paused: bool) -> void:
+	var mode := Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
+	if _dynamic.night_foes.process_mode != mode:
+		_dynamic.night_foes.process_mode = mode
+
+
+## 结算即可释放输入，但当场角色要完成这一击，然后退去。
+func finish_fight_visuals() -> void:
+	for actor in _fight_figs: actor.leave()
+	_forget_fight()
+
+
+func _forget_fight() -> void:
+	_fight_figs.clear()
+	_fight_source = {}
+	for piece: Node3D in _debris:
+		remove_child(piece)
+		piece.queue_free()
+	_debris.clear()
+
+
+func show_fight(fight: Dictionary, striking := -1) -> void:
 	if fight.is_empty():
-		for f in _fight_figs:
-			f.queue_free()
-		_fight_figs = []
-		for d in _debris:
-			d.queue_free()
-		_debris = []
+		if not _fight_figs.is_empty() or not _debris.is_empty(): clear_fight_visuals()
 		return
-	while _fight_figs.size() < fight.foes.size():
-		var fig: Node3D = Figure.new()
-		add_child(fig)
-		fig.setup("jiangshi")
-		fig.hopping = true
-		fig.speed_scale = 1.0
-		_fight_figs.append(fig)
+	if not is_same(_fight_source, fight):
+		clear_fight_visuals()
+		_fight_source = fight
+	var targets: Array = fight.get("targets", NightFight.TARGETS)
 	for i in fight.foes.size():
 		var foe: Dictionary = fight.foes[i]
-		var fig: Node3D = _fight_figs[i]
-		if bool(foe.dead):
-			if not fig.get_meta("down", false):
-				fig.set_meta("down", true)
-				fig.hopping = false
-				fig.fall()
-			continue
-		fig.global_position = Vector3(float(foe.x), 0.0, float(foe.z))
-		var to := Vector3(0, 0, GATE_Z if not bool(foe.inside) else 0.0) - fig.global_position
-		to.y = 0
-		if to.length() > 0.05:
-			fig.face(to, 1.0)
+		var at := Vector3(float(foe.x), 0.0, float(foe.z))
+		at.y = walking_height(at)
+		var aim := Vector3(NightFight.GATE.x, at.y, NightFight.GATE.y)
+		var target := int(foe.get("target", -1))
+		if foe.inside and target >= 0 and target < targets.size():
+			aim = Vector3(float(targets[target][1]), at.y, float(targets[target][2]))
+		if i == _fight_figs.size():
+			var actor := NightFoe.new()
+			_dynamic.night_foes.add_child(actor)
+			actor.spawn(at, aim, i, bool(foe.dead) and i != striking)
+			_fight_figs.append(actor)
+		_fight_figs[i].follow(at, aim, bool(foe.dead) and i != striking)
+
+
+func fight_contact(fight: Dictionary, index: int, action: String, source: Vector3, delay := Figure.COMBAT_HIT_BEAT) -> void:
+	if index < 0 or index >= fight.get("foes", []).size(): return
+	show_fight(fight, index)
+	_fight_figs[index].contact(action, source, bool(fight.foes[index].dead), delay)
 
 
 ## 门：越破越暗、越歪；破了以后一扇门倒开。开着的时候门扇拉到两边。

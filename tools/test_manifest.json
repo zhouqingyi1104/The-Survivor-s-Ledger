@@ -1248,6 +1248,33 @@
       "success_regex": "(?m)^\\[night_music\\] [1-9][0-9]* 项检查，完成 10/10，失败 0 处\\r?$"
     },
     {
+      "id": "night_motion_ui",
+      "entry": "tests/night_motion_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_motion_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_combat_animation",
+      "entry": "tests/night_combat_animation.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_combat_animation\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_foe_visuals",
+      "entry": "tests/night_foe_visuals.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_foe_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "daily_acting",
       "entry": "tests/daily_acting.tscn",
       "kind": "scene",

@@ -81,6 +81,11 @@ var _lit_t := -1
 var _busy_kind := ""
 var _busy_beat := 0.0
 var _ending_fight := false
+var _shown_fight := {}
+var _finishing_motion := false
+var _impact_in := -1.0
+var _impact_kill := false
+var _swing_mouse_down := false
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
 var _ghost_key := ""
@@ -128,6 +133,9 @@ func build_overlay() -> void:
 func sync_world() -> void:
 	if _show == null:
 		var loaded := not is_same(world._current_run, Game.run)
+		if loaded:
+			_clear_player_battle()
+			world.clear_fight_visuals()
 		_sync_floor()
 		# 回溯或读取旧档会关上侧墙；取消旧路径并把墙外的人送回院内。
 		if world._side_stage == "complete" and not Expansion.complete(Game.run):
@@ -146,7 +154,9 @@ func sync_world() -> void:
 			player.position = well.stand
 			player.figure.face(well.focus - well.stand)
 			rig.snap()
-		world.show_fight(Game.run.get("fight", {}))
+		var fight: Dictionary = Game.run.get("fight", {})
+		_sync_player_battle(fight)
+		world.show_fight(fight)
 
 
 ## 同屏读档、回溯或危机强制回院也要同步真实人物与相机。
@@ -184,7 +194,10 @@ func _change_floor(target: String) -> void:
 
 func _process(delta: float) -> void:
 	if Game._rewind_pending():
-		if player != null: player.enabled = false
+		if player != null:
+			player.enabled = false
+			player.figure.combat_paused = true
+			world.set_fight_paused(true)
 		if rig != null: rig.input_enabled = false
 		return
 	if world == null or Game.run.is_empty() or Game.run.phase != "post":
@@ -193,6 +206,9 @@ func _process(delta: float) -> void:
 	if _menu.visible and _menu_spot in ["floor_bed", "floor_storage"] and world.spot_info(_menu_spot).is_empty():
 		_close_menu()
 	var ui_blocked := modal_open() or _show != null or _menu.visible
+	_sync_player_battle(run.fight)
+	player.figure.combat_paused = ui_blocked
+	world.set_fight_paused(ui_blocked)
 	player.enabled = not ui_blocked and not run.sleeping and not Post.is_busy(run)
 	rig.input_enabled = not modal_open() and _show == null
 	player.cam_yaw = rig.yaw
@@ -206,6 +222,7 @@ func _process(delta: float) -> void:
 	_update_hover(ui_blocked)
 	_update_ghost()
 	if not ui_blocked:
+		_tick_impact(delta)
 		_step_fight(run, delta)
 		# 院门口打着的时候，时辰先不走，免得下一轮叠上来
 		if run.fight.is_empty():
@@ -217,22 +234,54 @@ func _process(delta: float) -> void:
 ## 挥一刀（左键 / J；测试也走这里）。
 func _swing() -> void:
 	var fight: Dictionary = Game.run.get("fight", {})
-	if fight.is_empty():
+	if fight.is_empty() or _fight_input_blocked():
 		return
 	var p := player.global_position
 	var res := NightFight.strike(fight, p.x, p.z)
-	player.figure.working = true
-	player.figure.work_anim = "Interact"
-	get_tree().create_timer(0.22).timeout.connect(func(): player.figure.working = false)
 	if res.is_empty():
 		return
+	_sync_player_battle(fight)
+	player.figure.combat_paused = false
+	player.figure.play_combat("slash")
 	if res.get("hit", false):
-		Sfx.play("hit_soft", -3.0, 0.02)
-		rig.shake = maxf(rig.shake, 0.22)
-		if res.get("kill", false):
-			Sfx.play("ling", -10.0, 0.12)
+		var foe: Dictionary = fight.foes[res.i]
+		player.aim_combat_at(Vector3(foe.x, p.y, foe.z), "slash")
+		_impact_in = player.figure.swing_contact_delay()
+		world.fight_contact(fight, int(res.i), "hit", p, _impact_in)
+		_impact_kill = res.kill
 	else:
 		Sfx.play("cloth", -10.0, 0.02)
+
+
+func _clear_player_battle() -> void:
+	_shown_fight = {}
+	_finishing_motion = false
+	_impact_in = -1.0
+	player.figure.set_battle_active(false)
+
+
+func _fight_input_blocked() -> bool:
+	return Game._rewind_pending() or _show != null or _menu.visible or modal_open()
+
+
+func _sync_player_battle(fight: Dictionary) -> void:
+	if fight.is_empty():
+		if not _shown_fight.is_empty() and (not _finishing_motion or (player.figure.combat_action() == "" and _impact_in < 0.0)):
+			_clear_player_battle()
+	elif not is_same(fight, _shown_fight):
+		_clear_player_battle()
+		_shown_fight = fight
+		player.figure.set_battle_active(true)
+
+
+func _tick_impact(delta: float) -> void:
+	if _impact_in < 0.0: return
+	_impact_in -= delta
+	if _impact_in > 0.0: return
+	_impact_in = -1.0
+	Sfx.play("hit_soft", -3.0, 0.02)
+	rig.shake = maxf(rig.shake, 0.22)
+	if _impact_kill: Sfx.play("ling", -10.0, 0.12)
 
 
 ## 摆放预览：半透明方块跟着鼠标走，绿=放得下，红=不行（堵路、挤在一起、料不够）。
@@ -329,16 +378,16 @@ func _place_at(p: Vector3) -> void:
 ## 架一刀（K / 右键单击；测试也走这里）。挡住那一口，咬你的被推开。
 func _guard() -> void:
 	var fight: Dictionary = Game.run.get("fight", {})
-	if fight.is_empty():
+	if fight.is_empty() or _fight_input_blocked():
 		return
 	if not NightFight.guard(fight):
 		# 刀还没收回来，抬不起来
 		Sfx.play("cloth", -16.0, 0.05)
 		return
 	Sfx.play("knife", -7.0, 0.03)
-	player.figure.working = true
-	player.figure.work_anim = "Interact"
-	get_tree().create_timer(0.16).timeout.connect(func(): player.figure.working = false)
+	_sync_player_battle(fight)
+	player.figure.combat_paused = false
+	player.figure.play_combat("guard")
 
 
 ## 院门的活人：走位、撞门、进院砸东西。
@@ -352,13 +401,19 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 	for e in evs:
 		match str(e[0]):
 			"bash":
+				world.fight_contact(run.fight, int(e[2]), "bash", Vector3(NightFight.GATE.x, 0.0, NightFight.GATE.y))
 				run.door.cur = maxi(0, int(run.door.cur) - NightFight.BASH_DMG)
 				Sfx.play("hit_door", -7.0)
 				rig.shake = maxf(rig.shake, 0.18)
 			"bite":
+				world.fight_contact(run.fight, int(e[2]), "bite", p)
+				player.figure.play_combat("hit")
 				Sfx.play("punch", -4.0)
 				rig.shake = maxf(rig.shake, 0.45)
 			"parry":
+				world.fight_contact(run.fight, int(e[2]), "parry", p)
+				player.figure.play_combat("block")
+				player.aim_combat_at(Vector3(e[1].x, p.y, e[1].z), "block")
 				Sfx.play("latch", -4.0)
 				rig.shake = maxf(rig.shake, 0.12)
 			"enter":
@@ -368,6 +423,7 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 				var idx: int = int(e[1].target)
 				var text: String = Post.apply_wreck(run, idx)
 				var t: Array = NightFight.fight_targets(run)[idx]
+				world.fight_contact(run.fight, int(e[2]), "wreck", Vector3(float(t[1]), 0.0, float(t[2])))
 				world.show_wreck(idx, Vector3(float(t[1]), 0.0, float(t[2])), str(t[3]))
 				# 存货、柴垛、菜畦按新状态重画（米袋少了、菜畦空了，一眼能看见）
 				world.sync(run)
@@ -378,6 +434,8 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 	world.show_fight(run.fight)
 	if bool(run.fight.get("done", false)):
 		_ending_fight = true
+		_finishing_motion = true
+		world.finish_fight_visuals()
 		var sum: Dictionary = NightFight.finish(run.fight)
 		Game.act(func():
 			Post.end_fight(Game.run, sum)
@@ -698,7 +756,8 @@ func refresh_key_hints() -> void:
 	(_live.wait_button as Button).tooltip_text = "把时间推到下一个节点（天黑/烧炭/尸潮/溃兵/天亮）。快捷键 %s。" % _hotkey_text("wait")
 	(_live.agenda_button as Button).text = "差事 · %s" % _hotkey_text("agenda")
 	if _live.has("guard_hint"):
-		(_live.guard_hint as Label).text = "%s / 右键：架刀%s" % [_hotkey_text("guard"), _live.guard_status]
+		_live.guard_key = _hotkey_text("guard")
+		_update_fight_hint(Game.run.fight)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -714,11 +773,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_guard()
 		return
 	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
-		if mb.pressed and not modal_open() and not Game.run.get("fight", {}).is_empty():
-			_swing()
-			return
 		if mb.pressed:
+			_swing_mouse_down = not modal_open() and not _menu.visible and not Game.run.get("fight", {}).is_empty()
+			if _swing_mouse_down:
+				_swing()
+				return
 			_press_pos = mb.position
+		elif _swing_mouse_down:
+			_swing_mouse_down = false
 		elif mb.position.distance_to(_press_pos) < 6.0:
 			_click(mb.position)
 		return
@@ -1328,22 +1390,10 @@ func _left_top(run: Dictionary) -> void:
 	# 院门攻防：门开着没有，外面几只、进来了几只
 	var fight: Dictionary = run.get("fight", {})
 	if not fight.is_empty():
-		var outside: int = NightFight.alive(fight) - NightFight.inside_count(fight)
-		f.add_child(Hud.text("院门%s · 门外 %d 只 · 进院 %d 只 · 左键挥刀" % [
-			"开着" if bool(run.door_open) else "关着", maxi(0, outside), NightFight.inside_count(fight)],
-			13, Hud.RED if NightFight.alive(fight) > 0 else Hud.GREEN))
-		# 架刀：亮着就是能架，暗着是还在收刀
-		var guard_status: String
-		if NightFight.can_guard(fight):
-			guard_status = "（就绪）"
-		else:
-			guard_status = "（收刀 %.1f 秒）" % NightFight.block_wait(fight)
-		if int(fight.get("parries", 0)) > 0:
-			guard_status += "　已架住 %d" % int(fight.parries)
-		var guard_hint := Hud.text("", 13, Hud.GOLD if NightFight.can_guard(fight) else Hud.SUB)
-		f.add_child(guard_hint)
-		_live.guard_hint = guard_hint
-		_live.guard_status = guard_status
+		_live.fight_count = Hud.text("", 13, Hud.RED)
+		_live.guard_hint = Hud.text("", 13, Hud.GOLD)
+		f.add_child(_live.fight_count)
+		f.add_child(_live.guard_hint)
 	elif Post.in_night(run):
 		f.add_child(Hud.text("院门%s" % ("开着" if bool(run.door_open) else "闩着"), 13, Hud.GOLD if bool(run.door_open) else Hud.SUB))
 	# 摆放家具：这一行常驻，进摆放模式后才显示（面板是建界面时搭的，之后改不了内容）
@@ -1704,11 +1754,32 @@ func _center_bottom(run: Dictionary) -> void:
 	Hud.pin(v, Control.PRESET_CENTER_BOTTOM, 16)
 
 
+func _update_fight_hint(fight: Dictionary) -> void:
+	if fight.is_empty(): return
+	var inside := NightFight.inside_count(fight)
+	var outside := NightFight.alive(fight) - inside
+	_live.fight_count.text = "院门%s · 门外 %d 只 · 进院 %d 只 · 左键挥刀" % ["开着" if Game.run.door_open else "关着", outside, inside]
+	var status := "（就绪）"
+	var tint := Hud.GOLD
+	if NightFight.block_window(fight) > 0:
+		status = "（格挡中）"
+	elif not NightFight.can_guard(fight):
+		status = "（收刀 %.1f 秒）" % NightFight.block_wait(fight)
+		tint = Hud.SUB
+	if int(fight.get("parries", 0)) > 0:
+		status += "　已架住 %d" % int(fight.parries)
+	_live.guard_hint.text = "%s / 右键：架刀%s" % [_live.guard_key, status]
+	if _live.guard_hint.get_theme_color("font_color") != tint:
+		_live.guard_hint.add_theme_color_override("font_color", tint)
+
+
 ## 每帧只改数值，不重建。
 func _update_live() -> void:
 	var run: Dictionary = Game.run
 	if _live.is_empty() or run.phase != "post":
 		return
+	if _live.has("guard_hint"):
+		_update_fight_hint(run.fight)
 	# 挪位时露出左侧地面；确认或取消后恢复日常卡片。
 	_live.yard_cards.visible = Game.placing == ""
 	# 18:00 可能只更新时钟，按当前状态显隐，避免等下一次重画才收起。

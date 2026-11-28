@@ -76,6 +76,11 @@ func face_point(point: Vector3) -> void:
 	_interaction_facing = Vector3(point.x - global_position.x, 0.0, point.z - global_position.z)
 
 
+func aim_combat_at(point: Vector3, action := "slash") -> void:
+	face_point(point)
+	figure.aim_combat_at(point, action)
+
+
 func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if enabled:
@@ -147,7 +152,7 @@ func _physics_process(delta: float) -> void:
 	elif figure.moving:
 		_interaction_facing = Vector3.ZERO
 		var heading := dir if dir.dot(travel) < 0.0 else travel
-		figure.face_travel(heading, delta)
+		figure.face_running(heading, delta)
 	elif not _interaction_facing.is_zero_approx():
 		figure.face_travel(_interaction_facing, delta)
 

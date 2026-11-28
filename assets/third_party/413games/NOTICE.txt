@@ -21,5 +21,10 @@ gardening, reading and entry/exit motion. tools/pipeline/daily_actions.gd
 bakes assets/models/folk/daily_quaternius.res and daily_mixamo.res. It also
 extracts the existing ReadingBook geometry in the open Camp_Reading pose
 from moon-motion-v7.glb into assets/models/folk/open_reading_book.res.
+Night encounter overlays adapt the bundled CC0 Quaternius UAL Sword_Attack,
+Sword_Idle, Idle_Talking, Hit_Chest, Hit_Head, Punch_Cross and Push clips.
+Death01 supplies the full-body fall. tools/pipeline/night_actions.gd writes
+assets/models/folk/night_quaternius.res and night_mixamo.res, and builds
+the project's original, textured-by-vertex-colour game prop night_blade.res.
 The downloaded MMD archives in output/character-library are NOT these assets
 and are NOT included or cleared for commercial game distribution.

@@ -1,0 +1,4 @@
+[gd_scene format=3]
+[ext_resource type="Script" path="res://tests/night_foe_visuals.gd" id="1"]
+[node name="NightFoeVisuals" type="Node"]
+script = ExtResource("1")

@@ -12,6 +12,10 @@ const HERO_LOCOMOTION := preload("res://assets/models/folk/hero_locomotion.res")
 const DAILY_QUATERNIUS := preload("res://assets/models/folk/daily_quaternius.res")
 const DAILY_MIXAMO := preload("res://assets/models/folk/daily_mixamo.res")
 const OPEN_BOOK := preload("res://assets/models/folk/open_reading_book.res")
+const NIGHT_QUATERNIUS := preload("res://assets/models/folk/night_quaternius.res")
+const NIGHT_MIXAMO := preload("res://assets/models/folk/night_mixamo.res")
+const NIGHT_BLADE := preload("res://assets/models/folk/night_blade.res")
+const COMBAT_HIT_BEAT := 0.105
 
 const BODIES := {
 	"male_short": "res://assets/models/characters/male_short.glb",
@@ -110,6 +114,12 @@ var _work_occlusion := false
 var _xray_materials: Array[BaseMaterial3D] = []
 var _reading_book: MeshInstance3D
 var _book_hand := -1
+var combat_paused := false
+var _battle_active := false
+var _night: NightMotion
+var _blade: MeshInstance3D
+var _arms_forward: ArmsForward
+var _hop_weight := 1.0
 var _silk_wind := 0.42
 ## 仙气装束的活件，每帧要动
 var _ribbons: Array = []
@@ -188,8 +198,9 @@ func setup(k: String, robe := Color(0, 0, 0, 0)) -> Node3D:
 	if xray:
 		_enable_xray()
 	if kind == "jiangshi":
-		var arms := ArmsForward.new()
-		_skel.add_child(arms)
+		_arms_forward = ArmsForward.new()
+		_skel.add_child(_arms_forward)
+	if _battle_active: set_battle_active(true)
 	_play(_look.get("idle", "Idle"), 0.0)
 	_ap.seek(randf() * _ap.current_animation_length, true)
 	return self
@@ -535,6 +546,89 @@ func set_conversation(active: bool) -> void:
 	_in_conversation = active
 
 
+func _prepare_night() -> void:
+	if _night != null: return
+	var library := NIGHT_MIXAMO if _rig.own_dress else NIGHT_QUATERNIUS
+	_ap.add_animation_library("night", library)
+	_night = NightMotion.new()
+	# Runs after the jiangshi posture, so a recoil can interrupt its raised arms.
+	_skel.add_child(_night)
+	_night.configure(library, self)
+
+
+func set_battle_active(enabled: bool) -> void:
+	if _battle_active == enabled:
+		if enabled and (_ap == null or _blade != null): return
+		if not enabled and combat_action().is_empty(): return
+	_battle_active = enabled
+	combat_paused = false
+	if _ap == null: return
+	if enabled and not _fallen:
+		_prepare_night()
+		if _blade == null: _attach_blade()
+	if _blade != null: _blade.visible = enabled and not _fallen
+	if _night != null: _night.set_battle(enabled and not _fallen)
+
+
+func _attach_blade() -> void:
+	var hand := _skel.find_bone(_rig.hand_r)
+	var middle := _skel.find_bone("mixamorig_RightHandMiddle1" if _rig.own_dress else "middle_01_r")
+	var index := _skel.find_bone("mixamorig_RightHandIndex1" if _rig.own_dress else "index_01_r")
+	var little := _skel.find_bone("mixamorig_RightHandPinky1" if _rig.own_dress else "pinky_01_r")
+	var inverse := _skel.get_bone_global_rest(hand).affine_inverse()
+	var fingers := inverse * _skel.get_bone_global_rest(middle).origin
+	var across := inverse.basis * (_skel.get_bone_global_rest(index).origin - _skel.get_bone_global_rest(little).origin)
+	var y := across.normalized()
+	var x := fingers.slide(y).normalized()
+	_blade = MeshInstance3D.new()
+	_blade.name = "BattleBlade"
+	_blade.mesh = NIGHT_BLADE
+	_blade.transform = Transform3D(Basis(x, y, x.cross(y)), fingers * _skeleton_scale() * 0.78)
+	_bone("hand_r").add_child(_blade)
+	var tip := Marker3D.new()
+	tip.name = "Tip"
+	tip.position = Vector3(0.068, 0.72, 0)
+	_blade.add_child(tip)
+	_fix_bone_scale()
+
+
+## Gameplay accepts the input before calling this. Repeated accepted inputs restart from the visible pose.
+func play_combat(action: String) -> void:
+	if _ap == null or _fallen or lying or combat_paused: return
+	if action not in ["slash", "guard", "block", "hit", "stagger", "lunge", "bash"]: return
+	if action in ["slash", "guard", "block"] and not _battle_active: return
+	_prepare_night()
+	_night.start(action)
+
+
+func combat_action() -> String:
+	return _night.action if _night != null else ""
+
+
+func swing_contact_delay() -> float:
+	return COMBAT_HIT_BEAT + (_night.pending_slash_delay() if _night != null else 0.0)
+
+
+func aim_combat_at(point: Vector3, action := "slash") -> void:
+	if _night != null: _night.aim_at(point, action)
+
+
+## Keep travelling on the controller's velocity, but allow a bounded pivot for a side or rear hit.
+func face_running(heading: Vector3, delta: float) -> void:
+	var travel_yaw := atan2(heading.x, heading.z)
+	if _night == null or not _night.aiming():
+		face_travel(heading, delta)
+		if _night != null and not is_zero_approx(_night.gait_turn):
+			_night.gait_turn = rotate_toward(_night.gait_turn, angle_difference(rotation.y, travel_yaw), deg_to_rad(680) * delta)
+			if absf(_night.gait_turn) < 0.001: _night.gait_turn = 0.0
+		return
+	var bias := clampf(_night.bearing(travel_yaw), -deg_to_rad(66), deg_to_rad(66))
+	var release := Vector2(0.16, 0.34) if _night.action == "block" else Vector2(0.21, 0.46)
+	bias *= 1.0 - smoothstep(release.x, release.y, _night.elapsed)
+	rotation.y = rotate_toward(rotation.y, travel_yaw + bias, deg_to_rad(660) * delta)
+	_night.gait_turn = clampf(angle_difference(rotation.y, travel_yaw), -deg_to_rad(66), deg_to_rad(66))
+
+
 ## Phase of the visible work stroke, for tools operated by the hands.
 func work_phase() -> float:
 	if _cur == "daily/TakeGrip" and working and not moving: return 0.0
@@ -575,7 +669,10 @@ func _show_reading_book(active: bool) -> void:
 func _process(delta: float) -> void:
 	if _ap == null or _fallen:
 		return
-	var hands_busy := working and work_aligned and not moving and not lying and not hopping
+	if _night != null and not combat_paused:
+		_night.advance(delta)
+		if not moving: _night.gait_turn = move_toward(_night.gait_turn, 0.0, 6.0 * delta)
+	var hands_busy := not _battle_active and working and work_aligned and not moving and not lying and not hopping
 	if xray: _set_work_occlusion(hands_busy)
 	_show_reading_book(hands_busy and work_anim == "Sitting_Idle")
 	_t += delta * speed_scale
@@ -589,7 +686,8 @@ func _process(delta: float) -> void:
 	_model.rotation_degrees.x = lerpf(_model.rotation_degrees.x, 0.0, delta * 8.0)
 	if hopping:
 		var ph := fmod(_t * 2.2, 1.0)
-		_model.position.y = sin(ph * PI) * 0.32
+		_hop_weight = move_toward(_hop_weight, 1.0 if combat_action() == "" else 0.0, 8.0 * delta)
+		_model.position.y = sin(ph * PI) * 0.32 * _hop_weight
 		_play(_look.idle)
 		return
 	_model.position.y = lerpf(_model.position.y, 0.0, delta * 10.0)
@@ -604,9 +702,9 @@ func _process(delta: float) -> void:
 			_play(gait[0])
 		_ap.speed_scale = gait[1]
 		_footstep()
-	elif working and work_aligned:
+	elif hands_busy:
 		_work_pose()
-	elif _in_conversation:
+	elif _in_conversation and not _battle_active:
 		if _cur != "daily/Talk":
 			_play("daily/Talk", 0.32)
 			if hero: _ap.seek(_ap.current_animation_length * 0.5)
@@ -674,14 +772,19 @@ func _gait(v: float) -> Array:
 
 ## 倒地。
 func fall() -> void:
+	if _fallen or _ap == null: return
 	hopping = false
 	moving = false
+	set_battle_active(false)
+	_prepare_night()
+	_night.set_battle(false)
+	if _arms_forward != null: _arms_forward.active = false
 	_fallen = true
 	if xray: _set_work_occlusion(false)
 	_show_reading_book(false)
 	_model.position.y = 0.0
 	_ap.speed_scale = 1.0
-	_cur = _pick("Death01", "death")
+	_cur = "night/Fall"
 	_ap.play(_cur, 0.1)
 
 
@@ -793,6 +896,178 @@ class Motes extends Node3D:
 			mi.position.y = sin(t * 0.9 + a * 2.0) * 0.16
 			var s := 0.7 + 0.4 * sin(t * 2.1 + a * 3.0)
 			mi.scale = Vector3(s, s, s)
+
+
+## Upper-body overlay; the animation player retains sole control of the hips, feet and locomotion clock.
+class NightMotion extends SkeletonModifier3D:
+	const BLOCK_BEFORE_INPUT := 0.045
+	const BLOCK_BEFORE_HIT := 0.12
+	const HIT_BEFORE_INPUT := 0.11
+	var action := ""
+	var elapsed := 0.0
+	var _battle := false
+	var _ready_time := 0.0
+	var _ready_weight := 0.0
+	var _library: AnimationLibrary
+	var _ready_clip: Animation
+	var _clip: Animation
+	var _bones := PackedInt32Array()
+	var _visible_pose: Array[Quaternion] = []
+	var _previous: Array[Quaternion] = []
+	var _queued := ""
+	var _pending_hit := false
+	var _show_hit := false
+	var _target := Vector3.INF
+	var _queued_target := Vector3.INF
+	var _turn_sign := 1.0
+	var _figure: Node3D
+	var gait_turn := 0.0
+	var _thighs := PackedInt32Array()
+
+	func configure(library: AnimationLibrary, figure: Node3D) -> void:
+		_library = library
+		_figure = figure
+		_ready_clip = library.get_animation("ready")
+		for track in _ready_clip.get_track_count():
+			var bone := get_skeleton().find_bone(_ready_clip.track_get_path(track).get_concatenated_subnames())
+			_bones.append(bone)
+		var rig := get_skeleton()
+		for bone in (["thigh_l", "thigh_r"] if rig.find_bone("thigh_l") >= 0 else ["mixamorig_LeftUpLeg", "mixamorig_RightUpLeg"]):
+			_thighs.append(rig.find_bone(bone))
+		active = false
+
+	func set_battle(enabled: bool) -> void:
+		_battle = enabled
+		_ready_weight = 0.0
+		_ready_time = 0.0
+		gait_turn = 0.0
+		action = ""
+		_queued = ""
+		_pending_hit = false
+		_show_hit = false
+		_target = Vector3.INF
+		_queued_target = Vector3.INF
+		_visible_pose.clear()
+		_previous.clear()
+		active = enabled
+
+	func start(key: String) -> void:
+		if action == "block" and elapsed < BLOCK_BEFORE_HIT and key == "hit":
+			_pending_hit = true
+			return
+		var confirming := action == "block" and (elapsed < BLOCK_BEFORE_INPUT or _pending_hit)
+		if (confirming or (_show_hit and elapsed < HIT_BEFORE_INPUT)) and key in ["slash", "guard"]:
+			_queued = key
+			_queued_target = Vector3.INF
+			return
+		_queued = ""
+		_pending_hit = false
+		_show_hit = false
+		_begin(key)
+
+	func _begin(key: String) -> void:
+		_previous = _visible_pose.duplicate()
+		_target = Vector3.INF
+		action = key
+		_clip = _library.get_animation(key)
+		elapsed = 0.0
+		active = true
+
+	func aim_at(point: Vector3, requested: String) -> void:
+		if _queued == requested:
+			_queued_target = point
+			return
+		if action != requested or requested not in ["slash", "block"]: return
+		var toward := point - _figure.global_position
+		var angle := angle_difference(_figure.rotation.y, atan2(toward.x, toward.z))
+		if absf(angle) > deg_to_rad(42) and Vector2(toward.x, toward.z).length_squared() > 0.001:
+			_target = point
+			_turn_sign = signf(angle)
+
+	func aiming() -> bool:
+		return action in ["slash", "block"] and _target != Vector3.INF
+
+	func pending_slash_delay() -> float:
+		if _queued != "slash": return 0.0
+		if _pending_hit: return maxf(0.0, BLOCK_BEFORE_HIT - elapsed) + HIT_BEFORE_INPUT
+		return maxf(0.0, (HIT_BEFORE_INPUT if _show_hit else BLOCK_BEFORE_INPUT) - elapsed)
+
+	func bearing(yaw: float) -> float:
+		var toward := _target - _figure.global_position
+		var angle := angle_difference(yaw, atan2(toward.x, toward.z))
+		# Lock the chosen shoulder at the 180-degree seam as the two actors keep moving.
+		if absf(angle) > deg_to_rad(145) and signf(angle) != _turn_sign:
+			return _turn_sign * (TAU - absf(angle))
+		return angle
+
+	func advance(delta: float) -> void:
+		if _battle:
+			_ready_time = fmod(_ready_time + delta, _ready_clip.length)
+			_ready_weight = move_toward(_ready_weight, 1.0, delta * 5.0)
+		if action.is_empty(): return
+		elapsed += delta
+		if _pending_hit and elapsed >= BLOCK_BEFORE_HIT:
+			var remainder := elapsed - BLOCK_BEFORE_HIT
+			_pending_hit = false
+			_show_hit = true
+			_begin("hit")
+			elapsed = remainder
+		var confirm_time := HIT_BEFORE_INPUT if _show_hit else BLOCK_BEFORE_INPUT
+		if not _queued.is_empty() and not _pending_hit and elapsed >= confirm_time:
+			var remainder := elapsed - confirm_time
+			var key := _queued
+			_queued = ""
+			_show_hit = false
+			_begin(key)
+			elapsed = remainder
+			if _queued_target != Vector3.INF: aim_at(_queued_target, key)
+			_queued_target = Vector3.INF
+		elif elapsed >= _clip.length:
+			action = ""
+			_show_hit = false
+			_previous.clear()
+			active = _battle
+			if not active: _visible_pose.clear()
+
+	func _process_modification() -> void:
+		var rig := get_skeleton()
+		var blend_in := smoothstep(0.0, 0.065, elapsed)
+		var weight := 0.0
+		var twist := 0.0
+		if not action.is_empty():
+			var release := 0.16 if action in ["slash", "guard", "stagger"] else 0.10
+			weight = 1.0 - smoothstep(_clip.length - release, _clip.length, elapsed)
+		if aiming():
+			twist = clampf(bearing(_figure.rotation.y), -deg_to_rad(109), deg_to_rad(109))
+			if action == "block":
+				twist *= smoothstep(0.0, 0.075, elapsed) * (1.0 - smoothstep(0.17, 0.34, elapsed))
+			else:
+				twist *= smoothstep(0.0, 0.105, elapsed) * (1.0 - smoothstep(0.23, 0.45, elapsed))
+		_visible_pose.resize(_bones.size())
+		for track in _bones.size():
+			var bone := _bones[track]
+			var base := rig.get_bone_pose_rotation(bone)
+			if _battle:
+				base = base.slerp(_ready_clip.rotation_track_interpolate(track, _ready_time), _ready_weight * 0.76)
+			var pose := base
+			if not action.is_empty():
+				var from := _previous[track] if _previous.size() == _bones.size() else base
+				var target := _clip.rotation_track_interpolate(track, elapsed)
+				pose = base.slerp(from.slerp(target, blend_in), weight)
+			# The first three tracks are the waist, middle spine and chest, in parent-first order.
+			if track < 3 and not is_zero_approx(twist):
+				var parent := rig.global_basis * rig.get_bone_global_pose(rig.get_bone_parent(bone)).basis
+				var up := (parent.inverse() * Vector3.UP).normalized()
+				pose = Quaternion(up, twist * [0.38, 0.34, 0.28][track]) * pose
+			rig.set_bone_pose_rotation(bone, pose)
+			_visible_pose[track] = pose
+		# During the brief pivot, keep the stride pointed along the actual path.
+		# The two hip sockets still follow the turn; neither shoe reverses in one frame.
+		if not is_zero_approx(gait_turn):
+			for thigh in _thighs:
+				var parent := rig.global_basis * rig.get_bone_global_pose(rig.get_bone_parent(thigh)).basis
+				var up := (parent.inverse() * Vector3.UP).normalized()
+				rig.set_bone_pose_rotation(thigh, Quaternion(up, gait_turn) * rig.get_bone_pose_rotation(thigh))
 
 
 ## 僵尸：动画之后再把两臂掰成平举向前（骨骼的 +Y 是骨头朝向）。

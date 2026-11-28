@@ -126,12 +126,7 @@ func _step(a: Dictionary, delta: float) -> void:
 			if to.length() > 1.1:
 				fig.position += to.normalized() * a.speed * delta
 				fig.face(to, 1.0)
-		"dead":
-			a.timer += delta
-			if a.timer > 1.4:
-				fig.position.y -= delta * 0.8
-			if a.timer > 2.6:
-				fig.visible = false
+		# 倒下的留在街面，随本次演出一起退场；完整落地后自然保持末姿。
 
 
 func _kill(a: Dictionary) -> void:
