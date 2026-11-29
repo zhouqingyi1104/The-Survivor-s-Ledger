@@ -25,6 +25,9 @@ var _lost_face := Vector3.INF
 var _rejoin_watch := Vector3.INF
 var _rejoin_face := Vector3.INF
 var _rejoining_run := false
+var _pounce_face := Vector3.INF
+var _pounce_watch := Vector3.INF
+var _pounce_lock := Vector3.INF
 var _contact_aim := Vector3.ZERO
 var _hit_in := -1.0
 var _lethal := false
@@ -82,7 +85,15 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 		_lost_face = Vector3(foe.lost_face_x, at.y, foe.lost_face_z) if foe.has("lost_face_x") and foe.has("lost_face_z") else Vector3.INF
 		_rejoin_watch = Vector3(foe.rejoin_look_x, at.y + 1.35, foe.rejoin_look_z) if foe.has("rejoin_look_x") and foe.has("rejoin_look_z") else Vector3.INF
 		_rejoin_face = Vector3(foe.rejoin_face_x, at.y, foe.rejoin_face_z) if foe.has("rejoin_face_x") and foe.has("rejoin_face_z") else Vector3.INF
-		_rejoining_run = _motion == "rejoin_depart" or (_motion == "chase" and (_rejoining_run or foe.get("rejoin_running", false)))
+		_rejoining_run = _motion in ["rejoin_depart", "pounce_prepare", "pounce_resume"] or (_motion == "chase" and (_rejoining_run or foe.get("rejoin_running", false)))
+		if _motion in NightFight.POUNCE:
+			_pounce_face = Vector3(foe.get("pounce_face_x", aim.x), at.y, foe.get("pounce_face_z", aim.z))
+			_pounce_lock = Vector3(foe.get("pounce_lock_x", aim.x), at.y + 1.25, foe.get("pounce_lock_z", aim.z))
+			_pounce_watch = Vector3(foe.get("pounce_look_x", aim.x), at.y + 1.25, foe.get("pounce_look_z", aim.z))
+			_crowd.takeoff = Vector3(foe.get("pounce_from_x", at.x), at.y, foe.get("pounce_from_z", at.z))
+			_crowd.landing = Vector3(foe.get("pounce_land_x", aim.x), at.y, foe.get("pounce_land_z", aim.z))
+			_crowd.pounce_aim = aim
+			_crowd.bite_connected = foe.get("pounce_result", "") == "bite"
 		_crowd.brake_speed = float(foe.get("lost_speed", -1.0))
 		_waiting_stationary = _motion == "raid_wait" and float(foe.get("wait_still", 0.0)) > 0.0
 		var pursuit_velocity := Vector2(foe.get("chase_vx", 0.0), foe.get("chase_vz", 0.0))
@@ -106,17 +117,20 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 			var prior_face := Vector3.INF
 			if _motion in ["lost_brake", "lost_search", "lost_pivot"]: prior_face = _lost_face
 			elif _motion in ["rejoin_brake", "rejoin_notice", "rejoin_pivot"]: prior_face = _rejoin_face
+			elif _motion == "pounce_prepare": prior_face = _pounce_face
+			elif _motion in ["pounce_launch", "pounce_land", "pounce_turn"]:
+				prior_face = at + _crowd.takeoff.direction_to(_crowd.landing)
 			if prior_face.is_finite():
 				face(prior_face - at)
-				if _motion in ["lost_pivot", "rejoin_pivot"]: face(aim - at, smoothstep(0.02, 0.94, _motion_phase))
-		if _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot", "rejoin_brake", "rejoin_notice", "rejoin_pivot"] and _motion != previous:
+				if _motion in ["lost_pivot", "rejoin_pivot", "pounce_turn"]: face(aim - at, smoothstep(0.02, 0.94, _motion_phase))
+		if _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot", "rejoin_brake", "rejoin_notice", "rejoin_pivot", "pounce_turn"] and _motion != previous:
 			var local_aim := to_local(aim)
 			var bearing := atan2(local_aim.x, local_aim.z)
 			if _motion in NightFight.REJOIN and absf(bearing) > PI - 0.18 and absf(_crowd._head_yaw) > 0.25:
 				_turn_shoulder = signf(_crowd._head_yaw)
 			elif absf(bearing) < PI - 0.12 or previous not in ["wreck_search", "wait_notice", "rejoin_notice"]:
 				_turn_shoulder = signf(bearing) if absf(bearing) > 0.01 else _crowd.lead
-		var loaded_alert := _motion == "raid_wait" or _motion in NightFight.LEAVING_WAIT or _motion in NightFight.AFTER_LOSS or _motion in NightFight.REJOIN
+		var loaded_alert := _motion == "raid_wait" or _motion in NightFight.LEAVING_WAIT or _motion in NightFight.AFTER_LOSS or _motion in NightFight.REJOIN or _motion in NightFight.POUNCE
 		if first_snapshot and (loaded_alert or (_motion in NightFight.AFTER_WRECK and _property_point.is_finite())):
 			# 新建模型没有上一帧的举手/弯膝可供插值，首帧就摆到存档中的受力姿势。
 			var saved_step := _crowd.step_phase
@@ -133,7 +147,7 @@ func _join_crowd() -> void:
 	_skel.add_child(_crowd)
 	# 先解算个体架势，受击、格挡踉跄仍可覆盖它，最后由倒地动画全身接管。
 	if _night != null: _skel.move_child(_crowd, _night.get_index())
-	_crowd.configure(_index)
+	_crowd.configure(_index, global_position.y)
 	_arms_forward.active = false
 	_look.idle = "daily/Idle"
 	_look.walk = "Walk_Formal" if _index % 3 == 1 else "Walk"
@@ -202,6 +216,7 @@ func _process(delta: float) -> void:
 		if _crowd != null:
 			_advance_crowd(delta, _travel_speed)
 			_model.rotation.x = _crowd.heel_lean
+			if _motion in NightFight.POUNCE: _model.position.y = _crowd.air_height
 			if moving and _ap.current_animation_length > 0.0:
 				if _cur != previous_clip: _ap.seek(_stride_phase * _ap.current_animation_length)
 				_stride_phase = fposmod(_ap.current_animation_position / _ap.current_animation_length, 1.0)
@@ -220,12 +235,21 @@ func _process(delta: float) -> void:
 func _advance_crowd(delta: float, speed: float) -> void:
 	var look := to_local(_aim)
 	var gaze := atan2(look.x, look.z)
-	if _following_pursuit or _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot", "rejoin_notice", "rejoin_pivot"]: gaze = _break_bearing(gaze)
+	if _following_pursuit or _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot", "rejoin_notice", "rejoin_pivot", "pounce_turn"]: gaze = _break_bearing(gaze)
 	_crowd.route_bearing = gaze
 	var watch := Vector3.INF
+	if _motion in NightFight.POUNCE:
+		# 扑过旧目击点时，余势仍沿扑线向前；不能因为脚刚越过那一点就回拧脖子。
+		var ahead := _crowd.takeoff.direction_to(_crowd.landing)
+		var offset := (_pounce_lock - global_position).slide(Vector3.UP)
+		var projection := offset.dot(ahead)
+		if projection < 0.32: offset += ahead * (0.32 - projection)
+		var locked := global_basis.inverse() * offset
+		_crowd.lock_bearing = atan2(locked.x, locked.z)
 	if _motion in NightFight.LEAVING_WAIT: watch = _wait_watch
 	elif _motion in NightFight.AFTER_LOSS: watch = _lost_watch
 	elif _motion in NightFight.REJOIN: watch = _rejoin_watch
+	elif _motion in ["pounce_land", "pounce_turn", "pounce_resume"]: watch = _pounce_watch
 	if watch.is_finite():
 		look = to_local(watch)
 		gaze = atan2(look.x, look.z)
@@ -240,7 +264,9 @@ func _follow_motion(delta: float) -> void:
 		var forward := maxf(0.0, global_basis.z.normalized().dot(retreat.normalized()))
 		_destination = _anchor + retreat.normalized() * forward * 1.3 * delta
 	var gap := _destination - _anchor
-	var step := gap.limit_length(delta * (4.6 if _crowd != null else 3.2))
+	# 满幅扑跃的空中峰速超过普通追步，呈现的脚和规则的接触点须在同一拍到达。
+	var step_limit := 7.3 if _motion == "pounce_launch" else (4.6 if _crowd != null else 3.2)
+	var step := gap.limit_length(delta * step_limit)
 	var action := combat_action()
 	if action == "stagger":
 		# 一次真实格挡会把规则坐标推走 1.4 米，按步伐滑退，不瞬移到终点。
@@ -250,7 +276,7 @@ func _follow_motion(delta: float) -> void:
 		var focus := _contact_aim if action != "" else _aim
 		var heading := focus - _anchor
 		# 瓦砾和主角不一定在同一条直线上。鞋尖顺绕路的步子，颈肩另外盯人。
-		var in_stride := _motion in ["wreck_depart", "wait_depart", "lost_depart", "rejoin_depart"] and _motion_phase > 0.20 and step.length() > delta * 0.32
+		var in_stride := _motion in ["wreck_depart", "wait_depart", "lost_depart", "rejoin_depart", "pounce_resume"] and _motion_phase > 0.20 and step.length() > delta * 0.32
 		var to_wait_spot := _motion == "raid_wait" and not _waiting_stationary and step.length() > delta * 0.08
 		if _crowd != null and action == "" and step.length_squared() > 0.000001:
 			if in_stride or to_wait_spot or _following_pursuit or _following_new_prop:
@@ -262,10 +288,14 @@ func _follow_motion(delta: float) -> void:
 			heading = _lost_face - _anchor
 		elif _motion == "rejoin_brake" and _rejoin_face.is_finite() and action.is_empty():
 			heading = _rejoin_face - _anchor
-		var feet_still := _motion in ["wreck_settle", "wreck_search", "wait_notice", "lost_search", "rejoin_notice"] or (_motion == "raid_wait" and not to_wait_spot)
+		elif _motion == "pounce_prepare" and action.is_empty():
+			heading = (_pounce_face - _anchor).normalized().slerp((_aim - _anchor).normalized(), smoothstep(0.12, 0.90, _motion_phase))
+		elif _motion == "pounce_launch" and action.is_empty():
+			heading = _crowd.landing - _crowd.takeoff
+		var feet_still := _motion in ["wreck_settle", "wreck_search", "wait_notice", "lost_search", "rejoin_notice", "pounce_land"] or (_motion == "raid_wait" and not to_wait_spot)
 		if _crowd != null and action.is_empty() and feet_still:
 			pass # 卸力、候位、听见动静时，鞋尖保持原来的朝向。
-		elif _crowd != null and action.is_empty() and _motion in ["wreck_pivot", "wait_pivot", "lost_pivot", "rejoin_pivot"]:
+		elif _crowd != null and action.is_empty() and _motion in ["wreck_pivot", "wait_pivot", "lost_pivot", "rejoin_pivot", "pounce_turn"]:
 			if Vector2(heading.x, heading.z).length_squared() > 0.0004:
 				var bearing := _break_bearing(angle_difference(rotation.y, atan2(heading.x, heading.z)))
 				var pace := smoothstep(0.0, 0.32, _motion_phase)
@@ -285,7 +315,7 @@ func _follow_motion(delta: float) -> void:
 	var stepping := Vector2(step.x, step.z).length() > 0.08 * delta and action == ""
 	if _crowd != null:
 		var speed := Vector2(step.x, step.z).length() / maxf(delta, 0.00001)
-		var holding := _waiting_stationary or _motion in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot"]
+		var holding := _waiting_stationary or _motion in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot", "pounce_launch", "pounce_land", "pounce_turn"]
 		_travel_speed = move_toward(_travel_speed, speed if action.is_empty() and not holding else 0.0, delta * 9.0)
 		move_speed = _travel_speed
 		moving = _travel_speed > 0.08
@@ -307,7 +337,7 @@ func _gait(v: float) -> Array:
 	if _rejoining_run and v >= (1.08 if _cur == _rig.jog else 1.26):
 		return [_rig.jog, v / JOG_SPEED]
 	var gait := super(v)
-	if _motion in ["raid_wait", "wait_notice", "wait_depart", "lost_brake", "lost_depart", "rejoin_brake", "rejoin_depart"] and v < 0.60:
+	if _motion in ["raid_wait", "wait_notice", "wait_depart", "lost_brake", "lost_depart", "rejoin_brake", "rejoin_depart", "pounce_prepare", "pounce_resume"] and v < 0.60:
 		gait[1] = maxf(0.08, v / WALK_SPEED)
 	return gait
 

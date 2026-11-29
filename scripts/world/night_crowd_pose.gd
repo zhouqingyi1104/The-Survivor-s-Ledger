@@ -11,6 +11,22 @@ var heel_lean := 0.0
 var search_upright := false # 已站起时新预约的物件消失，只换视线，不再从旧残骸上收手。
 var route_bearing := 0.0 # 脚朝下一步，眼睛可以盯住路拐另一侧的动静。
 var brake_speed := -1.0
+var takeoff := Vector3.ZERO
+var landing := Vector3.ZERO
+var pounce_aim := Vector3.ZERO
+var lock_bearing := 0.0
+var bite_connected := false
+var air_height := 0.0
+var _ankle_height := 0.0
+var _pounce_motion := ""
+var _pounce_phase := 0.0
+var _shoe_motion := ""
+var _push_leg := 0
+var _shoe_start: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _shoe_now: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _last_hip_y := INF
+var _gather_hip_y := INF
+var _gather_extra := 0.0
 var _rig: Skeleton3D
 var _waist: int
 var _chest: int
@@ -46,7 +62,7 @@ var _interrupted := false
 var _door_z := INF
 
 
-func configure(index: int) -> void:
+func configure(index: int, floor_y: float) -> void:
 	_rig = get_skeleton()
 	_waist = _rig.find_bone("spine_01")
 	_chest = _rig.find_bone("spine_03")
@@ -59,6 +75,7 @@ func configure(index: int) -> void:
 		_hand.append(_rig.find_bone("hand_" + suffix))
 		_sides.append(signf(_rig.get_bone_global_rest(upper).origin.x - _rig.get_bone_global_rest(_chest).origin.x))
 		_legs.append(Vector3i(_rig.find_bone("thigh_" + suffix), _rig.find_bone("calf_" + suffix), _rig.find_bone("foot_" + suffix)))
+	_ankle_height = _rig.to_global(_rig.get_bone_global_rest(_legs[0].z).origin).y - floor_y
 	lead = 1.0 if index % 2 == 0 else -1.0
 	habit = [0.25, 0.95, -0.65, -0.20, 0.58][index % 5]
 	step_phase = fposmod(float(index) * 0.381966 + 0.11, 1.0)
@@ -92,6 +109,12 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 	# 蓄力时先收颈屈肘。冲门让惯用肩与掌根先到，扑人则头颈领着双手探出。
 	var blend := 1.0 - exp(-delta * 21.0)
 	step_phase = fposmod(step_phase + delta * (0.27 + speed * (0.75 + 0.09 * habit)), 1.0)
+	if motion in NightFight.POUNCE:
+		_pounce_pose(motion, phase, gaze, speed, delta)
+		return
+	_pounce_motion = ""
+	_shoe_motion = ""
+	air_height = 0.0
 	if motion == "raid_wait" or motion in NightFight.LEAVING_WAIT:
 		_wait_pose(motion, phase, gaze, speed, delta)
 		return
@@ -371,6 +394,69 @@ func _rejoin_pose(motion: String, phase: float, gaze: float, speed: float, delta
 	_balance_arms(1.10 - 0.35 * launch, look * 0.35, speed, delta, blend, launch)
 
 
+## 最后一步以前脚压住重心，蹬地之后头肩及双手前送。扑空时先用另一只脚刹住再回头。
+func _pounce_pose(motion: String, phase: float, gaze: float, speed: float, delta: float) -> void:
+	if motion == "pounce_prepare" and _pounce_motion != motion:
+		_gather_hip_y = _last_hip_y
+		_gather_extra = 0.0
+	_pounce_motion = motion
+	_pounce_phase = phase
+	_pivot_motion = ""
+	_support_weight = 0.0
+	_step_lift = 0.0
+	_choose_loaded_foot = false
+	var blend := 1.0 - exp(-delta * 22.0)
+	var coil := 0.0
+	var reach := 0.0
+	var impact := 0.0
+	var watch := 0.0
+	var chase := 0.0
+	air_height = 0.0
+	match motion:
+		"pounce_prepare":
+			coil = smoothstep(0.02, 0.78, phase)
+		"pounce_launch":
+			coil = 1.0 - smoothstep(0.0, 0.36, phase)
+			reach = smoothstep(0.02, 0.64, phase)
+			# 蹬离和触地的时刻与两只鞋的轨迹相同。
+			var flight := clampf(inverse_lerp(0.12, 0.88, phase), 0.0, 1.0)
+			air_height = 0.14 * 4.0 * flight * (1.0 - flight)
+			impact = 0.44 * smoothstep(0.86, 1.0, phase)
+		"pounce_land":
+			reach = 1.0 - smoothstep(0.14 if bite_connected else 0.27, 0.88, phase)
+			impact = (0.44 + 0.56 * smoothstep(0.0, 0.21, phase)) * (1.0 - smoothstep(0.27, 0.92, phase))
+			watch = smoothstep(0.40, 0.91, phase)
+		"pounce_turn":
+			watch = 1.0
+			chase = 0.34 * smoothstep(0.57, 0.97, phase)
+		"pounce_resume":
+			watch = 1.0
+			chase = 0.34 + 0.66 * smoothstep(0.02, 0.83, phase)
+	var look := clampf(gaze, -1.22, 1.22)
+	var twist := deg_to_rad(lead * (5.0 + 21.0 * coil - 13.0 * reach))
+	var shoulders_look := smoothstep(0.60, 1.0, phase) * 0.32 if motion == "pounce_land" else 0.32
+	_posture = _posture.lerp(Vector3(deg_to_rad(13.0 - 8.0 * coil + 25.0 * reach + 7.5 * impact + 9.0 * chase),
+		twist + look * watch * shoulders_look, deg_to_rad(lead * (6.0 * coil - 9.0 * impact))), blend)
+	_head = lerpf(_head, deg_to_rad(-9.0 + 13.0 * coil + 9.0 * reach + 15.0 * impact - 20.0 * watch + 17.0 * chase), blend)
+	var attention := lerpf(0.68 * clampf(lock_bearing, -1.2, 1.2), 0.89 * look, watch)
+	_head_yaw = move_toward(_head_yaw, lerpf(_head_yaw, attention, blend), 6.8 * delta)
+	_forward_shift = lerpf(_forward_shift, -0.038 * coil + 0.10 * reach + 0.060 * impact + 0.040 * chase, blend)
+	_side_shift = lerpf(_side_shift, _sides[_push_leg] * (0.042 * coil - 0.072 * impact), blend)
+	_kneel = lerpf(_kneel, 0.035 + 0.155 * coil + 0.165 * impact + 0.026 * chase, blend)
+	_palm_weight = lerpf(_palm_weight, 0.0, blend)
+	heel_lean = lerpf(heel_lean, 0.0, blend)
+	if motion in ["pounce_turn", "pounce_resume"]:
+		_balance_arms(0.95, look * 0.35, speed, delta, blend, chase)
+		return
+	for i in 2:
+		var side := _sides[i]
+		var front := 0.5 + 0.5 * side * lead
+		var upper := Vector3(side * (0.32 + 0.25 * coil + 0.35 * impact), -0.66 + 0.20 * front + 0.56 * reach, 0.55 - 1.13 * coil + 0.40 * reach)
+		var fore := Vector3(side * (0.14 - 0.57 * coil - 0.32 * reach), -0.20 + 0.54 * coil + 0.38 * reach - 0.26 * impact, 0.84 - 0.27 * coil)
+		_upper_dirs[i] = _steer(_upper_dirs[i], upper, blend, delta * 8.0)
+		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, delta * 10.0)
+
+
 func _balance_arms(alert: float, sway: float, speed: float, delta: float, blend: float, stride := 0.0) -> void:
 	for i in 2:
 		var side := _sides[i]
@@ -419,7 +505,8 @@ func _steer(current: Vector3, target: Vector3, blend: float, max_angle: float) -
 
 func _process_modification() -> void:
 	if _rig == null: return
-	if _kneel > 0.001 or _support_weight > 0.0 or _step_lift > 0.001: _plant_feet()
+	if _kneel > 0.001 or _support_weight > 0.0 or _step_lift > 0.001 or not _pounce_motion.is_empty(): _plant_feet()
+	_last_hip_y = _rig.to_global(_rig.get_bone_global_pose(_hips).origin).y
 	_turn(_waist, Quaternion.from_euler(_posture * 0.56))
 	_turn(_chest, Quaternion.from_euler(_posture * 0.44))
 	_turn(_neck, Quaternion.from_euler(Vector3(_head, _head_yaw, 0.0)))
@@ -437,6 +524,11 @@ func _process_modification() -> void:
 func _plant_feet() -> void:
 	var ankles: Array[Transform3D] = []
 	for leg in _legs: ankles.append(_rig.get_bone_global_pose(leg.z))
+	if not _pounce_motion.is_empty() and _shoe_motion != _pounce_motion:
+		for i in 2:
+			_shoe_start[i] = _rig.to_global(ankles[i].origin) if _shoe_motion.is_empty() else _shoe_now[i]
+		if _shoe_motion.is_empty(): _push_leg = 0 if _shoe_start[0].y <= _shoe_start[1].y else 1
+		_shoe_motion = _pounce_motion
 	if _choose_loaded_foot:
 		_support_leg = 0 if _rig.to_global(ankles[0].origin).y < _rig.to_global(ankles[1].origin).y else 1
 		_choose_loaded_foot = false
@@ -444,19 +536,79 @@ func _plant_feet() -> void:
 	var axes := _rig.global_basis
 	if parent >= 0: axes *= _rig.get_bone_global_pose(parent).basis
 	var ahead := _rig.global_basis.z.slide(Vector3.UP).normalized()
-	var weight_shift := Vector3.DOWN * _kneel + ahead * _forward_shift + _rig.global_basis.x.normalized() * _side_shift
+	# 跑步的髋本来就在上下摆。若起扑恰好在跑步最低点，不能在切到站姿底片时反而站起来。
+	var crouch := _kneel
+	if _pounce_motion == "pounce_prepare" and is_finite(_gather_hip_y):
+		var height := _rig.to_global(_rig.get_bone_global_pose(_hips).origin).y
+		var goal := _gather_hip_y - 0.10 * smoothstep(0.0, 0.80, _pounce_phase)
+		_gather_extra = maxf(0.0, height - crouch - goal)
+		crouch += _gather_extra
+	elif _pounce_motion == "pounce_launch":
+		crouch += _gather_extra * (1.0 - smoothstep(0.0, 0.52, _pounce_phase))
+	var weight_shift := Vector3.DOWN * crouch + ahead * _forward_shift + _rig.global_basis.x.normalized() * _side_shift
 	_rig.set_bone_pose_position(_hips, _rig.get_bone_pose_position(_hips) + axes.inverse() * weight_shift)
 	for i in _legs.size():
 		var leg := _legs[i]
 		var goal := ankles[i].origin
-		if i == _support_leg and _support_weight > 0.0:
+		var foot_rotation := ankles[i].basis.get_rotation_quaternion()
+		if not _pounce_motion.is_empty():
+			var normal_gait := _rig.to_global(goal)
+			_shoe_now[i] = _pounce_foot(i, normal_gait)
+			goal = _rig.to_local(_shoe_now[i])
+			# 平放时鞋尖随踝关节的静止掌面接地。恢复常规步态后再交还动画的脚掌滚动。
+			var level := _rig.get_bone_global_rest(leg.z).basis.get_rotation_quaternion()
+			var weight := 1.0
+			if _pounce_motion == "pounce_prepare": weight = smoothstep(0.0, 0.39, _pounce_phase)
+			elif _pounce_motion == "pounce_resume": weight = 1.0 - smoothstep(0.12, 0.93, _pounce_phase)
+			foot_rotation = foot_rotation.slerp(level, weight)
+		elif i == _support_leg and _support_weight > 0.0:
 			if not _support_point.is_finite(): _support_point = _rig.to_global(goal)
 			goal = goal.lerp(_rig.to_local(_support_point), _support_weight)
 		elif i != _support_leg:
 			goal += _rig.global_basis.inverse() * Vector3.UP * _step_lift
 		_bend_limb(leg.x, leg.y, leg.z, goal, Vector3.BACK, true)
 		var ankle := _rig.get_bone_global_pose(leg.z).basis.get_rotation_quaternion()
-		_turn(leg.z, ankles[i].basis.get_rotation_quaternion() * ankle.inverse())
+		_turn(leg.z, foot_rotation * ankle.inverse())
+
+
+## 两只脚分别储存世界坐标。先出脚的一侧先着地承重，后脚再跟上；转向时轮换一次支点。
+func _pounce_foot(i: int, gait: Vector3) -> Vector3:
+	var phase := _pounce_phase
+	var from := _shoe_start[i]
+	var forward := takeoff.direction_to(landing).slide(Vector3.UP).normalized()
+	if forward.is_zero_approx(): forward = _rig.global_basis.z.slide(Vector3.UP).normalized()
+	var side := Vector3.UP.cross(forward) * _sides[i]
+	var front := i != _push_leg
+	var stand := landing + side * 0.135 + forward * (0.24 if front else -0.15)
+	stand.y += _ankle_height
+	match _pounce_motion:
+		"pounce_prepare":
+			var plant := from
+			if front: plant = takeoff + side * 0.13 + forward * 0.09
+			plant.y = takeoff.y + _ankle_height
+			return _shoe_arc(from, plant, smoothstep(0.0, 0.83, phase), 0.034 if front else 0.0)
+		"pounce_launch":
+			if front: return _shoe_arc(from, stand, smoothstep(0.015, 0.86, phase), 0.21)
+			var trailing := stand - forward * 0.19 + Vector3.UP * 0.13
+			return _shoe_arc(from, trailing, smoothstep(0.15, 0.98, phase), 0.17)
+		"pounce_land":
+			var landed := stand if front else _shoe_arc(from, stand, smoothstep(0.0, 0.40, phase), 0.015)
+			return landed
+		"pounce_turn":
+			var route := landing.direction_to(pounce_aim).slide(Vector3.UP).normalized()
+			if route.is_zero_approx(): route = forward
+			var mark := landing + Vector3.UP.cross(route) * _sides[i] * 0.13 + route * (0.09 if front else -0.10)
+			mark.y = stand.y
+			var step := smoothstep(0.50, 0.95, phase) if front else smoothstep(0.0, 0.50, phase)
+			var clearance := 0.035 + 0.088 * smoothstep(0.1, 1.4, absf(forward.signed_angle_to(route, Vector3.UP)))
+			return _shoe_arc(from, mark, step, clearance)
+		_:
+			var release := smoothstep(0.16, 0.90, phase) if front else smoothstep(0.0, 0.70, phase)
+			return from.lerp(gait, release)
+
+
+func _shoe_arc(from: Vector3, to: Vector3, phase: float, clearance: float) -> Vector3:
+	return from.lerp(to, phase) + Vector3.UP * clearance * sin(PI * phase)
 
 
 ## 门板厚 0.16m，掌根到腕约 0.10m。离门过近时屈肘抵住板面，不能让手穿木。
