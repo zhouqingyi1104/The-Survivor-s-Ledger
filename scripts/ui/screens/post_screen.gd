@@ -84,6 +84,7 @@ var _ending_fight := false
 var _raid_sight: Callable
 var _raid_clear: Callable
 var _raid_detour: Callable
+var _raid_detour_alt: Callable
 var _shown_fight := {}
 var _finishing_motion := false
 var _impact_in := -1.0
@@ -110,7 +111,8 @@ func build_world() -> void:
 	player.setup(Game.run.role)
 	_raid_sight = world.raid_visible.bind(player.get_rid())
 	_raid_clear = world.raid_clear.bind(player.get_rid())
-	_raid_detour = world.raid_detour_path.bind(player.get_rid())
+	_raid_detour = world.raid_detour_path.bind(Vector2.ZERO, player.get_rid())
+	_raid_detour_alt = world.raid_detour_path.bind(player.get_rid())
 	player.position = HomeWorld.SPAWN
 	player.arrived.connect(_on_arrived)
 	rig = CamRig.new()
@@ -405,7 +407,7 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 	var p := player.global_position
 	var passable := bool(run.door_open) or int(run.door.cur) <= 0
 	NightFight.fight_targets(run) # 已进行中的旧战斗也绑定当前存档位置
-	var evs := NightFight.step(run.fight, delta, p.x, p.z, passable, world.raid_path, _raid_sight, _raid_clear, _raid_detour)
+	var evs := NightFight.step(run.fight, delta, p.x, p.z, passable, world.raid_path, _raid_sight, _raid_clear, _raid_detour, _raid_detour_alt)
 	for e in evs:
 		match str(e[0]):
 			"bash":

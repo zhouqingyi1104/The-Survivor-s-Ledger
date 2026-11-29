@@ -47,6 +47,7 @@ const AFTER_LOSS := ["lost_brake", "lost_search", "lost_pivot", "lost_depart"]
 const REJOIN := ["rejoin_brake", "rejoin_notice", "rejoin_pivot", "rejoin_depart"]
 const POUNCE := ["pounce_prepare", "pounce_launch", "pounce_land", "pounce_turn", "pounce_resume"]
 const POUNCE_ABORT := ["pounce_brake", "pounce_plant", "pounce_reroute", "pounce_stepout"]
+const DETOUR_CHANGE := ["detour_brake", "detour_plant", "detour_turn", "detour_depart"]
 
 ## Fixed supplies plus the original workstations at their saved positions.
 const TARGETS := [
@@ -169,7 +170,7 @@ static func begin(count: int, armored: bool, run := {}) -> Dictionary:
 
 
 ## 走一步。door_open：门是不是开着。返回这一帧发生的事（给界面弹提示）。
-static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool, raid_path := Callable(), raid_visible := Callable(), raid_clear := Callable(), raid_detour := Callable()) -> Array:
+static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool, raid_path := Callable(), raid_visible := Callable(), raid_clear := Callable(), raid_detour := Callable(), raid_detour_alt := Callable()) -> Array:
 	var events := []
 	if bool(s.done):
 		return events
@@ -184,7 +185,7 @@ static func step(s: Dictionary, dt: float, px: float, pz: float, door_open: bool
 		if not s.has("pursuit_blocks"): s.pursuit_blocks = _pursuit_blocks({})
 		if not s.has("targets"): s.targets = targets({})
 		if not s.has("raid_props"): _sync_raid_props(s, {})
-		_step_crowd(s, dt, Vector2(px, pz), door_open, events, raid_path, raid_visible, raid_clear, raid_detour)
+		_step_crowd(s, dt, Vector2(px, pz), door_open, events, raid_path, raid_visible, raid_clear, raid_detour, raid_detour_alt)
 		return events
 	# 单只在门外仍按原本的贴身短战处理；进院后和群袭使用同一套砸物动作。
 	var f: Dictionary = s.foes[0]
@@ -242,6 +243,7 @@ static func _motion(foe: Dictionary, phase: String, aim: Vector2, span := 0.0) -
 	if phase != "chase":
 		foe.erase("rejoin_running")
 		foe.erase("pounce_detour")
+	if phase not in ["chase", "pounce_reroute", "pounce_stepout"] and phase not in DETOUR_CHANGE: foe.erase("detour_gate_claim")
 	foe.motion = phase
 	foe.aim_x = aim.x
 	foe.aim_z = aim.y
@@ -257,7 +259,7 @@ static func _walk(foe: Dictionary, goal: Vector2, stride: float) -> void:
 
 static func _can_chase(foe: Dictionary, at: Vector2, player: Vector2, blocks: Array, visible: Callable) -> bool:
 	var state := str(foe.get("motion", ""))
-	var radius := 5.25 if state in ["chase", "windup", "recover"] or state in AFTER_LOSS or state in REJOIN or state in POUNCE or state in POUNCE_ABORT or (state in LEAVING_WAIT and foe.get("depart_route", "") == "hunt_route") else 4.15
+	var radius := 5.25 if state in ["chase", "windup", "recover"] or state in AFTER_LOSS or state in REJOIN or state in POUNCE or state in POUNCE_ABORT or state in DETOUR_CHANGE or (state in LEAVING_WAIT and foe.get("depart_route", "") == "hunt_route") else 4.15
 	if state in ["wreck_windup", "wreck_recover", "raid_hold"]: radius = 2.65
 	if at.distance_squared_to(player) > radius * radius: return false
 	if not bool(foe.inside): return minf(at.y, player.y) > DOOR_Z + 0.48
@@ -284,7 +286,7 @@ static func _visible_in_yard(at: Vector2, goal: Vector2, visible: Callable) -> b
 	return not visible.is_valid() or bool(visible.call(at, goal))
 
 
-static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bool, events: Array, raid_path: Callable, raid_visible: Callable, raid_clear: Callable, raid_detour: Callable) -> void:
+static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bool, events: Array, raid_path: Callable, raid_visible: Callable, raid_clear: Callable, raid_detour: Callable, raid_detour_alt: Callable) -> void:
 	var blocks: Array = s.get("pursuit_blocks", [])
 	var sight: Array = s.get("sight_blocks", blocks)
 	var first := int(s.get("pounce_first", 0))
@@ -298,8 +300,12 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 		foe.motion_left = maxf(0, float(foe.get("motion_left", 0.0)) - dt)
 		var waiting := state == "raid_wait" or state in LEAVING_WAIT
 		var barrier_sweep := raid_clear if foe.inside and s.get("pounce_barrier_seen", false) else Callable()
+		var bypass := raid_detour if raid_detour.is_valid() else raid_path
+		if state in DETOUR_CHANGE or state == "pounce_stepout" or (state == "chase" and foe.get("pounce_detour", false)):
+			_detour_step(s, foe, i, at, player, dt, bypass, raid_visible, raid_clear, raid_detour_alt)
+			continue
 		if state in POUNCE_ABORT:
-			_obstructed_step(s, foe, i, at, player, dt, raid_detour if raid_detour.is_valid() else raid_path, raid_visible, raid_clear)
+			_obstructed_step(s, foe, i, at, player, dt, bypass, raid_visible, raid_clear, raid_detour_alt)
 			continue
 		if state in POUNCE:
 			_pounce_step(s, foe, i, at, player, dt, events, raid_path, raid_visible, raid_clear)
@@ -350,30 +356,11 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 			_enter(s, foe, i, events)
 			continue
 		var sees_player := _can_chase(foe, at, player, sight, raid_visible)
-		if state == "chase" and foe.get("pounce_detour", false) and not sees_player:
-			# 门板不透光也可以绕往末见处。只有重新看到人才更新目标。
-			if foe.get("hunt_route", []).is_empty():
-				foe.erase("pounce_detour")
-				_begin_loss(s, foe, i, at, raid_path)
-			elif not _follow_route(foe, "hunt_route", 1.48 * dt, raid_clear):
-				_obstructed_plant(foe, i)
-			else:
-				var end := Vector2(foe.x, foe.z)
-				var next := _route_aim(foe.hunt_route, end, end)
-				_record_stride(foe, at, next, dt)
-				foe.aim_x = next.x
-				foe.aim_z = next.y
-			continue
 		var seeking_slot: bool = foe.inside and (foe.get("rejoin_running", false) or s.has("next_wreck_turn") or (sees_player and not _clear_line(at, player, blocks)))
 		var can_pursue := sees_player
 		if sees_player and seeking_slot:
 			var close_reach := 2.15 if foe.get("rejoin_running", false) else Z_REACH
-			var detouring: bool = foe.get("pounce_detour", false)
-			var nav := raid_detour if detouring and raid_detour.is_valid() else raid_path
-			can_pursue = _hunt_route(s, foe, at, player, nav, raid_clear if detouring else Callable()) or (at.distance_to(player) <= close_reach and _clear_line(at, player, blocks) and _swept(at, player, raid_clear if detouring else Callable()))
-			if detouring and not can_pursue:
-				_obstructed_plant(foe, i)
-				continue
+			can_pursue = _hunt_route(s, foe, at, player, raid_path) or (at.distance_to(player) <= close_reach and _clear_line(at, player, blocks))
 		if can_pursue:
 			if foe.inside: foe.yard_chase = true
 			foe.erase("raid_route")
@@ -389,7 +376,7 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 			elif not foe.inside:
 				flank.y = maxf(flank.y, DOOR_Z + 0.5)
 			var rejoined: bool = foe.get("rejoin_running", false)
-			var ready: bool = not foe.get("pounce_detour", false) and float(foe.cd) <= 0.0 and float(s.t) >= float(s.get("next_windup", 0.0))
+			var ready: bool = float(foe.cd) <= 0.0 and float(s.t) >= float(s.get("next_windup", 0.0))
 			if rejoined and ready and foe.has("chase_vx") and at.distance_to(player) <= 2.15 and float(s.t) >= float(foe.get("pounce_retry", 0.0)):
 				if _prepare_pounce(s, foe, i, at, player, dt, events, raid_path, raid_clear): continue
 				foe.pounce_retry = float(s.t) + 0.14
@@ -402,14 +389,13 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 				_motion(foe, "chase", player)
 				var stride: float = (1.48 + 0.06 * (i % 4)) * dt
 				if seeking_slot:
-					var clear_step := _follow_route(foe, "hunt_route", stride, raid_clear if rejoined or foe.get("pounce_detour", false) else barrier_sweep)
+					var clear_step := _follow_route(foe, "hunt_route", stride, raid_clear if rejoined else barrier_sweep)
 					if not clear_step:
 						var foot := Vector2(foe.x, foe.z)
 						var blocked_waypoint := Vector2(foe.hunt_route[0][0], foe.hunt_route[0][1])
 						var edge := _obstacle_at(s, foot, blocked_waypoint, raid_clear)
 						_stop_at_obstacle(s, foe, i, foot, edge if edge.is_finite() else blocked_waypoint, dt, events, raid_clear)
 						continue
-					elif foe.hunt_route.is_empty(): foe.erase("pounce_detour")
 				else: _walk(foe, flank, stride)
 				if foe.inside:
 					var ahead := _route_aim(foe.hunt_route, Vector2(foe.x, foe.z), Vector2(foe.x, foe.z)) if seeking_slot else flank
@@ -796,6 +782,8 @@ static func _reserved_stands(s: Dictionary, f: Dictionary) -> Array[Vector2]:
 			stands.append(Vector2(other.pounce_land_x, other.pounce_land_z))
 		elif other.get("motion", "") in ["pounce_brake", "pounce_plant", "pounce_reroute"]:
 			stands.append(Vector2(other.pounce_abort_stop_x, other.pounce_abort_stop_z))
+		elif other.get("motion", "") in ["detour_brake", "detour_plant", "detour_turn"]:
+			stands.append(Vector2(other.detour_stop_x, other.detour_stop_z))
 		if other.has("raid_route"):
 			stands.append(Vector2(other.stand_x, other.stand_z))
 		elif other.has("hunt_route") and int(other.get("hunt_slot", -1)) >= 0:
@@ -812,10 +800,10 @@ static func _clearance(point: Vector2, stands: Array[Vector2]) -> float:
 
 
 ## 看见主角后先占能抵达的侧位。内圈不足便留到外圈；主角移动后再更新路线。
-static func _hunt_route(s: Dictionary, f: Dictionary, at: Vector2, player: Vector2, pathfinder: Callable, sweep := Callable()) -> bool:
+static func _hunt_route(s: Dictionary, f: Dictionary, at: Vector2, player: Vector2, pathfinder: Callable, sweep := Callable(), owner := {}) -> bool:
 	if f.has("hunt_route") and player.distance_to(Vector2(f.hunt_player_x, f.hunt_player_z)) < 0.32 and float(s.t) < float(f.hunt_refresh):
 		return int(f.hunt_slot) >= 0
-	var stands := _reserved_stands(s, f)
+	var stands := _reserved_stands(s, f if owner.is_empty() else owner)
 	var options := []
 	for slot in FLANKS.size() * 2:
 		var outer := slot >= FLANKS.size()
@@ -1331,6 +1319,7 @@ static func _stop_at_obstacle(s: Dictionary, f: Dictionary, i: int, at: Vector2,
 	f.pounce_abort_stop_z = goal.y
 	f.pounce_obstacle_x = edge.x
 	f.pounce_obstacle_z = edge.y
+	_mark_detour_gate(f, at, edge)
 	f.pounce_abort_speed = speed.length()
 	f.pounce_abort_look_x = f.get("seen_x", f.get("pounce_lock_x", at.x))
 	f.pounce_abort_look_z = f.get("seen_z", f.get("pounce_lock_z", at.y))
@@ -1345,17 +1334,22 @@ static func _stop_at_obstacle(s: Dictionary, f: Dictionary, i: int, at: Vector2,
 	_obstructed_brake(s, f, at, dt, sweep)
 
 
-static func _obstructed_brake(s: Dictionary, f: Dictionary, at: Vector2, dt: float, sweep: Callable) -> void:
-	var stop := Vector2(f.pounce_abort_stop_x, f.pounce_abort_stop_z)
+static func _obstructed_brake(s: Dictionary, f: Dictionary, at: Vector2, dt: float, sweep: Callable, changing := false) -> void:
+	var stop := Vector2(f.detour_stop_x, f.detour_stop_z) if changing else Vector2(f.pounce_abort_stop_x, f.pounce_abort_stop_z)
 	var edge := _obstacle_at(s, at, stop, sweep)
 	if edge.is_finite():
 		stop = at.move_toward(edge, maxf(0.0, at.distance_to(edge) - 0.025))
-		f.pounce_abort_stop_x = stop.x
-		f.pounce_abort_stop_z = stop.y
+		if changing:
+			f.detour_stop_x = stop.x
+			f.detour_stop_z = stop.y
+		else:
+			f.pounce_abort_stop_x = stop.x
+			f.pounce_abort_stop_z = stop.y
 	var left := float(f.motion_left)
 	var span := float(f.motion_duration)
 	var prev := minf(span, left + dt)
-	var next := at.move_toward(stop, float(f.pounce_abort_speed) * (prev * prev - left * left) / (2.0 * span))
+	var speed := float(f.detour_speed) if changing else float(f.pounce_abort_speed)
+	var next := at.move_toward(stop, speed * (prev * prev - left * left) / (2.0 * span))
 	if _swept(at, next, sweep):
 		f.x = next.x
 		f.z = next.y
@@ -1370,7 +1364,7 @@ static func _obstructed_plant(f: Dictionary, i: int) -> void:
 	_motion(f, "pounce_plant", Vector2(f.pounce_obstacle_x, f.pounce_obstacle_z), 0.33 + 0.045 * (i % 3))
 
 
-static func _obstructed_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float, nav: Callable, visible: Callable, sweep: Callable) -> void:
+static func _obstructed_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float, nav: Callable, visible: Callable, sweep: Callable, alternate: Callable) -> void:
 	var state := str(f.motion)
 	var left := float(f.motion_left)
 	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
@@ -1387,27 +1381,265 @@ static func _obstructed_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, 
 	if state == "pounce_plant":
 		if left > 0.00001 or float(s.t) < float(s.get("next_detour_turn", 0.0)): return
 		if not _hunt_route(s, f, at, look, nav, sweep): return
+		_detour_origin(f, at)
+		f.detour_side = _spread_detour(s, f, f, at, look, alternate, sweep)
+		f.detour_open_handled = _gate_open(f, sweep)
+		if f.detour_open_handled and absf(_crossing_offset(f, at, f.hunt_route)) <= 0.82: _claim_gate(s, f)
 		s.next_detour_turn = float(s.t) + 0.33
 		_motion(f, "pounce_reroute", _route_aim(f.hunt_route, at, look), 0.34)
 		return
 	var heading := _route_aim(f.hunt_route, at, look)
 	f.aim_x = heading.x
 	f.aim_z = heading.y
-	if state == "pounce_reroute":
-		if left > 0.00001: return
-		if float(s.t) < float(s.get("next_detour_step", 0.0)): return
-		s.next_detour_step = float(s.t) + 0.32
-		_motion(f, "pounce_stepout", heading, 0.36)
+	if f.get("detour_gate_claim", false):
+		if not _gate_open(f, sweep):
+			_obstructed_plant(f, i)
+			return
+		if _gate_waiting(s, f): return
+	if left > 0.00001 or float(s.t) < float(s.get("next_detour_step", 0.0)): return
+	s.next_detour_step = float(s.t) + 0.32
+	_motion(f, "pounce_stepout", heading, 0.36)
+
+
+## 固定在原阻断边缘测量开口，不能因僵尸绕过拐角、自己看见主角便判门已开。
+static func _mark_detour_gate(f: Dictionary, at: Vector2, edge: Vector2) -> void:
+	var axis := at.direction_to(edge)
+	if axis.is_zero_approx():
+		axis = at.direction_to(Vector2(f.get("pounce_abort_face_x", at.x), f.get("pounce_abort_face_z", at.y + 1.0)))
+	f.detour_gate_x = edge.x
+	f.detour_gate_z = edge.y
+	f.detour_axis_x = axis.x
+	f.detour_axis_z = axis.y
+	f.erase("detour_gate_claim")
+	f.erase("detour_cross_at")
+	f.erase("detour_keep_side")
+	f.erase("detour_side")
+	f.erase("detour_retry")
+	f.erase("detour_confirm")
+	f.erase("detour_open_handled")
+
+
+static func _detour_origin(f: Dictionary, at: Vector2) -> void:
+	if not f.has("detour_gate_x"):
+		_mark_detour_gate(f, Vector2(f.get("pounce_abort_stop_x", at.x), f.get("pounce_abort_stop_z", at.y)), Vector2(f.pounce_obstacle_x, f.pounce_obstacle_z))
+
+
+static func _gate_open(f: Dictionary, sweep: Callable) -> bool:
+	var gate := Vector2(f.detour_gate_x, f.detour_gate_z)
+	var axis := Vector2(f.detour_axis_x, f.detour_axis_z)
+	return sweep.is_valid() and _swept(gate - 0.18 * axis, gate + 0.18 * axis, sweep)
+
+
+static func _same_gate(f: Dictionary, other: Dictionary) -> bool:
+	if is_same(f, other) or other.dead or not other.has("detour_gate_x"): return false
+	return Vector2(f.detour_gate_x, f.detour_gate_z).distance_squared_to(Vector2(other.detour_gate_x, other.detour_gate_z)) < 2.25
+
+
+static func _crossing_offset(f: Dictionary, at: Vector2, route: Array) -> float:
+	var gate := Vector2(f.detour_gate_x, f.detour_gate_z)
+	var axis := Vector2(f.detour_axis_x, f.detour_axis_z)
+	for p: Array in route:
+		var next := Vector2(p[0], p[1])
+		var before := (at - gate).dot(axis)
+		var after := (next - gate).dot(axis)
+		# 看路线横过阻断面的位置。已经站在一侧的人也可能绕到对侧去。
+		if before <= 0.16 and after > 0.16:
+			var crossing := at.lerp(next, (0.16 - before) / (after - before))
+			return axis.cross(crossing - gate)
+		at = next
+	return INF
+
+
+static func _route_side(f: Dictionary, at: Vector2, route: Array) -> int:
+	var offset := _crossing_offset(f, at, route)
+	return int(signf(offset)) if is_finite(offset) and absf(offset) > 0.35 else 0
+
+
+static func _route_length(at: Vector2, route: Array) -> float:
+	var result := 0.0
+	for p: Array in route:
+		var next := Vector2(p[0], p[1])
+		result += at.distance_to(next)
+		at = next
+	return result
+
+
+static func _spread_detour(s: Dictionary, f: Dictionary, plan: Dictionary, at: Vector2, look: Vector2, alternate: Callable, sweep: Callable) -> int:
+	var side := _route_side(f, at, plan.hunt_route)
+	if not alternate.is_valid() or side == 0: return side
+	var balance := 0
+	for other: Dictionary in s.foes:
+		if not _same_gate(f, other): continue
+		if not other.get("pounce_detour", false) and other.get("motion", "") not in POUNCE_ABORT and other.get("motion", "") not in DETOUR_CHANGE: continue
+		balance += side * int(other.get("detour_side", 0))
+	if balance < 0 or (balance == 0 and int(f.get("detour_side", 0)) != -side): return side
+	var candidate := {"hunt_slot": int(plan.hunt_slot)}
+	var axis := Vector2(f.detour_axis_x, f.detour_axis_z)
+	var preferred := Vector2(-axis.y, axis.x) * float(-side)
+	var nav := alternate.bind(preferred) if alternate.get_argument_count() >= 3 else alternate
+	if _hunt_route(s, candidate, at, look, nav, sweep, f):
+		if _route_side(f, at, candidate.hunt_route) == -side and _route_length(at, candidate.hunt_route) < _route_length(at, plan.hunt_route) + 2.8:
+			plan.merge(candidate, true)
+			return -side
+	return side
+
+
+static func _gate_waiting(s: Dictionary, f: Dictionary) -> bool:
+	if not f.get("detour_gate_claim", false): return false
+	for other: Dictionary in s.foes:
+		if not _same_gate(f, other): continue
+		if float(s.t) - float(other.get("detour_cross_at", -10.0)) < 0.62: return true
+		if other.get("detour_gate_claim", false) and int(other.detour_ticket) < int(f.detour_ticket): return true
+	return false
+
+
+static func _claim_gate(s: Dictionary, f: Dictionary) -> void:
+	if f.get("detour_gate_claim", false): return
+	s.detour_ticket = int(s.get("detour_ticket", 0)) + 1
+	f.detour_ticket = int(s.detour_ticket)
+	f.detour_gate_claim = true
+
+
+static func _consider_detour(s: Dictionary, f: Dictionary, i: int, at: Vector2, look: Vector2, sees: bool, dt: float, nav: Callable, sweep: Callable, alternate: Callable) -> bool:
+	if float(s.t) < float(f.get("detour_retry", 0.0)): return false
+	var reference := Vector2(f.get("hunt_player_x", look.x), f.get("hunt_player_z", look.y))
+	var opening: bool = not f.get("detour_open_handled", false) and _gate_open(f, sweep)
+	var reversal := sees and reference.distance_squared_to(look) >= 0.68 * 0.68
+	if not opening and not reversal:
+		f.erase("detour_confirm")
+		return false
+	f.detour_confirm = float(f.get("detour_confirm", 0.0)) + dt
+	var velocity := Vector2(f.get("chase_vx", 0.0), f.get("chase_vz", 0.0))
+	if float(f.detour_confirm) < 0.08 or velocity.length() < 0.24: return false
+	f.detour_retry = float(s.t) + 0.18 + 0.025 * (i % 3)
+	var candidate := {"hunt_slot": int(f.get("hunt_slot", -1))}
+	if not _hunt_route(s, candidate, at, look, nav, sweep, f): return false
+	var side := _spread_detour(s, f, candidate, at, look, alternate, sweep) if reversal else _route_side(f, at, candidate.hunt_route)
+	var old_length := _route_length(at, f.hunt_route)
+	var new_length := _route_length(at, candidate.hunt_route)
+	var new_heading := _route_aim(candidate.hunt_route, at, look)
+	var facing := velocity.normalized()
+	var turn := facing.dot(at.direction_to(new_heading))
+	if opening and not reversal and (not _swept(at, new_heading, sweep) or old_length - new_length < 0.22):
+		f.detour_open_handled = true
+		return false
+	var reason := "reversal" if reversal else "opening"
+	var through := opening and absf(_crossing_offset(f, at, candidate.hunt_route)) <= 0.82
+	if through:
+		var claimed := false
+		var side_taken := false
+		for other: Dictionary in s.foes:
+			if not _same_gate(f, other): continue
+			claimed = claimed or other.get("detour_gate_claim", false)
+			side_taken = side_taken or (other.get("detour_keep_side", false) and other.get("pounce_detour", false))
+		if claimed and not side_taken and not reversal and not f.hunt_route.is_empty():
+			f.detour_keep_side = true
+			f.detour_open_handled = true
+			return false
+		_claim_gate(s, f)
+	elif reversal and absf(_crossing_offset(f, at, candidate.hunt_route)) > 0.82:
+		f.erase("detour_gate_claim")
+	if turn > 0.90 and not _gate_waiting(s, f):
+		# 直路就在鞋尖前方时无需原地做一圈换脚。
+		f.merge(candidate, true)
+		f.detour_side = side
+		f.detour_open_handled = opening or f.get("detour_open_handled", false)
+		f.detour_retry = float(s.t) + 0.55
+		return false
+	var span := 0.28 + 0.025 * (i % 3)
+	var ahead := _route_aim(f.hunt_route, at, at)
+	var stride := minf(velocity.length() * span * 0.5, maxf(0.0, (ahead - at).dot(facing)))
+	var stop := at + facing * stride
+	var blocked := _obstacle_at(s, at, stop, sweep)
+	if blocked.is_finite(): stop = at.move_toward(blocked, maxf(0.0, at.distance_to(blocked) - 0.025))
+	f.detour_entry = str(f.motion)
+	f.detour_entry_phase = clampf(1.0 - float(f.motion_left) / maxf(0.001, float(f.motion_duration)), 0, 1)
+	f.detour_reason = reason
+	f.detour_face_x = at.x + facing.x * 1.8
+	f.detour_face_z = at.y + facing.y * 1.8
+	f.detour_stop_x = stop.x
+	f.detour_stop_z = stop.y
+	f.detour_speed = velocity.length()
+	f.detour_stance = 1 if i % 2 == 0 else -1
+	f.detour_look_x = look.x
+	f.detour_look_z = look.y
+	f.detour_wait = 0.0
+	f.detour_side = side
+	f.detour_open_handled = opening or f.get("detour_open_handled", false)
+	f.merge(candidate, true)
+	_motion(f, "detour_brake", look, span)
+	f.motion_left = maxf(0.0, span - dt)
+	_obstructed_brake(s, f, at, dt, sweep, true)
+	return true
+
+
+static func _detour_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float, nav: Callable, visible: Callable, sweep: Callable, alternate: Callable) -> void:
+	_detour_origin(f, at)
+	var state := str(f.motion)
+	var left := float(f.motion_left)
+	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
+	if sees:
+		f.pounce_abort_look_x = player.x
+		f.pounce_abort_look_z = player.y
+		f.seen_x = player.x
+		f.seen_z = player.y
+	var look := Vector2(f.pounce_abort_look_x, f.pounce_abort_look_z)
+	if f.get("detour_open_handled", false) and not f.get("detour_gate_claim", false):
+		f.detour_closed_for = 0.0 if _gate_open(f, sweep) else float(f.get("detour_closed_for", 0.0)) + dt
+		if float(f.detour_closed_for) > 0.20:
+			f.detour_open_handled = false
+			f.erase("detour_keep_side")
+	if state in DETOUR_CHANGE:
+		f.detour_look_x = look.x
+		f.detour_look_z = look.y
+	if f.get("detour_gate_claim", false):
+		var offset := at - Vector2(f.detour_gate_x, f.detour_gate_z)
+		var axis := Vector2(f.detour_axis_x, f.detour_axis_z)
+		if offset.dot(axis) > 0.32:
+			if absf(axis.cross(offset)) <= 0.88: f.detour_cross_at = float(s.t)
+			f.erase("detour_gate_claim")
+		elif not _gate_open(f, sweep):
+			if state in ["chase", "detour_depart", "detour_brake", "pounce_stepout"] and Vector2(f.get("chase_vx", 0.0), f.get("chase_vz", 0.0)).length() > 0.12:
+				_stop_at_obstacle(s, f, i, at, Vector2(f.detour_gate_x, f.detour_gate_z), dt, [], sweep)
+			else: _obstructed_plant(f, i)
+			return
+	if state == "detour_brake":
+		_obstructed_brake(s, f, at, dt, sweep, true)
+		if left <= 0.00001:
+			_motion(f, "detour_plant", look, 0.22 + 0.03 * (i % 3))
 		return
-	var progress := 1.0 - left / float(f.motion_duration)
-	if not _follow_route(f, "hunt_route", dt * 1.48 * smoothstep(0.0, 0.9, progress), sweep):
+	if state == "detour_plant":
+		f.detour_wait = float(f.detour_wait) + dt
+		if left > 0.00001 or _gate_waiting(s, f) or float(s.t) < float(s.get("next_detour_turn", 0.0)): return
+		s.next_detour_turn = float(s.t) + 0.32
+		_motion(f, "detour_turn", _route_aim(f.hunt_route, at, look), 0.34)
+		return
+	var heading := _route_aim(f.get("hunt_route", []), at, look)
+	if state == "detour_turn":
+		if left > 0.00001 or _gate_waiting(s, f) or float(s.t) < float(s.get("next_detour_step", 0.0)): return
+		s.next_detour_step = float(s.t) + 0.34
+		_motion(f, "detour_depart", heading, 0.36)
+		return
+	if state != "detour_depart" and _consider_detour(s, f, i, at, look, sees, dt, nav, sweep, alternate): return
+	if state == "chase" and f.get("hunt_route", []).is_empty():
+		f.erase("pounce_detour")
+		if f.erase("detour_gate_claim"): f.detour_cross_at = float(s.t)
+		if not sees: _begin_loss(s, f, i, at, nav)
+		return
+	var pace := 1.48 + 0.06 * (i % 4)
+	if state != "chase": pace *= smoothstep(0.0, 0.9, 1.0 - left / float(f.motion_duration))
+	if not _follow_route(f, "hunt_route", dt * pace, sweep):
 		_obstructed_plant(f, i)
 		return
 	var end := Vector2(f.x, f.z)
+	heading = _route_aim(f.hunt_route, end, look)
 	_record_pursuit(f, at, _route_aim(f.hunt_route, end, end), look, dt)
-	if left <= 0.00001:
+	f.aim_x = heading.x
+	f.aim_z = heading.y
+	if state != "chase" and left <= 0.00001:
 		f.pounce_detour = true
 		f.rejoin_running = true
+		if state == "detour_depart": f.detour_retry = float(s.t) + 0.55
 		_motion(f, "chase", heading)
 
 
@@ -1592,7 +1824,7 @@ static func _separate_crowd(foes: Array, dt: float, sweep := Callable()) -> void
 
 static func _lost_planted(f: Dictionary) -> bool:
 	var state := str(f.get("motion", ""))
-	return state in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot", "pounce_turn", "pounce_plant", "pounce_reroute"] or (state == "pounce_land" and float(f.motion_left) < 0.42 * float(f.motion_duration)) or (state in ["lost_depart", "rejoin_depart", "pounce_resume", "pounce_stepout"] and float(f.motion_left) > 0.80 * float(f.motion_duration))
+	return state in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot", "pounce_turn", "pounce_plant", "pounce_reroute", "detour_plant", "detour_turn"] or (state == "pounce_land" and float(f.motion_left) < 0.42 * float(f.motion_duration)) or (state in ["lost_depart", "rejoin_depart", "pounce_resume", "pounce_stepout", "detour_depart"] and float(f.motion_left) > 0.80 * float(f.motion_duration))
 
 
 ## 架刀。抬得起来就 true；刀还在收回来的路上（冷却中）返回 false。
@@ -1652,7 +1884,7 @@ static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
 		best.aim_y = 1.15
 		_motion(best, "raid_lured", Vector2(px, pz), 0.32)
 		best.cd = maxf(float(best.cd), 0.42)
-	elif best.get("motion", "") in ["windup", "bash"] or best.get("motion", "") in POUNCE or best.get("motion", "") in POUNCE_ABORT:
+	elif best.get("motion", "") in ["windup", "bash"] or best.get("motion", "") in POUNCE or best.get("motion", "") in POUNCE_ABORT or best.get("motion", "") in DETOUR_CHANGE:
 		best.erase("hunt_route")
 		_motion(best, "recover", Vector2(px, pz), 0.36)
 		best.cd = maxf(float(best.cd), 0.55)

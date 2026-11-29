@@ -40,6 +40,8 @@ const SPAWN := Vector3(0, 0, 3.0)
 const CASE_TABLE := Vector3(0.34, 0, 3.55)
 const CASE_STAND := Vector3(-0.54, 0, 4.05)
 const SOLE_SAMPLES := [Vector3.ZERO, Vector3(-0.09, 0, 0), Vector3(0.09, 0, 0), Vector3(0, 0, -0.09), Vector3(0, 0, 0.09)]
+const RAID_DETOUR_OFFSETS := [-0.65, 0.65, -1.15, 1.15, -1.75, 1.75, -2.45, 2.45]
+const RAID_DETOUR_WIDTHS := [0.65, 1.15, 1.75, 2.45]
 
 ## 可交互物：名称、站位（人走到哪儿做事）、头顶标签的位置
 const SPOTS := {
@@ -455,7 +457,7 @@ func raid_clear(from: Vector2, to: Vector2, player_body: RID) -> bool:
 
 
 ## 先校验原导航路径，只有新出现的阻挡才尝试两侧短绕路。
-func raid_detour_path(from: Vector2, stand: Vector2, player_body: RID) -> PackedVector2Array:
+func raid_detour_path(from: Vector2, stand: Vector2, preferred: Vector2, player_body: RID) -> PackedVector2Array:
 	var route := raid_path(from, stand)
 	var segment_start := from
 	for i in route.size():
@@ -465,37 +467,40 @@ func raid_detour_path(from: Vector2, stand: Vector2, player_body: RID) -> Packed
 			while rejoin < route.size() and not raid_clear(route[rejoin], route[rejoin], player_body):
 				rejoin += 1
 			if rejoin >= route.size(): return PackedVector2Array()
-			return _raid_detour_segment(from, route, i, rejoin, segment_start, player_body)
+			return _raid_detour_segment(from, route, i, rejoin, segment_start, player_body, preferred)
 		segment_start = point
 	return route
 
 
-func _raid_detour_segment(origin: Vector2, route: PackedVector2Array, blocked: int, rejoin: int, from: Vector2, player_body: RID) -> PackedVector2Array:
+func _raid_detour_segment(origin: Vector2, route: PackedVector2Array, blocked: int, rejoin: int, from: Vector2, player_body: RID, preferred: Vector2) -> PackedVector2Array:
 	var to := route[rejoin]
 	var shoulder := from.direction_to(to).orthogonal()
 	if shoulder.is_zero_approx(): return PackedVector2Array()
-	for width in [0.65, 1.15, 1.75, 2.45]:
-		for sign in [-1.0, 1.0]:
-			var offset: Vector2 = shoulder * width * sign
-			var bypass := PackedVector2Array()
-			var cursor := from
-			for bend in [from + offset, to + offset, to]:
-				var leg := raid_path(cursor, bend)
-				if leg.is_empty(): break
-				bypass.append_array(leg)
-				cursor = leg[-1]
-			if bypass.is_empty() or cursor.distance_to(to) > 0.28: continue
-			var candidate := route.slice(0, blocked)
-			candidate.append_array(bypass)
-			candidate.append_array(route.slice(rejoin + 1))
-			var clear := true
-			cursor = origin
-			for point in candidate:
-				if not raid_clear(cursor, point, player_body):
-					clear = false
-					break
-				cursor = point
-			if clear: return candidate
+	var alignment := shoulder.dot(preferred)
+	var offsets := RAID_DETOUR_OFFSETS
+	if absf(alignment) >= 0.25:
+		offsets = RAID_DETOUR_WIDTHS if alignment > 0.0 else [-0.65, -1.15, -1.75, -2.45]
+	for width: float in offsets:
+		var offset := shoulder * width
+		var bypass := PackedVector2Array()
+		var cursor := from
+		for bend in [from + offset, to + offset, to]:
+			var leg := raid_path(cursor, bend)
+			if leg.is_empty(): break
+			bypass.append_array(leg)
+			cursor = leg[-1]
+		if bypass.is_empty() or cursor.distance_to(to) > 0.28: continue
+		var candidate := route.slice(0, blocked)
+		candidate.append_array(bypass)
+		candidate.append_array(route.slice(rejoin + 1))
+		var clear := true
+		cursor = origin
+		for point in candidate:
+			if not raid_clear(cursor, point, player_body):
+				clear = false
+				break
+			cursor = point
+		if clear: return candidate
 	return PackedVector2Array()
 
 
