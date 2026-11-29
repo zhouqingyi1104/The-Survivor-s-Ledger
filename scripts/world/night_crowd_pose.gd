@@ -9,6 +9,7 @@ var habit := 0.0
 var step_phase := 0.0
 var heel_lean := 0.0
 var search_upright := false # 已站起时新预约的物件消失，只换视线，不再从旧残骸上收手。
+var route_bearing := 0.0 # 脚朝下一步，眼睛可以盯住路拐另一侧的动静。
 var _rig: Skeleton3D
 var _waist: int
 var _chest: int
@@ -26,6 +27,9 @@ var _hips: int
 var _legs: Array[Vector3i] = []
 var _kneel := 0.0
 var _forward_shift := 0.0
+var _side_shift := 0.0
+var _choose_loaded_foot := false
+var _watch_clock := 0.0
 var _pivot_motion := ""
 var _support_leg := 0
 var _support_point := Vector3.INF
@@ -57,6 +61,7 @@ func configure(index: int) -> void:
 	lead = 1.0 if index % 2 == 0 else -1.0
 	habit = [0.25, 0.95, -0.65, -0.20, 0.58][index % 5]
 	step_phase = fposmod(float(index) * 0.381966 + 0.11, 1.0)
+	_watch_clock = index * 2.39
 	advance("approach", 0.0, 0.0, 1.0)
 
 
@@ -69,7 +74,7 @@ func contact(action: String) -> void:
 func advance(motion: String, phase: float, speed: float, delta: float, target_z := INF,
 		gaze := 0.0, prop := Vector3.INF, beat := 0, following_hunt_route := false) -> void:
 	var chase := 1.0 if motion == "chase" else 0.0
-	var waiting := 1.0 if motion in ["queue", "raid_wait"] else 0.0
+	var waiting := 1.0 if motion == "queue" else 0.0
 	var gather := 0.0
 	var reach := 0.0
 	var braced := 0.0
@@ -86,6 +91,11 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 	# 蓄力时先收颈屈肘。冲门让惯用肩与掌根先到，扑人则头颈领着双手探出。
 	var blend := 1.0 - exp(-delta * 21.0)
 	step_phase = fposmod(step_phase + delta * (0.27 + speed * (0.75 + 0.09 * habit)), 1.0)
+	if motion in ["raid_wait", "wait_notice", "wait_pivot", "wait_depart"]:
+		_wait_pose(motion, phase, gaze, speed, delta)
+		return
+	_side_shift = lerpf(_side_shift, 0.0, blend)
+	_choose_loaded_foot = false
 	if prop.is_finite() and (motion in NightFight.AFTER_WRECK or motion in ["raid_turn", "raid", "wreck_windup", "wreck_recover", "raid_lured", "raid_hold"]):
 		_raid_pose(motion, phase, gaze, prop, beat, delta)
 		return
@@ -177,7 +187,7 @@ func _raid_pose(motion: String, phase: float, gaze: float, prop: Vector3, beat: 
 	var look := clampf(gaze, -1.05, 1.05)
 	var turning := motion in ["raid_turn", "raid_lured"]
 	if motion in ["wreck_pivot", "wreck_depart"]:
-		_break_footwork(motion, phase, gaze, blend)
+		_pivot_feet(motion, phase, gaze, blend)
 	else:
 		if turning and _pivot_motion != motion:
 			_support_point = Vector3.INF
@@ -221,15 +231,74 @@ func _raid_pose(motion: String, phase: float, gaze: float, prop: Vector3, beat: 
 		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, delta * 13.0)
 
 
+## 到候位点后停在最后一脚上；先抬眼听，再转髋，把重量交给将要迈步的腿。
+func _wait_pose(motion: String, phase: float, gaze: float, speed: float, delta: float) -> void:
+	var blend := 1.0 - exp(-delta * 16.0)
+	_watch_clock += delta * (1.26 + 0.23 * habit)
+	var watch := smoothstep(-0.76, 0.76, sin(_watch_clock)) * 2.0 - 1.0
+	var breath := sin(1.93 * _watch_clock + habit)
+	var settling := 1.0 - smoothstep(0.14, 0.81, speed)
+	var alert := 0.0
+	var launch := 0.0
+	var gaze_weight := 0.0
+	if motion == "wait_notice":
+		alert = smoothstep(0.01, 0.54, phase)
+		gaze_weight = smoothstep(0.07, 0.79, phase)
+	elif motion == "wait_pivot":
+		alert = 1.0
+		gaze_weight = 1.0
+		launch = 0.52 * smoothstep(0.37, 0.98, phase)
+	elif motion == "wait_depart":
+		alert = 1.0 - 0.45 * smoothstep(0.12, 0.95, phase)
+		gaze_weight = 1.0
+		launch = 0.52 + 0.48 * smoothstep(0.01, 0.83, phase)
+	if motion in ["wait_pivot", "wait_depart"]:
+		_pivot_feet(motion, phase, route_bearing, blend)
+	else:
+		var stopping := settling > 0.40 or motion == "wait_notice"
+		if stopping and _pivot_motion != "wait_plant":
+			_support_point = Vector3.INF
+			_choose_loaded_foot = true
+		_pivot_motion = "wait_plant" if stopping else ""
+		_support_weight = settling if stopping else 0.0
+		_step_lift = lerpf(_step_lift, 0.0, blend)
+	var idle := (1.0 - gaze_weight) * settling
+	var look := clampf(gaze, -1.18, 1.18)
+	var sideload := lead * (0.026 + 0.016 * watch) * idle
+	_side_shift = lerpf(_side_shift, sideload, blend)
+	_forward_shift = lerpf(_forward_shift, 0.036 * launch, blend)
+	_kneel = lerpf(_kneel, (0.065 + 0.022 * breath) * idle + 0.035 * launch, blend)
+	_palm_weight = lerpf(_palm_weight, 0.0, blend)
+	heel_lean = lerpf(heel_lean, deg_to_rad(2.0 * launch - 1.6 * idle), blend)
+	var recover_chest := smoothstep(0.37, 0.91, phase) if motion == "wait_notice" else alert
+	var lean := 15.0 + 2.5 * habit + 6.0 * idle + 1.8 * breath * idle - 8.0 * recover_chest + 10.0 * launch
+	var twist := deg_to_rad(lead * (4.5 + 5.0 * idle) + 9.0 * watch * idle) + 0.25 * look * recover_chest
+	var roll := deg_to_rad(lead * (4.5 + 4.0 * watch) * idle - 3.5 * look * launch)
+	_posture = _posture.lerp(Vector3(deg_to_rad(lean), twist, roll), blend)
+	_head = lerpf(_head, deg_to_rad(10.0 + 5.5 * idle + 3.0 * breath * idle - 39.0 * alert), blend)
+	_head_yaw = lerpf(_head_yaw, (0.49 * watch * lead + 0.09 * habit) * idle + 0.90 * look * gaze_weight, blend)
+	for i in 2:
+		var side := _sides[i]
+		var front := 0.5 + 0.5 * side * lead
+		var hitch := front * alert
+		var swing := side * sin(step_phase * TAU) * minf(speed, 1.0)
+		var upper := Vector3(side * (0.30 + 0.16 * hitch), -0.79 + 0.29 * front + 0.12 * swing, 0.38 + 0.26 * hitch)
+		var fore := Vector3(side * (0.16 - 0.49 * hitch), -0.39 + 0.38 * front + 0.37 * hitch + 0.17 * breath * idle * front, 0.79 + 0.08 * swing)
+		_upper_dirs[i] = _steer(_upper_dirs[i], upper, blend, delta * 8.0)
+		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, delta * 10.0)
+
+
 ## 大角度转身分两步。外脚落下后接住重量，刚才支撑的脚才能跟上。
-func _break_footwork(motion: String, phase: float, gaze: float, blend: float) -> void:
-	if _pivot_motion != motion and not (motion == "wreck_depart" and _pivot_motion == "wreck_pivot"):
+func _pivot_feet(motion: String, phase: float, gaze: float, blend: float) -> void:
+	var departing := motion in ["wreck_depart", "wait_depart"]
+	if _pivot_motion != motion and not (departing and _pivot_motion in ["wreck_pivot", "wait_pivot"]):
+		_choose_loaded_foot = false
 		_pivot_span = absf(gaze)
 		_second_step = false
 		_support_leg = 0 if _sides[0] * gaze > 0.0 else 1
 		_support_point = Vector3.INF
 	_pivot_motion = motion
-	if motion == "wreck_depart":
+	if departing:
 		_support_weight = 1.0 - smoothstep(0.0, 0.48, phase)
 		_step_lift = lerpf(_step_lift, 0.0, blend)
 		return
@@ -271,11 +340,14 @@ func _process_modification() -> void:
 func _plant_feet() -> void:
 	var ankles: Array[Transform3D] = []
 	for leg in _legs: ankles.append(_rig.get_bone_global_pose(leg.z))
+	if _choose_loaded_foot:
+		_support_leg = 0 if _rig.to_global(ankles[0].origin).y < _rig.to_global(ankles[1].origin).y else 1
+		_choose_loaded_foot = false
 	var parent := _rig.get_bone_parent(_hips)
 	var axes := _rig.global_basis
 	if parent >= 0: axes *= _rig.get_bone_global_pose(parent).basis
 	var ahead := _rig.global_basis.z.slide(Vector3.UP).normalized()
-	var weight_shift := Vector3.DOWN * _kneel + ahead * _forward_shift
+	var weight_shift := Vector3.DOWN * _kneel + ahead * _forward_shift + _rig.global_basis.x.normalized() * _side_shift
 	_rig.set_bone_pose_position(_hips, _rig.get_bone_pose_position(_hips) + axes.inverse() * weight_shift)
 	for i in _legs.size():
 		var leg := _legs[i]

@@ -1266,6 +1266,24 @@
       "success_regex": "(?m)^\\[night_retarget_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "night_wait_rules",
+      "entry": "tests/night_wait_rules.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_wait_rules\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_wait_visuals",
+      "entry": "tests/night_wait_visuals.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_wait_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_raid_rules",
       "entry": "tests/night_raid_rules.tscn",
       "kind": "scene",
