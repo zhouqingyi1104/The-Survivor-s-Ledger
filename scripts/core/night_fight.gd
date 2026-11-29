@@ -44,6 +44,7 @@ const WAIT_SPOTS := [Vector2(-2.4, 5.85), Vector2(0.9, 3.65), Vector2(-3.4, 3.1)
 const AFTER_WRECK := ["wreck_settle", "wreck_search", "wreck_pivot", "wreck_depart"]
 const LEAVING_WAIT := ["wait_notice", "wait_pivot", "wait_depart"]
 const AFTER_LOSS := ["lost_brake", "lost_search", "lost_pivot", "lost_depart"]
+const REJOIN := ["rejoin_brake", "rejoin_notice", "rejoin_pivot", "rejoin_depart"]
 
 ## Fixed supplies plus the original workstations at their saved positions.
 const TARGETS := [
@@ -236,6 +237,7 @@ static func _clear_line(start: Vector2, end: Vector2, blocks: Array) -> bool:
 
 
 static func _motion(foe: Dictionary, phase: String, aim: Vector2, span := 0.0) -> void:
+	if phase != "chase": foe.erase("rejoin_running")
 	foe.motion = phase
 	foe.aim_x = aim.x
 	foe.aim_z = aim.y
@@ -251,7 +253,7 @@ static func _walk(foe: Dictionary, goal: Vector2, stride: float) -> void:
 
 static func _can_chase(foe: Dictionary, at: Vector2, player: Vector2, blocks: Array, visible: Callable) -> bool:
 	var state := str(foe.get("motion", ""))
-	var radius := 5.25 if state in ["chase", "windup", "recover"] or state in AFTER_LOSS or (state in LEAVING_WAIT and foe.get("depart_route", "") == "hunt_route") else 4.15
+	var radius := 5.25 if state in ["chase", "windup", "recover"] or state in AFTER_LOSS or state in REJOIN or (state in LEAVING_WAIT and foe.get("depart_route", "") == "hunt_route") else 4.15
 	if state in ["wreck_windup", "wreck_recover", "raid_hold"]: radius = 2.65
 	if at.distance_squared_to(player) > radius * radius: return false
 	if not bool(foe.inside): return minf(at.y, player.y) > DOOR_Z + 0.48
@@ -289,8 +291,25 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 		var state := str(foe.get("motion", "approach"))
 		foe.motion_left = maxf(0, float(foe.get("motion_left", 0.0)) - dt)
 		var waiting := state == "raid_wait" or state in LEAVING_WAIT
+		if state in REJOIN:
+			_rejoin_step(s, foe, i, at, player, dt, raid_path, raid_visible)
+			continue
 		if state in AFTER_LOSS:
 			_lost_step(s, foe, i, at, player, dt, raid_path, raid_visible)
+			continue
+		if state in ["raid", "raid_wait"] and not foe.has("returning_from_loss") and foe.has("lost_look_x"):
+			# 旧档没有回程标志，但保留丢失时的视点和正在走的返程路线。
+			var old_route: Array = foe.get("raid_route" if state == "raid" else "wait_route", [])
+			var last_seen := Vector2(foe.get("seen_x", foe.lost_look_x), foe.get("seen_z", foe.lost_look_z))
+			foe.returning_from_loss = not old_route.is_empty() and last_seen.distance_to(Vector2(foe.lost_look_x, foe.lost_look_z)) < 0.01
+		if state in ["raid", "raid_wait"] and foe.get("returning_from_loss", false):
+			if _try_rejoin(s, foe, i, at, player, dt, raid_path, raid_visible): continue
+			if waiting: _wait_step(s, foe, i, at, player, dt, raid_path, raid_visible, false)
+			else: _raid_step(s, foe, i, at, dt, events, raid_path)
+			var route: Array = foe.get("wait_route" if waiting else "raid_route", [])
+			var end := Vector2(foe.x, foe.z)
+			_record_stride(foe, at, _route_aim(route, end, end), dt)
+			foe.returning_from_loss = foe.motion == state and not route.is_empty()
 			continue
 		if state in AFTER_WRECK:
 			_after_wreck(s, foe, i, at, player, dt, raid_path, raid_visible)
@@ -366,14 +385,18 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 
 ## 眼睛记主角的位置，脚记实际速度和前方还剩多少可走路段。侧翼追赶时两者方向常不同。
 static func _record_pursuit(f: Dictionary, at: Vector2, ahead: Vector2, seen: Vector2, dt: float) -> void:
+	_record_stride(f, at, ahead, dt)
+	f.seen_x = seen.x
+	f.seen_z = seen.y
+
+
+static func _record_stride(f: Dictionary, at: Vector2, ahead: Vector2, dt: float) -> void:
 	var end := Vector2(f.x, f.z)
 	var velocity := (end - at) / maxf(dt, 0.00001)
 	f.chase_vx = velocity.x
 	f.chase_vz = velocity.y
 	f.chase_ahead_x = ahead.x
 	f.chase_ahead_z = ahead.y
-	f.seen_x = seen.x
-	f.seen_z = seen.y
 
 
 static func _begin_loss(s: Dictionary, f: Dictionary, i: int, at: Vector2, pathfinder: Callable) -> void:
@@ -382,27 +405,7 @@ static func _begin_loss(s: Dictionary, f: Dictionary, i: int, at: Vector2, pathf
 	var bearing := velocity.normalized() if not velocity.is_zero_approx() else at.direction_to(look)
 	var ahead := Vector2(f.get("chase_ahead_x", at.x), f.get("chase_ahead_z", at.y))
 	var span := 0.40 + 0.025 * (i % 3)
-	var travel := minf(velocity.length() * span * 0.5, maxf(0.0, (ahead - at).dot(bearing)))
-	var stop := at
-	# 只取旧航向上导航能直达的那一小步。短路径吸附到拐角另一侧时原地刹住。
-	for fraction: float in [1.0, 0.66, 0.33]:
-		if travel * fraction < 0.005: break
-		var goal := at + bearing * travel * fraction
-		if not _clear_line(at, goal, s.pursuit_blocks): continue
-		if pathfinder.is_valid():
-			var route := _route(at, goal, pathfinder)
-			if route.is_empty(): continue
-			var valid := true
-			for p: Array in route:
-				var segment := Vector2(p[0], p[1]) - at
-				if absf(segment.cross(bearing)) > 0.045 or segment.dot(bearing) < -0.025 or segment.dot(bearing) > travel * fraction + 0.06:
-					valid = false
-					break
-			if not valid: continue
-			var end := Vector2(route.back()[0], route.back()[1])
-			goal = at + bearing * clampf((end - at).dot(bearing), 0.0, travel * fraction)
-		stop = goal
-		break
+	var stop := _brake_stop(s, at, ahead, velocity, span, pathfinder)
 	f.lost_look_x = look.x
 	f.lost_look_z = look.y
 	f.lost_face_x = at.x + bearing.x * 1.8
@@ -418,15 +421,42 @@ static func _begin_loss(s: Dictionary, f: Dictionary, i: int, at: Vector2, pathf
 	f.erase("depart_route")
 	f.erase("pivot_at")
 	f.erase("reacquire_sight")
+	f.returning_from_loss = false
 	_motion(f, "lost_brake", look, span)
 
 
-static func _brake_step(f: Dictionary, dt: float) -> void:
+static func _brake_stop(s: Dictionary, at: Vector2, ahead: Vector2, velocity: Vector2, span: float, pathfinder: Callable) -> Vector2:
+	var bearing := velocity.normalized()
+	var travel := minf(velocity.length() * span * 0.5, maxf(0.0, (ahead - at).dot(bearing)))
+	# 只取旧航向上导航能直达的那一小步。短路径吸附到拐角另一侧时原地刹住。
+	for fraction: float in [1.0, 0.66, 0.33]:
+		if travel * fraction < 0.005: break
+		var goal := at + bearing * travel * fraction
+		if not _clear_line(at, goal, s.pursuit_blocks): continue
+		if not pathfinder.is_valid(): return goal
+		var route := _route(at, goal, pathfinder)
+		if route.is_empty(): continue
+		var valid := true
+		for p: Array in route:
+			var segment := Vector2(p[0], p[1]) - at
+			if absf(segment.cross(bearing)) > 0.045 or segment.dot(bearing) < -0.025 or segment.dot(bearing) > travel * fraction + 0.06:
+				valid = false
+				break
+		if valid:
+			var end := Vector2(route.back()[0], route.back()[1])
+			return at + bearing * clampf((end - at).dot(bearing), 0.0, travel * fraction)
+	return at
+
+
+static func _brake_step(f: Dictionary, dt: float, rejoining := false) -> void:
 	var left := float(f.motion_left)
 	var span := float(f.motion_duration)
 	var previous := minf(span, left + dt)
-	var stride := float(f.lost_speed) * (previous * previous - left * left) / (2.0 * span)
-	_walk(f, Vector2(f.lost_stop_x, f.lost_stop_z), stride)
+	var speed := float(f.rejoin_speed) if rejoining else float(f.lost_speed)
+	var stop := Vector2(f.rejoin_stop_x, f.rejoin_stop_z) if rejoining else Vector2(f.lost_stop_x, f.lost_stop_z)
+	var at := Vector2(f.x, f.z)
+	_walk(f, stop, speed * (previous * previous - left * left) / (2.0 * span))
+	_record_stride(f, at, stop, dt)
 
 
 static func _lost_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float,
@@ -434,55 +464,19 @@ static func _lost_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player
 	var state := str(f.motion)
 	var look := Vector2(f.lost_look_x, f.lost_look_z)
 	var field := str(f.get("depart_route", ""))
-	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
-	f.reacquire_sight = float(f.get("reacquire_sight", 0.0)) + dt if sees else 0.0
-	if sees and (field == "hunt_route" or float(f.reacquire_sight) >= 0.06) and _hunt_route(s, f, at, player, pathfinder):
-		f.seen_x = player.x
-		f.seen_z = player.y
-		if field != "hunt_route":
-			# 撤销工位占用不改变这次追人的合法活动范围。
-			f.chase_from_station = int(f.target) >= 3 or _at_remote_station(f, at, player)
-			f.erase("raid_route")
-			f.target = -1
-			f.depart_route = "hunt_route"
-			field = "hunt_route"
-			var heading := _route_aim(f.hunt_route, at, player)
-			var bearing := at.direction_to(Vector2(f.lost_face_x, f.lost_face_z))
-			# 柱子只挡住一瞬、双脚还朝向追逐路线时，可顺着原脚步接回追赶。
-			if state == "lost_brake" and float(f.motion_left) > 0.15 and bearing.dot(at.direction_to(heading)) > 0.55:
-				_follow_route(f, field, dt * float(f.lost_speed) * float(f.motion_left) / float(f.motion_duration))
-				_record_pursuit(f, at, _route_aim(f.hunt_route, Vector2(f.x, f.z), Vector2(f.x, f.z)), player, dt)
-				f.erase("depart_route")
-				_motion(f, "chase", player)
-				return
-			# 已停稳或主角出现在身后，尽早抬眼，等各自的支撑脚腾出来再回身。
-			if state != "lost_search" or not f.has("pivot_at"):
-				var brake_left := float(f.motion_left) if state == "lost_brake" else 0.0
-				f.pivot_at = _reserve_turn(s, float(s.t) + brake_left, 0.34)
-			if state != "lost_brake":
-				_motion(f, "lost_search", player, maxf(0.01, float(f.pivot_at) - float(s.t)))
-				state = "lost_search"
-		if state in ["lost_brake", "lost_search"]:
-			f.aim_x = player.x
-			f.aim_z = player.y
-	elif field == "hunt_route":
-		# 刚重新看见又遮住，只记这次真看见的位置和已经迈出的步子。
-		if state != "lost_depart":
-			f.chase_vx = 0.0
-			f.chase_vz = 0.0
+	if _try_rejoin(s, f, i, at, player, dt, pathfinder, visible): return
+	if field == "hunt_route":
+		# 旧档可在原回身途中保存。视线已断时，只能循上次真看见的位置。
 		_begin_loss(s, f, i, at, pathfinder)
 		return
 	if state == "lost_brake":
 		_brake_step(f, dt)
 		if float(f.motion_left) <= 0.00001:
-			if field != "hunt_route": f.pivot_at = _reserve_turn(s, float(s.t) + 0.46 + 0.06 * ((i * 3) % 5), 0.34)
-			_motion(f, "lost_search", player if field == "hunt_route" else look, maxf(0.01, float(f.pivot_at) - float(s.t)))
+			f.pivot_at = _reserve_turn(s, float(s.t) + 0.46 + 0.06 * ((i * 3) % 5), 0.34)
+			_motion(f, "lost_search", look, maxf(0.01, float(f.pivot_at) - float(s.t)))
 		return
 	if state == "lost_search":
 		if float(f.motion_left) > 0.00001: return
-		if field == "hunt_route":
-			_motion(f, "lost_pivot", _route_aim(f.hunt_route, at, player), 0.31)
-			return
 		if _reserve_target(s, f, at, pathfinder):
 			field = "raid_route"
 		else:
@@ -499,22 +493,140 @@ static func _lost_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player
 		_motion(f, "lost_search", look, float(f.pivot_at) - float(s.t))
 		return
 	var fallback := Vector2(f.aim_x, f.aim_z)
-	var heading := _route_aim(f[field], at, player if field == "hunt_route" else fallback)
+	var heading := _route_aim(f[field], at, fallback)
 	f.aim_x = heading.x
 	f.aim_z = heading.y
 	if state == "lost_pivot":
 		if float(f.motion_left) <= 0.00001: _motion(f, "lost_depart", heading, 0.33 + 0.025 * (i % 3))
 		return
 	var elapsed := 1.0 - float(f.motion_left) / float(f.motion_duration)
-	var speed := 1.48 if field == "hunt_route" else Z_SPEED
-	_follow_route(f, field, speed * dt * smoothstep(0.0, 0.90, elapsed))
-	if field == "hunt_route": _record_pursuit(f, at, _route_aim(f[field], Vector2(f.x, f.z), Vector2(f.x, f.z)), player, dt)
+	_follow_route(f, field, Z_SPEED * dt * smoothstep(0.0, 0.90, elapsed))
+	var end := Vector2(f.x, f.z)
+	_record_stride(f, at, _route_aim(f[field], end, end), dt)
 	if float(f.motion_left) > 0.00001: return
 	f.erase("depart_route")
 	match field:
-		"hunt_route": _motion(f, "chase", player)
 		"raid_route": _motion(f, "raid", Vector2(f.prop_x, f.prop_z))
 		"wait_route": _motion(f, "raid_wait", heading)
+	f.returning_from_loss = not f[field].is_empty()
+
+
+## 重新认出目标时，眼睛记人、双脚沿旧路线收住，获得合法侧位后才交还原工位。
+static func _try_rejoin(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float,
+		pathfinder: Callable, visible: Callable) -> bool:
+	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
+	f.reacquire_sight = float(f.get("reacquire_sight", 0.0)) + dt if sees else 0.0
+	var old_hunt: bool = f.get("depart_route", "") == "hunt_route"
+	if not sees or (not old_hunt and float(f.reacquire_sight) < 0.06): return false
+	var state := str(f.motion)
+	var running_on: bool = state == "lost_brake" and float(f.motion_left) > 0.15
+	if not running_on and not old_hunt and float(s.t) < float(s.get("next_rejoin_notice", 0.0)): return false
+	if not _hunt_route(s, f, at, player, pathfinder): return false
+	var heading := _route_aim(f.hunt_route, at, player)
+	var velocity := Vector2(f.get("chase_vx", 0.0), f.get("chase_vz", 0.0))
+	var facing := at.direction_to(Vector2(f.lost_face_x, f.lost_face_z))
+	var moving := state in ["lost_brake", "lost_depart", "raid", "raid_wait"] and velocity.length() > 0.08
+	if moving: facing = velocity.normalized()
+	elif state == "lost_pivot":
+		var to := at.direction_to(Vector2(f.aim_x, f.aim_z))
+		facing = facing.rotated(facing.angle_to(to) * smoothstep(0.0, 1.0, 1.0 - float(f.motion_left) / float(f.motion_duration)))
+	var straight_on := running_on and facing.dot(at.direction_to(heading)) > 0.55
+	if not straight_on and not old_hunt and float(s.t) < float(s.get("next_rejoin_notice", 0.0)):
+		f.erase("hunt_route")
+		f.hunt_slot = -1
+		return false
+	f.chase_from_station = int(f.target) >= 3 or _at_remote_station(f, at, player)
+	f.returning_from_loss = false
+	f.erase("raid_route")
+	f.erase("wait_route")
+	f.target = -1
+	f.seen_x = player.x
+	f.seen_z = player.y
+	if straight_on:
+		_follow_route(f, "hunt_route", dt * velocity.length())
+		var end := Vector2(f.x, f.z)
+		_record_pursuit(f, at, _route_aim(f.hunt_route, end, end), player, dt)
+		f.erase("depart_route")
+		_motion(f, "chase", player)
+		return true
+	f.depart_route = "hunt_route"
+	f.rejoin_face_x = at.x + 1.8 * facing.x
+	f.rejoin_face_z = at.y + 1.8 * facing.y
+	f.rejoin_look_x = player.x
+	f.rejoin_look_z = player.y
+	f.rejoin_seen_until = float(s.t) + 0.32
+	f.aim_y = 1.45
+	s.next_rejoin_notice = float(s.t) + 0.12
+	var brake := 0.31 + 0.025 * (i % 3) if moving else 0.0
+	var earliest := float(s.t) + brake + 0.24 + 0.025 * (i % 3)
+	# 张望者原已分得回身时间；保留尚可用的间隔，其余接到共用队列末端。
+	if state != "lost_search" or float(f.get("pivot_at", 0.0)) < earliest:
+		f.pivot_at = _reserve_turn(s, earliest, 0.34)
+	if moving:
+		var ahead := Vector2(f.get("chase_ahead_x", at.x), f.get("chase_ahead_z", at.y))
+		var stop := _brake_stop(s, at, ahead, velocity, brake, pathfinder)
+		f.rejoin_stop_x = stop.x
+		f.rejoin_stop_z = stop.y
+		f.rejoin_speed = velocity.length()
+		_motion(f, "rejoin_brake", player, brake)
+		f.motion_left = maxf(0.0, brake - dt)
+		_brake_step(f, dt, true)
+	else:
+		_motion(f, "rejoin_notice", player, float(f.pivot_at) - float(s.t))
+	return true
+
+
+static func _rejoin_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float,
+		pathfinder: Callable, visible: Callable) -> void:
+	var state := str(f.motion)
+	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
+	var reachable := false
+	if sees:
+		f.rejoin_look_x = player.x
+		f.rejoin_look_z = player.y
+		f.seen_x = player.x
+		f.seen_z = player.y
+		reachable = _hunt_route(s, f, at, player, pathfinder)
+		if reachable: f.rejoin_seen_until = float(s.t) + 0.32
+	var look := Vector2(f.rejoin_look_x, f.rejoin_look_z)
+	if float(s.t) > float(f.rejoin_seen_until):
+		if state in ["rejoin_notice", "rejoin_pivot"]:
+			f.chase_vx = 0.0
+			f.chase_vz = 0.0
+		_begin_loss(s, f, i, at, pathfinder)
+		if float(f.lost_speed) < 0.08:
+			f.pivot_at = _reserve_turn(s, float(s.t) + 0.46, 0.34)
+			_motion(f, "lost_search", look, float(f.pivot_at) - float(s.t))
+		return
+	var left := float(f.motion_left)
+	if state in ["rejoin_brake", "rejoin_notice"]:
+		f.aim_x = look.x
+		f.aim_z = look.y
+		if state == "rejoin_brake":
+			_brake_step(f, dt, true)
+			if left <= 0.00001: _motion(f, "rejoin_notice", look, maxf(0.12, float(f.pivot_at) - float(s.t)))
+		elif left <= 0.00001 and reachable and float(s.t) >= float(s.get("next_rejoin_pivot", 0.0)):
+			# 被门柱挡住时，几个原先错开的预约可能同时过期；按真正抬脚的时刻重新拉开。
+			s.next_rejoin_pivot = float(s.t) + 0.27
+			_motion(f, "rejoin_pivot", _route_aim(f.hunt_route, at, look), 0.34)
+		return
+	var heading := _route_aim(f.hunt_route, at, look)
+	f.aim_x = heading.x
+	f.aim_z = heading.y
+	if state == "rejoin_pivot":
+		if left <= 0.00001 and reachable and float(s.t) >= float(s.get("next_rejoin_depart", 0.0)):
+			s.next_rejoin_depart = float(s.t) + 0.27
+			_motion(f, "rejoin_depart", heading, 0.36)
+		return
+	var elapsed := 1.0 - left / float(f.motion_duration)
+	_follow_route(f, "hunt_route", (1.48 + 0.06 * (i % 4)) * dt * smoothstep(0.0, 0.92, elapsed))
+	var end := Vector2(f.x, f.z)
+	_record_pursuit(f, at, _route_aim(f.hunt_route, end, end), look, dt)
+	if left <= 0.00001 and reachable:
+		f.erase("depart_route")
+		f.yard_chase = true
+		f.rejoin_running = true
+		_motion(f, "chase", look)
 
 
 static func _enter(s: Dictionary, foe: Dictionary, i: int, events: Array) -> void:
@@ -717,7 +829,7 @@ static func _reserve_turn(s: Dictionary, earliest: float, spacing := 0.24) -> fl
 
 ## 只有可到达的目标才会触发抬头。主角跑动时眼睛跟人，脚沿导航路径起步。
 static func _wait_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float,
-		pathfinder: Callable, visible: Callable) -> void:
+		pathfinder: Callable, visible: Callable, allow_hunt := true) -> void:
 	var state := str(f.motion)
 	var idle := state == "raid_wait"
 	if idle and (not f.has("wait_route") or not f.has("wait_x")): _wait_route(s, f, i, at, pathfinder)
@@ -728,7 +840,7 @@ static func _wait_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player
 		if bearing.is_zero_approx(): bearing = Vector2.DOWN.rotated(i * 1.4)
 		f.wait_face_x = at.x + 1.8 * bearing.x
 		f.wait_face_z = at.y + 1.8 * bearing.y
-	var sees := _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
+	var sees := allow_hunt and _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
 	var field := str(f.get("depart_route", ""))
 	if float(s.t) >= float(s.get("next_wait_notice", 0.0)) and (idle or field == "raid_route"):
 		var acquired := ""
@@ -737,7 +849,7 @@ static func _wait_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player
 			f.erase("raid_route")
 			f.target = -1
 			acquired = "hunt_route"
-		elif idle:
+		elif idle and (allow_hunt or float(f.get("reacquire_sight", 0.0)) <= 0.0):
 			var offers := _offered_targets(s, f)
 			if offers != 0 and (offers != int(f.get("wait_offers", -1)) or float(s.t) >= float(f.get("wait_retry", 0.0))):
 				if _reserve_target(s, f, at, pathfinder): acquired = "raid_route"
@@ -1058,7 +1170,7 @@ static func _separate_crowd(foes: Array, dt: float) -> void:
 
 static func _lost_planted(f: Dictionary) -> bool:
 	var state := str(f.get("motion", ""))
-	return state in ["lost_search", "lost_pivot"] or (state == "lost_depart" and float(f.motion_left) > 0.80 * float(f.motion_duration))
+	return state in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot"] or (state in ["lost_depart", "rejoin_depart"] and float(f.motion_left) > 0.80 * float(f.motion_duration))
 
 
 ## 架刀。抬得起来就 true；刀还在收回来的路上（冷却中）返回 false。
@@ -1109,10 +1221,11 @@ static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
 		best.dead = true
 		s.kills = int(s.kills) + 1
 		return {"hit": true, "kill": true, "i": best_i, "x": float(best.x), "z": float(best.z)}
-	if best.get("motion", "") in ["wreck_windup", "wreck_recover", "raid_hold"] or best.get("motion", "") in AFTER_WRECK or best.get("motion", "") in LEAVING_WAIT or best.get("motion", "") in AFTER_LOSS:
+	if best.get("motion", "") in ["wreck_windup", "wreck_recover", "raid_hold"] or best.get("motion", "") in AFTER_WRECK or best.get("motion", "") in LEAVING_WAIT or best.get("motion", "") in AFTER_LOSS or best.get("motion", "") in REJOIN:
 		best.erase("raid_route")
 		best.erase("hunt_route")
 		best.erase("depart_route")
+		best.returning_from_loss = false
 		best.yard_chase = true
 		best.aim_y = 1.15
 		_motion(best, "raid_lured", Vector2(px, pz), 0.32)

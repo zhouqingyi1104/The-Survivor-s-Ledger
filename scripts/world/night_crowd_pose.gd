@@ -10,6 +10,7 @@ var step_phase := 0.0
 var heel_lean := 0.0
 var search_upright := false # 已站起时新预约的物件消失，只换视线，不再从旧残骸上收手。
 var route_bearing := 0.0 # 脚朝下一步，眼睛可以盯住路拐另一侧的动静。
+var brake_speed := -1.0
 var _rig: Skeleton3D
 var _waist: int
 var _chest: int
@@ -96,6 +97,9 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 		return
 	if motion in NightFight.AFTER_LOSS:
 		_lost_pose(motion, phase, gaze, speed, delta)
+		return
+	if motion in NightFight.REJOIN:
+		_rejoin_pose(motion, phase, gaze, speed, delta)
 		return
 	_side_shift = lerpf(_side_shift, 0.0, blend)
 	_choose_loaded_foot = false
@@ -286,8 +290,10 @@ func _lost_pose(motion: String, phase: float, gaze: float, speed: float, delta: 
 	var sweep := 0.0
 	var release := 0.0
 	if motion == "lost_brake":
-		press = sin(PI * smoothstep(0.0, 0.91, phase))
-		peer = smoothstep(0.34, 1.0, phase)
+		# 站定认人时又被挡住，留下原地盯看的姿态；奔跑时才有冲势要卸给膝盖。
+		var momentum := 1.0 if brake_speed < 0.0 else smoothstep(0.08, 0.78, brake_speed)
+		press = momentum * sin(PI * smoothstep(0.0, 0.91, phase))
+		peer = lerpf(1.0, smoothstep(0.34, 1.0, phase), momentum)
 	elif motion == "lost_search":
 		peer = 1.0
 		var end_glance := 0.32 + habit * 0.055
@@ -328,7 +334,44 @@ func _stop_on_foot(stance: String, stopping: bool, weight: float, blend: float) 
 	_step_lift = lerpf(_step_lift, 0.0, blend)
 
 
-func _balance_arms(alert: float, sway: float, speed: float, delta: float, blend: float) -> void:
+## 再次看见时目光直接追新人影。脚尚在回程上时，先由前脚缓冲，随后颈领着肩髋转向。
+func _rejoin_pose(motion: String, phase: float, gaze: float, speed: float, delta: float) -> void:
+	var blend := 1.0 - exp(-delta * 17.0)
+	var press := 0.0
+	var launch := 0.0
+	var shoulder := 1.0
+	if motion == "rejoin_brake":
+		press = sin(PI * smoothstep(0.02, 0.98, phase))
+		shoulder = 0.38 * smoothstep(0.32, 0.9, phase)
+		var weight := 1.0 - smoothstep(0.16, 0.80, speed)
+		_stop_on_foot("rejoin_plant", weight > 0.15, weight, blend)
+	elif motion == "rejoin_notice":
+		shoulder = smoothstep(0.22, 0.84, phase)
+		# 张望时已经有一只脚着地。只换注视点，不重新选择支撑脚。
+		_stop_on_foot("lost_plant" if _pivot_motion == "lost_plant" else "rejoin_plant", true, 1.0, blend)
+	else:
+		_pivot_feet(motion, phase, route_bearing, blend)
+		launch = 0.53 * smoothstep(0.45, 0.97, phase) if motion == "rejoin_pivot" else 0.53 + 0.47 * smoothstep(0.04, 0.88, phase)
+	var look := clampf(gaze, -1.24, 1.24)
+	# 留出转颈的实际时间。旧墙角和新目标分居两侧时，一帧不能从左肩跳到右肩。
+	var eye_blend := 1.0 - exp(-delta * 27.0)
+	_head_yaw = move_toward(_head_yaw, lerpf(_head_yaw, 0.91 * look, eye_blend), 6.8 * delta)
+	_head = lerpf(_head, deg_to_rad(-29.0 + 9.0 * press + 24.0 * launch), eye_blend)
+	var lean := deg_to_rad(12.0 + 2.8 * habit + 12.0 * press + 13.0 * launch)
+	var twist := deg_to_rad(lead * (4.0 - 3.0 * launch)) + 0.36 * look
+	var roll := deg_to_rad(lead * (3.0 + 5.0 * press) - 2.8 * look * launch)
+	_posture.x = lerpf(_posture.x, lean, blend)
+	_posture.y = lerpf(_posture.y, twist, blend * shoulder)
+	_posture.z = lerpf(_posture.z, roll, blend)
+	_side_shift = lerpf(_side_shift, lead * press * 0.035, blend)
+	_forward_shift = lerpf(_forward_shift, 0.085 * press + 0.067 * launch, blend)
+	_kneel = lerpf(_kneel, 0.035 + 0.095 * press + 0.038 * launch, blend)
+	_palm_weight = lerpf(_palm_weight, 0.0, blend)
+	heel_lean = lerpf(heel_lean, deg_to_rad(-2.8 * press + 3.0 * launch), blend)
+	_balance_arms(1.10 - 0.35 * launch, look * 0.35, speed, delta, blend, launch)
+
+
+func _balance_arms(alert: float, sway: float, speed: float, delta: float, blend: float, stride := 0.0) -> void:
 	for i in 2:
 		var side := _sides[i]
 		var front := 0.5 + 0.5 * side * lead
@@ -336,14 +379,16 @@ func _balance_arms(alert: float, sway: float, speed: float, delta: float, blend:
 		var swing := side * sin(step_phase * TAU) * minf(speed, 1.0)
 		var upper := Vector3(side * (0.30 + 0.16 * hitch), -0.79 + 0.29 * front + 0.12 * swing, 0.38 + 0.26 * hitch)
 		var fore := Vector3(side * (0.16 - 0.49 * hitch), -0.39 + 0.38 * front + 0.37 * hitch + 0.17 * sway * front, 0.79 + 0.08 * swing)
+		upper.z += 0.36 * stride * swing
+		fore.y += 0.18 * stride * (1.0 + swing)
 		_upper_dirs[i] = _steer(_upper_dirs[i], upper, blend, delta * 8.0)
 		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, delta * 10.0)
 
 
 ## 大角度转身分两步。外脚落下后接住重量，刚才支撑的脚才能跟上。
 func _pivot_feet(motion: String, phase: float, gaze: float, blend: float) -> void:
-	var departing := motion in ["wreck_depart", "wait_depart", "lost_depart"]
-	if _pivot_motion != motion and not (departing and _pivot_motion in ["wreck_pivot", "wait_pivot", "lost_pivot"]):
+	var departing := motion in ["wreck_depart", "wait_depart", "lost_depart", "rejoin_depart"]
+	if _pivot_motion != motion and not (departing and _pivot_motion in ["wreck_pivot", "wait_pivot", "lost_pivot", "rejoin_pivot"]):
 		_choose_loaded_foot = false
 		_pivot_span = absf(gaze)
 		_second_step = false
