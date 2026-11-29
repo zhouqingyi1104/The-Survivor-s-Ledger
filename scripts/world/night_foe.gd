@@ -2,6 +2,7 @@ extends "res://scripts/world/character.gd"
 ## 院门短战的可见角色。坐标和生死由 NightFight 决定，这里只衔接两次快照之间的画面。
 const LANTERN_LAYER := 1 << 18
 const CrowdPose = preload("res://scripts/world/night_crowd_pose.gd")
+const NightFight = preload("res://scripts/core/night_fight.gd")
 static var _indigo: Dictionary = {}
 var _index := 0
 var _crowd: CrowdPose
@@ -14,6 +15,9 @@ var _anchor := Vector3.ZERO
 var _aim := Vector3.ZERO
 var _property_point := Vector3.INF
 var _wreck_beat := 0
+var _turn_shoulder := 1.0
+var _following_hunt_route := false
+var _following_new_prop := false
 var _contact_aim := Vector3.ZERO
 var _hit_in := -1.0
 var _lethal := false
@@ -62,12 +66,34 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 	_destination = at
 	_aim = aim
 	if foe.has("motion") and not _fallen:
-		if _crowd == null: _join_crowd()
+		var first_snapshot := _crowd == null
+		if first_snapshot: _join_crowd()
+		var previous := _motion
 		_motion = str(foe.motion)
+		_following_hunt_route = _motion == "chase" and not foe.get("hunt_route", []).is_empty()
+		_following_new_prop = _motion in ["raid", "raid_wait"] and foe.has("final_target")
+		_crowd.search_upright = bool(foe.get("rescan_after_wreck", false))
 		_property_point = Vector3(foe.prop_x, foe.prop_y, foe.prop_z) if foe.has("prop_x") and foe.has("prop_y") and foe.has("prop_z") else Vector3.INF
+		if _motion in NightFight.AFTER_WRECK and foe.has("final_prop_x"):
+			_property_point = Vector3(foe.final_prop_x, foe.final_prop_y, foe.final_prop_z)
 		_wreck_beat = int(foe.get("wreck_beat", 0))
 		var duration := float(foe.get("motion_duration", 0.0))
 		_motion_phase = clampf(1.0 - float(foe.get("motion_left", 0.0)) / duration, 0.0, 1.0) if duration > 0.0 else 0.0
+		# 读档时 spawn 已面朝新目标；从残骸方向恢复已完成的那部分转身。
+		if first_snapshot and _motion in ["wreck_settle", "wreck_search", "wreck_pivot"] and not _crowd.search_upright and _property_point.is_finite():
+			face(_property_point - at)
+			if _motion == "wreck_pivot": face(aim - at, smoothstep(0.02, 0.94, _motion_phase))
+		if _motion in ["wreck_search", "wreck_pivot"] and _motion != previous:
+			var local_aim := to_local(aim)
+			var bearing := atan2(local_aim.x, local_aim.z)
+			if absf(bearing) < PI - 0.12 or previous != "wreck_search":
+				_turn_shoulder = signf(bearing) if absf(bearing) > 0.01 else _crowd.lead
+		if first_snapshot and _motion in NightFight.AFTER_WRECK and _property_point.is_finite():
+			# 新建模型没有上一帧的举手/弯膝可供插值，首帧就摆到存档中的受力姿势。
+			var local_aim := to_local(aim)
+			var saved_step := _crowd.step_phase
+			_crowd.advance(_motion, _motion_phase, 0.0, 0.6, aim.z, _break_bearing(atan2(local_aim.x, local_aim.z)), _property_point, _wreck_beat)
+			_crowd.step_phase = saved_step
 	if dead and not _lethal and not _fallen:
 		# 普通轮询可能先读到死亡；留足挥动前半拍，显式命中通知不会重启这段等待。
 		_lethal = true
@@ -147,7 +173,9 @@ func _process(delta: float) -> void:
 		super(delta)
 		if _crowd != null:
 			var look := to_local(_aim)
-			_crowd.advance(_motion, _motion_phase, _travel_speed, delta, _aim.z, atan2(look.x, look.z), _property_point, _wreck_beat)
+			var gaze := atan2(look.x, look.z)
+			if _following_hunt_route or _motion in ["wreck_search", "wreck_pivot"]: gaze = _break_bearing(gaze)
+			_crowd.advance(_motion, _motion_phase, _travel_speed, delta, _aim.z, gaze, _property_point, _wreck_beat, _following_hunt_route)
 			_model.rotation.x = _crowd.heel_lean
 			if moving and _ap.current_animation_length > 0.0:
 				if _cur != previous_clip: _ap.seek(_stride_phase * _ap.current_animation_length)
@@ -180,9 +208,22 @@ func _follow_motion(delta: float) -> void:
 	if _leaving < 0.0 or _lethal:
 		var focus := _contact_aim if action != "" else _aim
 		var heading := focus - _anchor
-		if _crowd != null and action == "" and _motion in ["approach", "cross", "raid"] and step.length_squared() > 0.000001:
-			heading = step
-		if _crowd != null and action == "" and _motion in ["raid_turn", "raid_lured"]:
+		# 瓦砾和主角不一定在同一条直线上。鞋尖顺绕路的步子，颈肩另外盯人。
+		var in_stride := _motion == "wreck_depart" and _motion_phase > 0.20 and step.length() > delta * 0.32
+		if _crowd != null and action == "" and step.length_squared() > 0.000001:
+			if in_stride or _following_hunt_route or _following_new_prop:
+				# 单帧步长在慢走或高刷新率下可能不到两厘米，转身器读取方向而非步长。
+				heading = step.slide(Vector3.UP).normalized()
+			elif _motion in ["approach", "cross", "raid"]:
+				heading = step
+		if _crowd != null and action.is_empty() and _motion in ["wreck_settle", "wreck_search"]:
+			pass # 手还在卸力或眼睛正在搜寻，鞋尖保持朝向残骸。
+		elif _crowd != null and action.is_empty() and _motion == "wreck_pivot":
+			if Vector2(heading.x, heading.z).length_squared() > 0.0004:
+				var bearing := _break_bearing(angle_difference(rotation.y, atan2(heading.x, heading.z)))
+				var pace := smoothstep(0.0, 0.32, _motion_phase)
+				rotation.y += clampf(bearing * (1.0 - exp(-12.0 * delta)), -delta * 8.8 * pace, delta * 8.8 * pace)
+		elif _crowd != null and action == "" and _motion in ["raid_turn", "raid_lured"]:
 			# 刚听到动静时，头先找新目标；重心从支撑脚卸下，脚尖才跟着转。
 			var weight := smoothstep(0.12, 0.78, _motion_phase)
 			_face_slow(heading, delta * weight * 0.82)
@@ -211,6 +252,14 @@ func _face_slow(direction: Vector3, delta: float) -> void:
 	direction.y = 0.0
 	if direction.length_squared() > 0.0004:
 		face_travel(direction, delta)
+
+
+func _break_bearing(angle: float) -> float:
+	if (_motion == "wreck_search" or _following_hunt_route) and absf(angle) > 0.30 and absf(angle) < PI - 0.20:
+		_turn_shoulder = signf(angle)
+	if absf(angle) > PI - 0.20 and signf(angle) != _turn_shoulder:
+		return _turn_shoulder * (TAU - absf(angle))
+	return angle
 
 
 ## 逐实例复制材质，让身体、帽子和符纸用同一个渐隐进度，兼容两种桌面渲染器。

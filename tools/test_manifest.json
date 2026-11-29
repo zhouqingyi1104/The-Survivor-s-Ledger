@@ -1248,6 +1248,24 @@
       "success_regex": "(?m)^\\[night_music\\] [1-9][0-9]* 项检查，完成 10/10，失败 0 处\\r?$"
     },
     {
+      "id": "night_retarget_rules",
+      "entry": "tests/night_retarget_rules.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_retarget_rules\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_retarget_visuals",
+      "entry": "tests/night_retarget_visuals.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_retarget_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_raid_rules",
       "entry": "tests/night_raid_rules.tscn",
       "kind": "scene",

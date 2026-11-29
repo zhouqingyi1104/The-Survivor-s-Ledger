@@ -935,11 +935,17 @@ var _rubbles: Dictionary = {}   # 砸烂的家具 spot -> 塌料节点
 var _furn_spots: Dictionary = {}  # 玩家添置的家具 spot -> uid
 
 ## 命中哪件只更新哪件，将同一帧中其他人的瞄准点和其他陈设留在原位。
-func sync_raid_damage(run: Dictionary, kind: String) -> void:
+func sync_raid_damage(run: Dictionary, kind: String, material: String, contact: Vector3) -> void:
 	match kind:
 		"crop": _rebuild_garden(run)
 		"grain", "fuel": _refresh_raid_stock(run.home, kind)
-		"furniture": _apply_wrecked(run)
+		"furniture":
+			var station := Home.core(run, material)
+			if station.is_empty(): return
+			var spot := "f_%d" % int(station.uid)
+			var fresh := not _rubbles.has(spot)
+			_apply_wrecked(run)
+			if fresh and _rubbles.has(spot): _collapse_station(_rubbles[spot], material, contact)
 
 
 func show_wreck(idx: int, pos: Vector3, kind: String, attacker := Vector3.ZERO, hit_number := 0) -> void:
@@ -978,6 +984,7 @@ func _wreck_spot(spot: String, furniture: Dictionary) -> void:
 	var pos := Vector3(float(furniture.x), 0, float(furniture.z))
 	if spot_nodes.has(spot):
 		spot_nodes[spot].visible = false
+		spot_nodes[spot].process_mode = Node.PROCESS_MODE_DISABLED
 	if _rubbles.has(spot):
 		_rubbles[spot].position = pos
 		_rubbles[spot].rotation_degrees.y = float(furniture.rot)
@@ -998,9 +1005,31 @@ func _wreck_spot(spot: String, furniture: Dictionary) -> void:
 	_rubbles[spot] = r
 
 
+## 只有刚挨到的最后一击才让桌板或灶砖塌下来。读档直接摆出静止的废料。
+func _collapse_station(rubble: Node3D, material: String, contact: Vector3) -> void:
+	var impact := rubble.to_local(contact)
+	var fall := rubble.create_tween().set_parallel()
+	rubble.set_meta("collapse", fall)
+	fall.finished.connect(rubble.remove_meta.bind(&"collapse"))
+	for part in rubble.get_children():
+		if not part is MeshInstance3D: continue
+		var rest: Vector3 = part.position
+		if material == "stove" and rest.y < 0.15: continue # 灶底留在地上。
+		var is_leg := material == "bench" and absf(rest.x) > 0.5
+		var height := 0.43 if is_leg else 0.90
+		var delay := minf(0.085, 0.055 * Vector2(rest.x - impact.x, rest.z - impact.z).length())
+		var span := sqrt(2.0 * (height - rest.y) / 9.8)
+		var rest_rotation: Vector3 = part.rotation
+		part.position.y = height
+		part.rotation = Vector3(deg_to_rad(78.0 * signf(rest.x)) if is_leg else 0.0, rest_rotation.y, 0.0)
+		fall.tween_property(part, "position:y", rest.y, span).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.tween_property(part, "rotation", rest_rotation, span).set_delay(delay)
+
+
 func _heal_spot(spot: String) -> void:
 	if spot_nodes.has(spot):
 		spot_nodes[spot].visible = true
+		spot_nodes[spot].process_mode = Node.PROCESS_MODE_INHERIT
 	if _rubbles.has(spot):
 		_rubbles[spot].queue_free()
 		_rubbles.erase(spot)
@@ -1016,6 +1045,11 @@ func set_fight_paused(paused: bool) -> void:
 	if _dynamic.night_foes.process_mode != mode:
 		_dynamic.night_foes.process_mode = mode
 		for piece in _debris: piece.process_mode = mode
+		for rubble: Node3D in _rubbles.values():
+			var fall: Tween = rubble.get_meta("collapse") if rubble.has_meta("collapse") else null
+			if fall != null and fall.is_valid():
+				if paused: fall.pause()
+				else: fall.play()
 
 
 ## 结算即可释放输入，但当场角色要完成这一击，然后退去。
@@ -1503,7 +1537,7 @@ func indoors(pos: Vector3) -> bool:
 	return false
 
 
-## 守院时也要看见屋檐下被砸的东西，尤其是默认放在东西厢的工位。
+## 敌人收手、回头、走出屋檐的整段过程都要看得见。
 func update_roofs(player_pos: Vector3) -> void:
 	for h in halls:
 		var n: Node3D = h.node
@@ -1512,7 +1546,6 @@ func update_roofs(player_pos: Vector3) -> void:
 		if not inside and _floor == "courtyard":
 			for foe: Dictionary in _fight_source.get("foes", []):
 				if foe.dead or not foe.inside: continue
-				if foe.get("motion", "") not in ["raid", "raid_turn", "wreck_windup", "wreck_recover", "raid_hold", "raid_lured"]: continue
 				local = n.to_local(Vector3(foe.x, 0, foe.z))
 				if Geometry2D.is_point_in_polygon(Vector2(local.x, local.z), h.eaves):
 					inside = true

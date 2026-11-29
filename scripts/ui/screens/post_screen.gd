@@ -452,7 +452,8 @@ func _raid_contact(run: Dictionary, foe: Dictionary, actor_index: int) -> void:
 	var outcome := Post.damage_raid_target(run, idx, int(foe.get("prop_plot", -1)))
 	world.fight_contact(run.fight, actor_index, "wreck", contact)
 	if outcome.changed:
-		world.sync_raid_damage(run, kind)
+		NightFight.confirm_raid_damage(run.fight, actor_index, outcome)
+		world.sync_raid_damage(run, kind, material, contact)
 		var at := Vector3(foe.x, contact.y, foe.z)
 		world.show_wreck(idx, contact, material, at, run.fight.wrecked.size())
 		var sound := str({"crop": "dig", "grain": "cloth", "stove": "pot"}.get(material, "hit_plank"))

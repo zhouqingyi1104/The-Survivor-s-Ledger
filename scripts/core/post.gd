@@ -742,10 +742,11 @@ static func apply_wreck(run: Dictionary, idx: int, plot_index := -1) -> String:
 
 static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> Dictionary:
 	var targets := NightFight.fight_targets(run)
-	if idx < 0 or idx >= targets.size(): return {"text": "", "changed": false}
+	if idx < 0 or idx >= targets.size(): return {"text": "", "changed": false, "exhausted": false}
 	var t: Array = targets[idx]
 	var text := ""
 	var changed := false
+	var exhausted := false
 	match str(t[3]):
 		"crop":
 			for i in run.plots.size():
@@ -755,17 +756,20 @@ static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> D
 					plot.crop = ""
 					plot.days = 0.0
 					changed = true
+					exhausted = true
 					break
 			if text == "":
 				text = "僵尸在菜畦里踩了一圈，好在没种东西。"
 		"grain":
 			var lost := Inv.take_any(run.home, Inv.GRAINS, 2)
 			changed = not lost.is_empty()
+			exhausted = changed and Inv.total(run.home, Inv.GRAINS) == 0
 			text = "米袋被扯开了，%s撒了一地。" % Data.describe_items(lost) if changed else "僵尸扒开米袋，里面已经空了。"
 		"fuel":
 			if Inv.count(run.home, "firewood") > 0:
 				Inv.add(run.home, "firewood", -1)
 				changed = true
+				exhausted = Inv.count(run.home, "firewood") == 0
 				text = "柴垛被踢散了，少了一捆柴。"
 			else:
 				text = "僵尸在柴垛边打了个转。"
@@ -778,12 +782,13 @@ static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> D
 			if not target.is_empty() and (t.size() < 6 or int(target.uid) == int(t[5])) and not want in run.broken:
 				run.broken.append(want)
 				changed = true
+				exhausted = true
 				text = "%s被砸烂了，得拿木料和铁钉重做。" % Home.data(want).get("name", "家具")
 			else:
 				text = "这件家具已经砸坏了。"
 	if text != "":
 		State.note(run, text)
-	return {"text": text, "changed": changed}
+	return {"text": text, "changed": changed, "exhausted": exhausted}
 
 
 # ---------- 一天的开始 ----------
