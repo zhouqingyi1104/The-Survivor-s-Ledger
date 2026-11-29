@@ -48,6 +48,7 @@ const REJOIN := ["rejoin_brake", "rejoin_notice", "rejoin_pivot", "rejoin_depart
 const POUNCE := ["pounce_prepare", "pounce_launch", "pounce_land", "pounce_turn", "pounce_resume"]
 const POUNCE_ABORT := ["pounce_brake", "pounce_plant", "pounce_reroute", "pounce_stepout"]
 const DETOUR_CHANGE := ["detour_brake", "detour_plant", "detour_turn", "detour_depart"]
+const GATE_YIELD := ["gate_brake", "gate_sidestep", "gate_watch", "gate_release"]
 
 ## Fixed supplies plus the original workstations at their saved positions.
 const TARGETS := [
@@ -243,7 +244,8 @@ static func _motion(foe: Dictionary, phase: String, aim: Vector2, span := 0.0) -
 	if phase != "chase":
 		foe.erase("rejoin_running")
 		foe.erase("pounce_detour")
-	if phase not in ["chase", "pounce_reroute", "pounce_stepout"] and phase not in DETOUR_CHANGE: foe.erase("detour_gate_claim")
+	if phase not in ["chase", "pounce_reroute", "pounce_stepout"] and phase not in DETOUR_CHANGE and phase not in GATE_YIELD:
+		foe.erase("detour_gate_claim")
 	foe.motion = phase
 	foe.aim_x = aim.x
 	foe.aim_z = aim.y
@@ -287,6 +289,8 @@ static func _visible_in_yard(at: Vector2, goal: Vector2, visible: Callable) -> b
 
 
 static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bool, events: Array, raid_path: Callable, raid_visible: Callable, raid_clear: Callable, raid_detour: Callable, raid_detour_alt: Callable) -> void:
+	if s.get("gate_was_open", door_open) and not door_open: s.gate_closed_at = float(s.t)
+	s.gate_was_open = door_open
 	var blocks: Array = s.get("pursuit_blocks", [])
 	var sight: Array = s.get("sight_blocks", blocks)
 	var first := int(s.get("pounce_first", 0))
@@ -301,6 +305,16 @@ static func _step_crowd(s: Dictionary, dt: float, player: Vector2, door_open: bo
 		var waiting := state == "raid_wait" or state in LEAVING_WAIT
 		var barrier_sweep := raid_clear if foe.inside and s.get("pounce_barrier_seen", false) else Callable()
 		var bypass := raid_detour if raid_detour.is_valid() else raid_path
+		if state == "gate_recoil":
+			_gate_recoil(s, foe, at, player, dt, door_open, raid_clear)
+			continue
+		if state in GATE_YIELD:
+			_gate_yield_step(s, foe, i, at, player, dt, door_open, bypass, raid_visible, raid_clear, events)
+			continue
+		var interruption := _gate_interruption(s, foe, i, at, door_open, raid_clear)
+		if not interruption.is_empty():
+			_begin_gate_yield(s, foe, i, at, interruption, raid_clear)
+			continue
 		if state in DETOUR_CHANGE or state == "pounce_stepout" or (state == "chase" and foe.get("pounce_detour", false)):
 			_detour_step(s, foe, i, at, player, dt, bypass, raid_visible, raid_clear, raid_detour_alt)
 			continue
@@ -1643,6 +1657,237 @@ static func _detour_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, play
 		_motion(f, "chase", heading)
 
 
+static func _gate_mark(f: Dictionary, kind: String, mouth: Vector2, axis: Vector2) -> void:
+	f.gate_kind = kind
+	f.gate_x = mouth.x
+	f.gate_z = mouth.y
+	f.gate_axis_x = axis.x
+	f.gate_axis_z = axis.y
+
+
+static func _gate_mouth(f: Dictionary) -> Vector2:
+	return Vector2(f.gate_x, f.gate_z)
+
+
+static func _gate_axis(f: Dictionary) -> Vector2:
+	return Vector2(f.gate_axis_x, f.gate_axis_z)
+
+
+static func _gate_blocker(s: Dictionary, f: Dictionary, mouth: Vector2) -> Vector2:
+	for other: Dictionary in s.foes:
+		if is_same(f, other) or other.dead or float(other.get("gate_risk_until", -1.0)) <= float(s.t): continue
+		if _gate_mouth(other).distance_squared_to(mouth) <= 1.5 * 1.5:
+			return Vector2(other.x, other.z)
+	return Vector2.INF
+
+
+static func _gate_interruption(s: Dictionary, f: Dictionary, i: int, at: Vector2, open: bool, sweep: Callable) -> Array:
+	var state := str(f.get("motion", "approach"))
+	var mouth := Vector2(float(LANES[i % LANES.size()]), DOOR_Z)
+	var axis := Vector2.UP
+	var kind := "yard"
+	var reclosed := false
+	if f.inside:
+		if not f.get("detour_gate_claim", false) or not f.has("detour_gate_x"): return []
+		kind = "detour"
+		mouth = Vector2(f.detour_gate_x, f.detour_gate_z)
+		axis = Vector2(f.detour_axis_x, f.detour_axis_z)
+		var depth := (at - mouth).dot(axis)
+		if depth > 0.0 or at.distance_squared_to(mouth) > 2.30 * 2.30: return []
+		reclosed = not _gate_open(f, sweep)
+	else:
+		if state not in ["cross", "queue", "approach"] or at.y < DOOR_Z or at.y > DOOR_Z + 2.30: return []
+		reclosed = not open and float(s.t) - float(s.get("gate_closed_at", -10.0)) < 0.24
+	var blocker := _gate_blocker(s, f, mouth)
+	if reclosed: return ["reclosed", mouth, axis, mouth, kind]
+	if blocker.is_finite(): return ["knockback", mouth, axis, blocker, kind]
+	return []
+
+
+static func _gate_stand(s: Dictionary, f: Dictionary, at: Vector2, mouth: Vector2, axis: Vector2, side: float, sweep: Callable) -> Vector2:
+	var lateral := Vector2(-axis.y, axis.x)
+	var setback := maxf(0.12, 0.48 + (at - mouth).dot(axis))
+	for direction: float in [side, -side]:
+		for width: float in [0.58, 0.41]:
+			var stand := at + lateral * direction * width - axis * setback
+			if not _swept(at, stand, sweep): continue
+			var available := true
+			for other: Dictionary in s.foes:
+				if is_same(other, f) or other.dead: continue
+				var peer := Vector2(other.x, other.z)
+				if peer.distance_squared_to(stand) < 0.70 * 0.70:
+					available = false
+					break
+				if other.get("motion", "") in GATE_YIELD and Vector2(other.gate_yield_x, other.gate_yield_z).distance_squared_to(stand) < 0.79 * 0.79:
+					available = false
+					break
+			if available and (stand - mouth).dot(axis) <= 0.12: return stand
+	return at
+
+
+static func _begin_gate_yield(s: Dictionary, f: Dictionary, i: int, at: Vector2, incident: Array, sweep: Callable) -> void:
+	var mouth: Vector2 = incident[1]
+	var axis: Vector2 = incident[2]
+	var velocity := Vector2(f.get("chase_vx", 0.0), f.get("chase_vz", 0.0))
+	if not f.inside:
+		var state := str(f.get("motion", "approach"))
+		var pace := 1.24 if state == "cross" else (0.78 if state in ["approach", "gate_release"] else 0.0)
+		velocity = axis * pace
+	var heading := velocity.normalized() if velocity.length() > 0.12 else axis
+	var side := signf((at - mouth).dot(Vector2(-axis.y, axis.x))) if f.inside else signf(mouth.x)
+	if is_zero_approx(side): side = 1.0 if i % 2 == 0 else -1.0
+	var span := 0.23 + 0.025 * (i % 3)
+	var stop := at + heading * minf(0.14, velocity.length() * span * 0.50)
+	# 刹停的一步留在门外；碰到门板才先沿来路抽出脚。
+	var limit := maxf((at - mouth).dot(axis), -0.37 if incident[0] == "reclosed" else -0.07)
+	stop -= axis * maxf(0.0, (stop - mouth).dot(axis) - limit)
+	if not _swept(at, stop, sweep): stop = at
+	var stand := _gate_stand(s, f, stop, mouth, axis, side, sweep)
+	if not stand.is_equal_approx(stop): side = signf(axis.cross(stand - stop))
+	_gate_mark(f, str(incident[4]), mouth, axis)
+	var look: Vector2 = incident[3]
+	f.merge({"gate_reason": incident[0], "gate_from_x": at.x, "gate_from_z": at.y,
+		"gate_face_x": at.x + heading.x * 1.8, "gate_face_z": at.y + heading.y * 1.8,
+		"gate_stop_x": stop.x, "gate_stop_z": stop.y, "gate_yield_x": stand.x, "gate_yield_z": stand.y,
+		"gate_look_x": look.x, "gate_look_z": look.y, "gate_side": side, "gate_speed": velocity.length(),
+		"gate_wait": 0.0, "gate_retry_at": 0.0}, true)
+	_motion(f, "gate_brake", look, span)
+
+
+static func _gate_move(f: Dictionary, at: Vector2, target: Vector2, sweep: Callable) -> bool:
+	if not _swept(at, target, sweep): return false
+	f.x = target.x
+	f.z = target.y
+	return true
+
+
+static func _gate_route_clear(at: Vector2, route: Array, sweep: Callable) -> bool:
+	for p: Array in route:
+		var next := Vector2(p[0], p[1])
+		if not _swept(at, next, sweep): return false
+		at = next
+	return true
+
+
+static func _yard_queue_ahead(s: Dictionary, f: Dictionary, at: Vector2, mouth: Vector2, sweep: Callable) -> bool:
+	for other: Dictionary in s.foes:
+		if is_same(f, other) or other.dead or other.get("motion", "") != "gate_watch" or other.get("gate_kind", "") != "yard": continue
+		var peer := Vector2(other.x, other.z)
+		if peer.y >= at.y - 0.20 or _gate_mouth(other).distance_squared_to(mouth) > 2.25: continue
+		if _swept(peer, _gate_mouth(other) + Vector2.DOWN * 0.69, sweep): return true
+	return false
+
+
+static func _gate_yield_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float,
+		door_open: bool, nav: Callable, visible: Callable, sweep: Callable, events: Array) -> void:
+	var mouth := _gate_mouth(f)
+	var axis := _gate_axis(f)
+	var look := Vector2(f.gate_look_x, f.gate_look_z)
+	var stop := Vector2(f.gate_stop_x, f.gate_stop_z)
+	var stand := Vector2(f.gate_yield_x, f.gate_yield_z)
+	var left := float(f.motion_left)
+	var phase := 1.0 - left / maxf(0.01, float(f.motion_duration))
+	var yard: bool = f.gate_kind == "yard"
+	var route_field := "gate_route" if yard else "hunt_route"
+	var open := door_open if yard else _gate_open(f, sweep)
+	var blocker := _gate_blocker(s, f, mouth)
+	if f.gate_reason == "knockback":
+		look = blocker if blocker.is_finite() else mouth
+		f.gate_look_x = look.x
+		f.gate_look_z = look.y
+	match str(f.motion):
+		"gate_brake":
+			var start := Vector2(f.gate_from_x, f.gate_from_z)
+			_gate_move(f, at, start.lerp(stop, 1.0 - (1.0 - phase) * (1.0 - phase)), sweep)
+			if left <= 0.00001:
+				f.gate_stop_x = f.x
+				f.gate_stop_z = f.z
+				_motion(f, "gate_sidestep", look, 0.55 + 0.025 * (i % 3))
+		"gate_sidestep":
+			_gate_move(f, at, stop.lerp(stand, smoothstep(0.04, 0.92, phase)), sweep)
+			if left <= 0.00001: _motion(f, "gate_watch", look, 0.24 + 0.065 * (i % 4))
+		"gate_watch":
+			f.gate_wait = float(f.gate_wait) + dt
+			f.aim_x = look.x if not blocker.is_finite() else blocker.x
+			f.aim_z = look.y if not blocker.is_finite() else blocker.y
+			if left > 0.00001 or blocker.is_finite() or float(s.t) < maxf(float(f.gate_retry_at), float(s.get("next_gate_release", 0.0))): return
+			for other: Dictionary in s.foes:
+				if is_same(other, f) or other.dead or other.get("motion", "") != "gate_release": continue
+				if _gate_mouth(other).distance_squared_to(mouth) <= 1.5 * 1.5: return
+			if yard:
+				if not open:
+					# 门长期关着时，让前排恢复撞门，门洞两侧的队伍依次靠拢。
+					if float(f.gate_wait) >= 1.45:
+						s.next_gate_release = float(s.t) + 0.46
+						_motion(f, "queue", mouth)
+					return
+				if _yard_queue_ahead(s, f, at, mouth, sweep): return
+				var side_entry := mouth - axis * 0.69
+				if not _swept(at, side_entry, sweep): return
+				f.gate_route = [[side_entry.x, side_entry.y], [mouth.x, INSIDE_Z]]
+			else:
+				var plan := {"hunt_slot": int(f.get("hunt_slot", -1))}
+				f.gate_retry_at = float(s.t) + 0.22
+				var remembered := Vector2(f.get("pounce_abort_look_x", look.x), f.get("pounce_abort_look_z", look.y))
+				var goal := Vector2(f.get("seen_x", remembered.x), f.get("seen_z", remembered.y))
+				if _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible):
+					goal = player
+					f.seen_x = goal.x
+					f.seen_z = goal.y
+				if not _hunt_route(s, plan, at, goal, nav, sweep, f):
+					if float(f.gate_wait) > 1.4:
+						_record_stride(f, at, at, dt)
+						_begin_loss(s, f, i, at, nav)
+					return
+				f.merge(plan, true)
+			s.next_gate_release = float(s.t) + 0.47
+			f.gate_release_open = open
+			_motion(f, "gate_release", _route_aim(f[route_field], at, look), 0.44)
+		"gate_release":
+			var before_mouth := (at - mouth).dot(axis) <= 0.0
+			var newly_blocked: bool = not open and f.get("gate_release_open", false) and (yard or not _gate_route_clear(at, f[route_field], sweep))
+			if before_mouth and (blocker.is_finite() or newly_blocked):
+				_begin_gate_yield(s, f, i, at, ["reclosed" if not open else "knockback", mouth, axis, mouth if not blocker.is_finite() else blocker, f.gate_kind], sweep)
+				return
+			var stride := (1.34 + 0.05 * (i % 3)) * dt * lerpf(0.15, 1.0, smoothstep(0.0, 0.86, phase))
+			if not _follow_route(f, route_field, stride, sweep):
+				_motion(f, "gate_watch", look, 0.22)
+				return
+			var next := Vector2(f.x, f.z)
+			var heading := _route_aim(f[route_field], next, look)
+			f.aim_x = heading.x
+			f.aim_z = heading.y
+			_record_stride(f, at, heading, dt)
+			if not yard and _can_chase(f, next, player, s.get("sight_blocks", s.pursuit_blocks), visible):
+				f.seen_x = player.x
+				f.seen_z = player.y
+			if yard:
+				if f.z <= 6.56:
+					f.erase("gate_route")
+					f.gate_cross_at = float(s.t)
+					s.next_gate_release = float(s.t) + 0.44
+					_enter(s, f, i, events)
+			elif (next - mouth).dot(axis) > 0.39 or f.hunt_route.is_empty():
+				if (next - mouth).dot(axis) > 0.39 and absf(axis.cross(next - mouth)) <= 0.88: f.detour_cross_at = float(s.t)
+				f.erase("detour_gate_claim")
+				f.pounce_detour = not f.hunt_route.is_empty()
+				f.rejoin_running = true
+				_motion(f, "chase", heading)
+
+
+static func _gate_recoil(s: Dictionary, f: Dictionary, at: Vector2, player: Vector2, dt: float, open: bool, sweep: Callable) -> void:
+	var target := Vector2(f.gate_recoil_x, f.gate_recoil_z)
+	var phase := 1.0 - float(f.motion_left) / float(f.motion_duration)
+	var start := Vector2(f.gate_from_x, f.gate_from_z)
+	var next := start.lerp(target, 1.0 - (1.0 - phase) * (1.0 - phase))
+	if f.gate_kind != "yard" or open or (next - _gate_mouth(f)).dot(_gate_axis(f)) >= 0.26:
+		_gate_move(f, at, next, sweep)
+	if float(f.motion_left) > dt * 0.01: return
+	f.erase("hunt_route")
+	f.yard_chase = true
+	_motion(f, "recover", player, 0.16)
+
+
 static func _pounce_step(s: Dictionary, f: Dictionary, i: int, at: Vector2, player: Vector2, dt: float, events: Array, pathfinder: Callable, visible: Callable, sweep: Callable) -> void:
 	var state := str(f.motion)
 	f.pounce_sees = _can_chase(f, at, player, s.get("sight_blocks", s.pursuit_blocks), visible)
@@ -1765,7 +2010,10 @@ static func _gate_step(s: Dictionary, foe: Dictionary, i: int, at: Vector2, dt: 
 		var sill := Vector2(lane, INSIDE_Z)
 		_motion(foe, "cross", sill)
 		_walk(foe, sill, (1.17 + (i % 3) * 0.06) * dt)
-		if float(foe.z) <= 6.56: _enter(s, foe, i, events)
+		if float(foe.z) <= 6.56:
+			_gate_mark(foe, "yard", jamb, Vector2.UP)
+			foe.gate_cross_at = float(s.t)
+			_enter(s, foe, i, events)
 		return
 	if phase == "bash" and not door_open:
 		if float(foe.motion_left) <= 0.00001:
@@ -1786,7 +2034,8 @@ static func _gate_step(s: Dictionary, foe: Dictionary, i: int, at: Vector2, dt: 
 			rank += 1
 	var slot := stand + Vector2(0.12 * signf(lane) * (rank % 2), 1.05 * rank)
 	if rank == 0 and at.distance_to(stand) <= 0.09:
-		if door_open and float(s.t) >= float(s.get("next_cross", 0.0)):
+		var mouth_busy: bool = s.foes.any(func(other): return not other.dead and other.get("motion", "") in GATE_YIELD and other.get("gate_kind", "") == "yard")
+		if door_open and not mouth_busy and float(s.t) >= maxf(float(s.get("next_cross", 0.0)), float(s.get("next_gate_release", 0.0))):
 			_motion(foe, "cross", Vector2(lane, INSIDE_Z))
 			s.next_cross = float(s.t) + 0.48
 		elif not door_open and float(foe.cd) <= 0.0 and float(s.t) >= float(s.get("next_bash", 0.0)):
@@ -1824,6 +2073,7 @@ static func _separate_crowd(foes: Array, dt: float, sweep := Callable()) -> void
 
 static func _lost_planted(f: Dictionary) -> bool:
 	var state := str(f.get("motion", ""))
+	if state in GATE_YIELD or state == "gate_recoil": return true
 	return state in ["lost_search", "lost_pivot", "rejoin_notice", "rejoin_pivot", "pounce_turn", "pounce_plant", "pounce_reroute", "detour_plant", "detour_turn"] or (state == "pounce_land" and float(f.motion_left) < 0.42 * float(f.motion_duration)) or (state in ["lost_depart", "rejoin_depart", "pounce_resume", "pounce_stepout", "detour_depart"] and float(f.motion_left) > 0.80 * float(f.motion_duration))
 
 
@@ -1851,7 +2101,7 @@ static func block_wait(s: Dictionary) -> float:
 	return maxf(0.0, float(s.block_cd))
 
 
-static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
+static func strike(s: Dictionary, px: float, pz: float, defer_gate_impact := false) -> Dictionary:
 	if bool(s.done) or float(s.swing) > 0.0:
 		return {}
 	s.swing = SWING_CD
@@ -1875,6 +2125,8 @@ static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
 		best.dead = true
 		s.kills = int(s.kills) + 1
 		return {"hit": true, "kill": true, "i": best_i, "x": float(best.x), "z": float(best.z)}
+	var source := Vector2(px, pz)
+	var gate_hit := _record_gate_strike(s, best, source)
 	if best.get("motion", "") in ["wreck_windup", "wreck_recover", "raid_hold"] or best.get("motion", "") in AFTER_WRECK or best.get("motion", "") in LEAVING_WAIT or best.get("motion", "") in AFTER_LOSS or best.get("motion", "") in REJOIN:
 		best.erase("raid_route")
 		best.erase("hunt_route")
@@ -1888,7 +2140,40 @@ static func strike(s: Dictionary, px: float, pz: float) -> Dictionary:
 		best.erase("hunt_route")
 		_motion(best, "recover", Vector2(px, pz), 0.36)
 		best.cd = maxf(float(best.cd), 0.55)
+	if gate_hit and not defer_gate_impact: confirm_gate_strike(s, best_i, source)
 	return {"hit": true, "kill": false, "i": best_i}
+
+
+static func _record_gate_strike(s: Dictionary, f: Dictionary, source: Vector2) -> bool:
+	if not f.inside: return false
+	var at := Vector2(f.x, f.z)
+	if f.has("detour_gate_x") and float(s.t) - float(f.get("detour_cross_at", -10.0)) < 0.80:
+		_gate_mark(f, "detour", Vector2(f.detour_gate_x, f.detour_gate_z), Vector2(f.detour_axis_x, f.detour_axis_z))
+	elif f.get("gate_kind", "") != "yard" or float(s.t) - float(f.get("gate_cross_at", -10.0)) >= 0.80:
+		return false
+	var depth := (at - _gate_mouth(f)).dot(_gate_axis(f))
+	if depth < 0.04 or depth > 1.18 or source.direction_to(at).dot(_gate_axis(f)) > -0.34: return false
+	f.gate_pending_until = float(s.t) + 0.35
+	return true
+
+
+## 提交接触帧后才把受击者推回去，随后的物理步始终扫掠实际门板。
+static func confirm_gate_strike(s: Dictionary, index: int, source: Vector2) -> void:
+	if s.is_empty() or not s.has("foes") or index < 0 or index >= s.foes.size(): return
+	var f: Dictionary = s.foes[index]
+	var expires := float(f.get("gate_pending_until", -1.0))
+	f.erase("gate_pending_until")
+	if expires < float(s.t) or f.dead: return
+	var at := Vector2(f.x, f.z)
+	if (at - _gate_mouth(f)).dot(_gate_axis(f)) > 1.40: return
+	var target := at + source.direction_to(at) * 0.58
+	var axis := _gate_axis(f)
+	var depth := (target - _gate_mouth(f)).dot(axis)
+	if depth < 0.14: target += axis * (0.14 - depth)
+	f.merge({"gate_from_x": at.x, "gate_from_z": at.y, "gate_recoil_x": target.x,
+		"gate_recoil_z": target.y, "gate_risk_until": float(s.t) + 1.05}, true)
+	f.cd = maxf(float(f.cd), 0.86)
+	_motion(f, "gate_recoil", source, 0.43)
 
 
 static func alive(s: Dictionary) -> int:

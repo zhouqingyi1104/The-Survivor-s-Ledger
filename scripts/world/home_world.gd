@@ -447,8 +447,17 @@ func raid_clear(from: Vector2, to: Vector2, player_body: RID) -> bool:
 	query.exclude = _raid_exclusions(player_body)
 	query.collision_mask = 1
 	query.transform = Transform3D(Basis.IDENTITY, start)
-	# cast_motion 忽略初始重叠，门板已经贴到身上时先留在原侧。
-	if not space.intersect_shape(query, 1).is_empty(): return false
+	# 关门时已经碰到门板的队列只能向脚所在的一侧脱离。仍检查石柱和周围物件。
+	var contacts := space.intersect_shape(query, 2)
+	if not contacts.is_empty():
+		var outward := finish.z > start.z if start.z >= GATE_Z else finish.z < start.z
+		if _gate_open or gate.is_empty() or not outward: return false
+		var door_rid: RID = (gate.collider as StaticBody3D).get_rid()
+		for contact in contacts:
+			if contact.rid != door_rid: return false
+		var exclusions := query.exclude
+		exclusions.append(door_rid)
+		query.exclude = exclusions
 	query.motion = finish - start
 	if query.motion.length_squared() > 0.000001 and space.cast_motion(query)[0] < 0.999: return false
 	query.motion = Vector3.ZERO

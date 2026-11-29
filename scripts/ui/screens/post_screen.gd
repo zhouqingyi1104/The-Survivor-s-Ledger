@@ -89,6 +89,8 @@ var _shown_fight := {}
 var _finishing_motion := false
 var _impact_in := -1.0
 var _impact_kill := false
+var _impact_foe := -1
+var _impact_origin := Vector2.ZERO
 var _swing_mouse_down := false
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
@@ -247,7 +249,7 @@ func _swing() -> void:
 	if fight.is_empty() or _fight_input_blocked():
 		return
 	var p := player.global_position
-	var res := NightFight.strike(fight, p.x, p.z)
+	var res := NightFight.strike(fight, p.x, p.z, true)
 	if res.is_empty():
 		return
 	_sync_player_battle(fight)
@@ -257,6 +259,8 @@ func _swing() -> void:
 		var foe: Dictionary = fight.foes[res.i]
 		player.aim_combat_at(Vector3(foe.x, p.y, foe.z), "slash")
 		_impact_in = player.figure.swing_contact_delay()
+		_impact_foe = int(res.i)
+		_impact_origin = Vector2(p.x, p.z)
 		world.fight_contact(fight, int(res.i), "hit", p, _impact_in)
 		_impact_kill = res.kill
 	else:
@@ -267,6 +271,7 @@ func _clear_player_battle() -> void:
 	_shown_fight = {}
 	_finishing_motion = false
 	_impact_in = -1.0
+	_impact_foe = -1
 	player.figure.set_battle_active(false)
 
 
@@ -289,6 +294,8 @@ func _tick_impact(delta: float) -> void:
 	_impact_in -= delta
 	if _impact_in > 0.0: return
 	_impact_in = -1.0
+	NightFight.confirm_gate_strike(_shown_fight, _impact_foe, _impact_origin)
+	_impact_foe = -1
 	Sfx.play("hit_soft", -3.0, 0.02)
 	rig.shake = maxf(rig.shake, 0.22)
 	if _impact_kill: Sfx.play("ling", -10.0, 0.12)

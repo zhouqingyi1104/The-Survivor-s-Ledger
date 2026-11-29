@@ -22,6 +22,15 @@ var block_edge := Vector3.ZERO
 var stance_forward := Vector3.BACK
 var detour_stance := 1.0
 var detour_wait := 0.0
+var gate_stand := Vector3.ZERO
+var gate_release_from := Vector3.ZERO
+var gate_shoulder := 1.0
+var gate_travel := 0.0
+var gate_speed := 0.0
+var gate_knockback := false
+var _gate_outside := 0
+var _gate_first := 0
+var _gate_cycle := 0.0
 var block_entry := ""
 var braking_stride: bool:
 	get: return block_entry in ["chase", "detour_brake", "detour_depart", "pounce_stepout"]
@@ -132,6 +141,9 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 	# 蓄力时先收颈屈肘。冲门让惯用肩与掌根先到，扑人则头颈领着双手探出。
 	var blend := 1.0 - exp(-delta * 21.0)
 	step_phase = fposmod(step_phase + delta * (0.27 + speed * (0.75 + 0.09 * habit)), 1.0)
+	if motion in NightFight.GATE_YIELD:
+		_gate_pose(motion, phase, gaze, speed, delta)
+		return
 	if motion in NightFight.DETOUR_CHANGE:
 		_detour_pose(motion, phase, gaze, speed, delta)
 		return
@@ -141,8 +153,13 @@ func advance(motion: String, phase: float, speed: float, delta: float, target_z 
 	if motion in NightFight.POUNCE:
 		_pounce_pose(motion, phase, gaze, speed, delta)
 		return
-	_foot_motion = ""
-	_shoe_motion = ""
+	# 关门久等后重新排队、或才迈半步就穿过门槛时，先把侧身的鞋交还给当前步态。
+	if _foot_motion in ["gate_watch", "gate_release", "gate_finish"] and motion in ["queue", "approach", "cross", "chase", "raid"]:
+		_foot_phase = minf(1.0, _foot_phase + delta / (0.29 if motion == "queue" else 0.19)) if _foot_motion == "gate_finish" else 0.0
+		_foot_motion = "gate_finish" if _foot_phase < 1.0 else ""
+	else:
+		_foot_motion = ""
+	if _foot_motion.is_empty(): _shoe_motion = ""
 	air_height = 0.0
 	if motion == "raid_wait" or motion in NightFight.LEAVING_WAIT:
 		_wait_pose(motion, phase, gaze, speed, delta)
@@ -608,6 +625,83 @@ func _detour_pose(motion: String, phase: float, gaze: float, speed: float, delta
 	_balance_arms(0.63 + 0.31 * attend + 0.14 * breath * waiting, look * 0.25 + glance * waiting, speed, delta, blend, stride)
 
 
+## 让出门缝时仍看着迎面的同伴，肩只转一部分；向侧方迈的外脚先接地，内脚随后收拢。
+func gate_heading() -> Vector3:
+	var across := gate_stand - stance_stop
+	if across.length_squared() < 0.004: return stance_forward
+	var turn := stance_forward.signed_angle_to(across.normalized(), Vector3.UP)
+	return stance_forward.rotated(Vector3.UP, clampf(turn * 0.57, -0.88, 0.88))
+
+
+func _gate_pose(motion: String, phase: float, gaze: float, speed: float, delta: float) -> void:
+	var entering := _foot_motion != motion
+	if motion == "gate_brake" and entering:
+		_catch_hip = _last_hip_y
+		_catch_height = 0.0
+	if motion == "gate_release" and entering:
+		_reroute_forward = gate_release_from.direction_to(step_target).slide(Vector3.UP).normalized()
+		var returning_side := Vector3.UP.cross(gate_heading()).dot(_reroute_forward)
+		_gate_first = 0 if _sides[0] * returning_side > 0.0 else 1
+	var lateral := Vector3.UP.cross(stance_forward).dot(gate_stand - stance_stop)
+	var side := signf(lateral) if absf(lateral) > 0.04 else gate_shoulder
+	_gate_outside = 0 if side * _sides[0] > 0.0 else 1
+	_foot_motion = motion
+	_foot_phase = phase
+	_pivot_motion = ""
+	_choose_loaded_foot = false
+	_support_weight = 0.0
+	_step_lift = 0.0
+	air_height = 0.0
+	var blend := 1.0 - exp(-delta * 19.0)
+	_gate_cycle = lerpf(gate_travel, smoothstep(0.0, 1.0, phase), 0.14)
+	var press := 0.0
+	var across := 0.0
+	var wait := 0.0
+	var stride := 0.0
+	var attention := clampf(gaze, -1.24, 1.24)
+	var danger := 1.0 if gate_knockback else 0.55
+	match motion:
+		"gate_brake":
+			press = smoothstep(0.08, 1.20, gate_speed) * sin(PI * smoothstep(0.0, 1.0, phase))
+			across = -0.62 * smoothstep(0.46, 1.0, phase)
+		"gate_sidestep":
+			across = -0.62 + 1.62 * smoothstep(0.13, 0.55, _gate_cycle) - 0.76 * smoothstep(0.72, 1.0, _gate_cycle)
+			press = 0.46 * sin(PI * _gate_cycle)
+		"gate_watch":
+			wait = 1.0
+			across = 0.24
+		"gate_release":
+			stride = smoothstep(0.08, 0.89, phase)
+			across = 0.24 * (1.0 - stride)
+			attention = lerpf(attention, clampf(route_bearing, -1.18, 1.18), stride)
+	_watch_clock += delta * (1.35 + 0.23 * habit)
+	var breath := sin(_watch_clock * 1.80 + habit)
+	var peek := sin(_watch_clock + 0.35 * habit)
+	var look := clampf(0.91 * attention + 0.095 * peek * wait, -1.24, 1.24)
+	_head_yaw = move_toward(_head_yaw, lerpf(_head_yaw, look, blend), delta * 6.8)
+	_head = lerpf(_head, deg_to_rad(-22.0 + 15.0 * press + 14.0 * stride + 3.4 * breath * wait), blend)
+	var flank := smoothstep(0.04, 0.70, phase) if motion == "gate_sidestep" else (1.0 if motion == "gate_watch" else 0.0)
+	var twist := 0.18 * attention + side * deg_to_rad((12.0 + 6.0 * danger) * flank + 3.7 * peek * wait)
+	var lean := deg_to_rad(14.0 + 10.0 * press - danger * 6.0 * flank + 10.0 * stride + breath * 2.8 * wait)
+	_posture = _posture.lerp(Vector3(lean, twist, deg_to_rad(side * (-8.0 * across + 3.0 * breath * wait))), blend)
+	_kneel = lerpf(_kneel, 0.054 + 0.102 * press + 0.034 * flank + 0.015 * breath * wait, blend)
+	_forward_shift = lerpf(_forward_shift, 0.052 * press - 0.043 * danger * flank + 0.042 * stride, blend)
+	_side_shift = lerpf(_side_shift, side * (0.076 * across + 0.022 * peek * wait), blend)
+	heel_lean = lerpf(heel_lean, 0.0, blend)
+	_palm_weight = lerpf(_palm_weight, 0.0, blend)
+	if motion == "gate_release":
+		_balance_arms(0.93, attention * 0.27, speed, delta, blend, stride)
+		return
+	for i in 2:
+		var arm := _sides[i]
+		var inside := 1.0 if arm * side < 0.0 else 0.0
+		var cover := 0.35 + 0.51 * danger + 0.17 * press
+		var upper := Vector3(arm * (0.33 + 0.24 * (1.0 - inside) + 0.11 * press), -0.73 + inside * 0.30 * cover, 0.46 + 0.14 * inside + 0.07 * breath * wait)
+		var fore := Vector3(arm * (0.23 - 0.86 * inside * cover), -0.42 + inside * (0.43 + 0.49 * cover) + 0.10 * peek * wait, 0.72 + 0.15 * inside)
+		_upper_dirs[i] = _steer(_upper_dirs[i], upper, blend, 7.0 * delta)
+		_lower_dirs[i] = _steer(_lower_dirs[i], fore, blend, 8.7 * delta)
+
+
 func _balance_arms(alert: float, sway: float, speed: float, delta: float, blend: float, stride := 0.0) -> void:
 	for i in 2:
 		var side := _sides[i]
@@ -689,12 +783,12 @@ func _plant_feet() -> void:
 	var ankles: Array[Transform3D] = []
 	for leg in _legs: ankles.append(_rig.get_bone_global_pose(leg.z))
 	if not _foot_motion.is_empty() and _shoe_motion != _foot_motion:
-		_settling_turn = _foot_motion == "pounce_plant" and _shoe_motion in NightFight.DETOUR_CHANGE
+		_settling_turn = _foot_motion == "pounce_plant" and (_shoe_motion in NightFight.DETOUR_CHANGE or _shoe_motion in NightFight.GATE_YIELD)
 		for i in 2:
 			_shoe_start[i] = _rig.to_global(ankles[i].origin) if _shoe_motion.is_empty() else _shoe_now[i]
-			if (_foot_motion in ["pounce_brake", "detour_brake"] or _settling_turn) and _last_ankles[i].is_finite():
+			if (_foot_motion in ["pounce_brake", "detour_brake", "gate_finish"] or _foot_motion in NightFight.GATE_YIELD or _settling_turn) and _last_ankles[i].is_finite():
 				_shoe_start[i] = _last_ankles[i]
-			if _foot_motion in NightFight.DETOUR_CHANGE or _settling_turn:
+			if _foot_motion in NightFight.DETOUR_CHANGE or _foot_motion in NightFight.GATE_YIELD or _foot_motion == "gate_finish" or _settling_turn:
 				_stance_rotation[i] = _last_sole_rotation[i] if _last_ankles[i].is_finite() else (_rig.global_basis * ankles[i].basis).get_rotation_quaternion()
 		if _foot_motion == "pounce_brake":
 			var catch_leg := 0 if _shoe_start[0].y <= _shoe_start[1].y else 1
@@ -703,10 +797,13 @@ func _plant_feet() -> void:
 			elif block_air and _shoe_start[catch_leg].y > stance_stop.y + _ankle_height + 0.035:
 				catch_leg = 0 if (_shoe_start[0] - _shoe_start[1]).dot(stance_forward) >= 0.0 else 1
 			_push_leg = 1 - catch_leg
-		elif _foot_motion == "detour_brake":
+		elif _foot_motion in ["detour_brake", "gate_brake"]:
 			var loaded := 0 if _shoe_start[0].y <= _shoe_start[1].y else 1
-			if absf(_shoe_start[0].y - _shoe_start[1].y) < 0.025: loaded = 0 if _sides[0] * detour_stance > 0.0 else 1
+			if absf(_shoe_start[0].y - _shoe_start[1].y) < 0.025:
+				loaded = (1 - _gate_outside) if _foot_motion == "gate_brake" else (0 if _sides[0] * detour_stance > 0.0 else 1)
 			_push_leg = 1 - loaded
+		elif _foot_motion == "gate_finish":
+			_push_leg = 1 if _shoe_start[0].y <= _shoe_start[1].y else 0
 		elif _shoe_motion.is_empty(): _push_leg = 0 if _shoe_start[0].y <= _shoe_start[1].y else 1
 		_shoe_motion = _foot_motion
 	if _choose_loaded_foot:
@@ -725,9 +822,10 @@ func _plant_feet() -> void:
 		crouch += _gather_extra
 	elif _foot_motion == "pounce_launch":
 		crouch += _gather_extra * (1.0 - smoothstep(0.0, 0.52, _foot_phase))
-	elif _foot_motion in ["pounce_brake", "detour_brake"] and is_finite(_catch_hip):
+	elif _foot_motion in ["pounce_brake", "detour_brake", "gate_brake"] and is_finite(_catch_hip):
 		# 从已经压低的最后一步接过髋高，扑到半空时还须扣除这一段落差。
 		var dip := 0.045 if _foot_motion == "detour_brake" or braking_stride else 0.082
+		if _foot_motion == "gate_brake": dip = 0.066 * smoothstep(0.10, 1.25, gate_speed)
 		var phase := _foot_phase
 		var height := _rig.to_global(_rig.get_bone_global_pose(_hips).origin).y
 		var goal := _catch_hip - _catch_height + air_height - dip * smoothstep(0.0, 0.43, phase)
@@ -744,7 +842,7 @@ func _plant_feet() -> void:
 			goal = _rig.to_local(_shoe_now[i])
 			# 平放时鞋尖随踝关节的静止掌面接地。恢复常规步态后再交还动画的脚掌滚动。
 			var level := _rig.get_bone_global_rest(leg.z).basis.get_rotation_quaternion()
-			if _foot_motion in NightFight.DETOUR_CHANGE or _settling_turn:
+			if _foot_motion in NightFight.DETOUR_CHANGE or _foot_motion in NightFight.GATE_YIELD or _foot_motion == "gate_finish" or _settling_turn:
 				foot_rotation = _detour_sole(i, level, foot_rotation)
 				# 离开旁路时鞋掌可能还在滚动。按整只鞋的前掌高度托住，踝点的高度不足以防鞋尖穿地。
 				var ball := _rig.to_global(goal + Basis(foot_rotation) * _toe_offsets[i])
@@ -771,7 +869,7 @@ func _step_foot(i: int, gait: Vector3) -> Vector3:
 	var from := _shoe_start[i]
 	var forward := takeoff.direction_to(landing).slide(Vector3.UP).normalized()
 	var center := landing
-	if _foot_motion in NightFight.POUNCE_ABORT or _foot_motion in NightFight.DETOUR_CHANGE:
+	if _foot_motion in NightFight.POUNCE_ABORT or _foot_motion in NightFight.DETOUR_CHANGE or _foot_motion in NightFight.GATE_YIELD:
 		forward = stance_forward
 		center = stance_stop
 	if forward.is_zero_approx(): forward = _rig.global_basis.z.slide(Vector3.UP).normalized()
@@ -780,11 +878,37 @@ func _step_foot(i: int, gait: Vector3) -> Vector3:
 	var stand := center + side * 0.135 + forward * (0.24 if front else -0.15)
 	stand.y += _ankle_height
 	match _foot_motion:
-		"detour_brake":
+		"gate_brake", "detour_brake":
 			var plant := from if front and from.y < stand.y + 0.17 else center + side * 0.13 + forward * (0.10 if front else -0.11)
+			if _foot_motion == "gate_brake" and gate_speed < 0.10 and from.y < stand.y + 0.035: plant = from
 			plant.y = stand.y
 			var heel := smoothstep(0.0 if front else 0.10, 0.43 if front else 0.86, phase)
-			return _shoe_arc(from, plant, heel, 0.043 if not front and from.y < stand.y + 0.04 else 0.0)
+			var carrying := _foot_motion != "gate_brake" or plant.distance_squared_to(from) > 0.0025
+			return _shoe_arc(from, plant, heel, 0.043 if not front and from.y < stand.y + 0.04 and carrying else 0.0)
+		"gate_sidestep":
+			if gate_stand.distance_squared_to(stance_stop) < 0.004: return from
+			var outside := i == _gate_outside
+			var toward := gate_heading()
+			var mark := gate_stand + Vector3.UP.cross(toward) * _sides[i] * 0.155 + toward * (0.065 if outside else -0.075)
+			mark.y += _ankle_height
+			var progress := _gate_foot_progress(outside)
+			return _shoe_arc(from, mark, progress, 0.109 if outside else 0.080)
+		"gate_watch":
+			# 侧位途中若被占，已抬起的脚原地放回，另外一只继续承重。
+			return Vector3(from.x, lerpf(from.y, stand.y, smoothstep(0.0, 0.39, phase)), from.z)
+		"gate_release":
+			var first := i == _gate_first
+			if not first:
+				var step := smoothstep(0.43, 0.94, phase)
+				return _shoe_arc(from, gait, step, 0.069)
+			var route := _reroute_forward if not _reroute_forward.is_zero_approx() else gate_heading()
+			var mark := gate_release_from + Vector3.UP.cross(route) * _sides[i] * 0.13 + route * 0.20
+			mark.y += _ankle_height
+			var touched := _shoe_arc(from, mark, smoothstep(0.035, 0.43, phase), 0.098)
+			return touched.lerp(gait, smoothstep(0.67, 0.98, phase))
+		"gate_finish":
+			var handoff := smoothstep(0.30, 1.0, phase) if front else smoothstep(0.0, 0.68, phase)
+			return _shoe_arc(from, gait, handoff, 0.033)
 		"pounce_brake":
 			# 原来已踩实的脚保留水平坐标。另一脚踩在障碍近侧；已腾空时两鞋先后落下。
 			var down := from.y - stand.y < 0.035
@@ -834,16 +958,31 @@ func _shoe_arc(from: Vector3, to: Vector3, phase: float, clearance: float) -> Ve
 	return from.lerp(to, phase) + Vector3.UP * clearance * sin(PI * phase)
 
 
+func _gate_foot_progress(outside: bool) -> float:
+	return smoothstep(0.02, 0.47, _gate_cycle) if outside else smoothstep(0.48, 0.97, _gate_cycle)
+
+
 ## 支撑鞋保持落下时的世界朝向。第二只脚踩实后，第一只才抬起转向；小角度只挪外脚。
 func _detour_sole(i: int, flat: Quaternion, gait: Quaternion) -> Quaternion:
 	var axes := _rig.global_basis.get_rotation_quaternion()
 	var start := axes.inverse() * _stance_rotation[i]
 	var front := i != _push_leg
 	match _foot_motion:
-		"detour_brake":
+		"gate_brake", "detour_brake":
 			return start.slerp(flat, smoothstep(0.0, 0.58, _foot_phase))
-		"detour_plant":
+		"detour_plant", "gate_watch":
 			return start
+		"gate_finish":
+			var handoff := smoothstep(0.30, 1.0, _foot_phase) if front else smoothstep(0.0, 0.68, _foot_phase)
+			return start.slerp(gait, handoff)
+		"gate_sidestep", "gate_release":
+			var turning := _foot_motion == "gate_sidestep"
+			var direction := gate_heading() if turning else _reroute_forward
+			var local := _rig.global_basis.inverse() * direction
+			var aimed := Quaternion(Vector3.UP, atan2(local.x, local.z)) * flat
+			if turning: return start.slerp(aimed, _gate_foot_progress(i == _gate_outside))
+			if i != _gate_first: return start.slerp(gait, smoothstep(0.43, 0.94, _foot_phase))
+			return start.slerp(aimed, smoothstep(0.035, 0.43, _foot_phase)).slerp(gait, smoothstep(0.67, 0.98, _foot_phase))
 		"pounce_plant":
 			var toe := (start * flat.inverse()) * Vector3.BACK
 			return start.slerp(Quaternion(Vector3.UP, atan2(toe.x, toe.z)) * flat, smoothstep(0.0, 0.48, _foot_phase))
