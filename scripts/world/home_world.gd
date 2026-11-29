@@ -67,6 +67,7 @@ var _dynamic: Dictionary = {}
 var _case_work_key := ""
 var _night := false
 var _baked := false
+var _raid_body: CapsuleShape3D
 var _garden_body: StaticBody3D
 var _garden_rows := 0
 var _nav_furniture_key := ""
@@ -427,11 +428,89 @@ func raid_path(from: Vector2, stand: Vector2) -> PackedVector2Array:
 	return route
 
 
+## 扫当前碰撞体，补足导航网格烘焙之后才出现的阻挡。底部留出与院子导航一致的台阶高度。
+func raid_clear(from: Vector2, to: Vector2, player_body: RID) -> bool:
+	if not is_inside_tree(): return false
+	if _raid_body == null:
+		_raid_body = CapsuleShape3D.new()
+		_raid_body.radius = 0.28
+		_raid_body.height = 1.25
+	var start := Vector3(from.x, 0.0, from.y)
+	var finish := Vector3(to.x, 0.0, to.y)
+	start.y = walking_height(start) + 0.89
+	finish.y = walking_height(finish) + 0.89
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _raid_body
+	query.exclude = _raid_exclusions(player_body)
+	query.collision_mask = 1
+	query.transform = Transform3D(Basis.IDENTITY, start)
+	# cast_motion 忽略初始重叠，门板已经贴到身上时先留在原侧。
+	if not space.intersect_shape(query, 1).is_empty(): return false
+	query.motion = finish - start
+	if query.motion.length_squared() > 0.000001 and space.cast_motion(query)[0] < 0.999: return false
+	query.motion = Vector3.ZERO
+	query.transform = Transform3D(Basis.IDENTITY, finish)
+	return space.intersect_shape(query, 1).is_empty()
+
+
+## 先校验原导航路径，只有新出现的阻挡才尝试两侧短绕路。
+func raid_detour_path(from: Vector2, stand: Vector2, player_body: RID) -> PackedVector2Array:
+	var route := raid_path(from, stand)
+	var segment_start := from
+	for i in route.size():
+		var point := route[i]
+		if not raid_clear(segment_start, point, player_body):
+			var rejoin := i
+			while rejoin < route.size() and not raid_clear(route[rejoin], route[rejoin], player_body):
+				rejoin += 1
+			if rejoin >= route.size(): return PackedVector2Array()
+			return _raid_detour_segment(from, route, i, rejoin, segment_start, player_body)
+		segment_start = point
+	return route
+
+
+func _raid_detour_segment(origin: Vector2, route: PackedVector2Array, blocked: int, rejoin: int, from: Vector2, player_body: RID) -> PackedVector2Array:
+	var to := route[rejoin]
+	var shoulder := from.direction_to(to).orthogonal()
+	if shoulder.is_zero_approx(): return PackedVector2Array()
+	for width in [0.65, 1.15, 1.75, 2.45]:
+		for sign in [-1.0, 1.0]:
+			var offset: Vector2 = shoulder * width * sign
+			var bypass := PackedVector2Array()
+			var cursor := from
+			for bend in [from + offset, to + offset, to]:
+				var leg := raid_path(cursor, bend)
+				if leg.is_empty(): break
+				bypass.append_array(leg)
+				cursor = leg[-1]
+			if bypass.is_empty() or cursor.distance_to(to) > 0.28: continue
+			var candidate := route.slice(0, blocked)
+			candidate.append_array(bypass)
+			candidate.append_array(route.slice(rejoin + 1))
+			var clear := true
+			cursor = origin
+			for point in candidate:
+				if not raid_clear(cursor, point, player_body):
+					clear = false
+					break
+				cursor = point
+			if clear: return candidate
+	return PackedVector2Array()
+
+
+func _raid_exclusions(player_body: RID) -> Array[RID]:
+	var ignored: Array[RID] = [player_body]
+	# 院门的通行判定跟随闩门状态；门楼自身的静态导航仍用于日常点选。
+	if _gate_open and not gate.is_empty(): ignored.append((gate.collider as StaticBody3D).get_rid())
+	return ignored
+
+
 ## 作坊与灶房的墙柱也能藏人。两端取胸口高度，忽略主角自己的胶囊体。
 func raid_visible(from: Vector2, target: Vector2, player_body: RID) -> bool:
 	if from.is_equal_approx(target): return true
 	var ray := PhysicsRayQueryParameters3D.create(Vector3(from.x, 1.12, from.y), Vector3(target.x, 1.12, target.y))
-	ray.exclude = [player_body]
+	ray.exclude = _raid_exclusions(player_body)
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 

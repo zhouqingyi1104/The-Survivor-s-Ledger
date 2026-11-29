@@ -1338,6 +1338,24 @@
       "success_regex": "(?m)^\\[night_pounce_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "night_pounce_block_rules",
+      "entry": "tests/night_pounce_block_rules.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_pounce_block_rules\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_pounce_block_visuals",
+      "entry": "tests/night_pounce_block_visuals.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_pounce_block_visuals\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_raid_rules",
       "entry": "tests/night_raid_rules.tscn",
       "kind": "scene",
