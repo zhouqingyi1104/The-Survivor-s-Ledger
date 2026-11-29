@@ -16,10 +16,12 @@ var _aim := Vector3.ZERO
 var _property_point := Vector3.INF
 var _wreck_beat := 0
 var _turn_shoulder := 1.0
-var _following_hunt_route := false
+var _following_pursuit := false
 var _following_new_prop := false
 var _wait_watch := Vector3.INF
 var _waiting_stationary := false
+var _lost_watch := Vector3.INF
+var _lost_face := Vector3.INF
 var _contact_aim := Vector3.ZERO
 var _hit_in := -1.0
 var _lethal := false
@@ -73,9 +75,12 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 		var previous := _motion
 		_motion = str(foe.motion)
 		_wait_watch = Vector3(foe.wait_look_x, at.y + 1.15, foe.wait_look_z) if foe.has("wait_look_x") and foe.has("wait_look_z") else Vector3.INF
+		_lost_watch = Vector3(foe.lost_look_x, at.y + 1.15, foe.lost_look_z) if foe.has("lost_look_x") and foe.has("lost_look_z") else Vector3.INF
+		_lost_face = Vector3(foe.lost_face_x, at.y, foe.lost_face_z) if foe.has("lost_face_x") and foe.has("lost_face_z") else Vector3.INF
 		_waiting_stationary = _motion == "raid_wait" and float(foe.get("wait_still", 0.0)) > 0.0
-		_following_hunt_route = _motion == "chase" and not foe.get("hunt_route", []).is_empty()
-		_following_new_prop = _motion in ["raid", "raid_wait"] and (foe.has("final_target") or _wait_watch.is_finite())
+		var pursuit_velocity := Vector2(foe.get("chase_vx", 0.0), foe.get("chase_vz", 0.0))
+		_following_pursuit = _motion == "chase" and (pursuit_velocity.length_squared() > 0.01 or not foe.get("hunt_route", []).is_empty())
+		_following_new_prop = _motion in ["raid", "raid_wait"] and (foe.has("final_target") or _wait_watch.is_finite() or _lost_watch.is_finite())
 		_crowd.search_upright = bool(foe.get("rescan_after_wreck", false))
 		_property_point = Vector3(foe.prop_x, foe.prop_y, foe.prop_z) if foe.has("prop_x") and foe.has("prop_y") and foe.has("prop_z") else Vector3.INF
 		if _motion in NightFight.AFTER_WRECK and foe.has("final_prop_x"):
@@ -90,13 +95,16 @@ func follow(at: Vector3, aim: Vector3, dead: bool, foe: Dictionary = {}) -> void
 		if first_snapshot and _motion in ["raid_wait", "wait_notice", "wait_pivot"] and foe.has("wait_face_x"):
 			face(Vector3(foe.wait_face_x - at.x, 0.0, foe.wait_face_z - at.z))
 			if _motion == "wait_pivot": face(aim - at, smoothstep(0.02, 0.94, _motion_phase))
-		if _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot"] and _motion != previous:
+		if first_snapshot and _motion in ["lost_brake", "lost_search", "lost_pivot"] and _lost_face.is_finite():
+			face(_lost_face - at)
+			if _motion == "lost_pivot": face(aim - at, smoothstep(0.02, 0.94, _motion_phase))
+		if _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot"] and _motion != previous:
 			var local_aim := to_local(aim)
 			var bearing := atan2(local_aim.x, local_aim.z)
 			if absf(bearing) < PI - 0.12 or previous not in ["wreck_search", "wait_notice"]:
 				_turn_shoulder = signf(bearing) if absf(bearing) > 0.01 else _crowd.lead
-		var loaded_wait := _motion in ["raid_wait", "wait_notice", "wait_pivot", "wait_depart"]
-		if first_snapshot and (loaded_wait or (_motion in NightFight.AFTER_WRECK and _property_point.is_finite())):
+		var loaded_alert := _motion == "raid_wait" or _motion in NightFight.LEAVING_WAIT or _motion in NightFight.AFTER_LOSS
+		if first_snapshot and (loaded_alert or (_motion in NightFight.AFTER_WRECK and _property_point.is_finite())):
 			# 新建模型没有上一帧的举手/弯膝可供插值，首帧就摆到存档中的受力姿势。
 			var saved_step := _crowd.step_phase
 			_advance_crowd(0.6, 0.0)
@@ -199,13 +207,16 @@ func _process(delta: float) -> void:
 func _advance_crowd(delta: float, speed: float) -> void:
 	var look := to_local(_aim)
 	var gaze := atan2(look.x, look.z)
-	if _following_hunt_route or _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot"]: gaze = _break_bearing(gaze)
+	if _following_pursuit or _motion in ["wreck_search", "wreck_pivot", "wait_notice", "wait_pivot", "lost_pivot"]: gaze = _break_bearing(gaze)
 	_crowd.route_bearing = gaze
-	if _wait_watch.is_finite() and _motion in ["wait_notice", "wait_pivot", "wait_depart"]:
-		look = to_local(_wait_watch)
+	var watch := Vector3.INF
+	if _motion in NightFight.LEAVING_WAIT: watch = _wait_watch
+	elif _motion in NightFight.AFTER_LOSS: watch = _lost_watch
+	if watch.is_finite():
+		look = to_local(watch)
 		gaze = atan2(look.x, look.z)
 		if absf(gaze) > PI - 0.18 and absf(_crowd._head_yaw) > 0.25: gaze = signf(_crowd._head_yaw) * absf(gaze)
-	_crowd.advance(_motion, _motion_phase, speed, delta, _aim.z, gaze, _property_point, _wreck_beat, _following_hunt_route)
+	_crowd.advance(_motion, _motion_phase, speed, delta, _aim.z, gaze, _property_point, _wreck_beat, _following_pursuit)
 
 
 func _follow_motion(delta: float) -> void:
@@ -225,18 +236,20 @@ func _follow_motion(delta: float) -> void:
 		var focus := _contact_aim if action != "" else _aim
 		var heading := focus - _anchor
 		# 瓦砾和主角不一定在同一条直线上。鞋尖顺绕路的步子，颈肩另外盯人。
-		var in_stride := _motion in ["wreck_depart", "wait_depart"] and _motion_phase > 0.20 and step.length() > delta * 0.32
+		var in_stride := _motion in ["wreck_depart", "wait_depart", "lost_depart"] and _motion_phase > 0.20 and step.length() > delta * 0.32
 		var to_wait_spot := _motion == "raid_wait" and not _waiting_stationary and step.length() > delta * 0.08
 		if _crowd != null and action == "" and step.length_squared() > 0.000001:
-			if in_stride or to_wait_spot or _following_hunt_route or _following_new_prop:
+			if in_stride or to_wait_spot or _following_pursuit or _following_new_prop:
 				# 单帧步长在慢走或高刷新率下可能不到两厘米，转身器读取方向而非步长。
 				heading = step.slide(Vector3.UP).normalized()
 			elif _motion in ["approach", "cross", "raid"]:
 				heading = step
-		var feet_still := _motion in ["wreck_settle", "wreck_search", "wait_notice"] or (_motion == "raid_wait" and not to_wait_spot)
+		if _motion == "lost_brake" and _lost_face.is_finite() and action.is_empty():
+			heading = _lost_face - _anchor
+		var feet_still := _motion in ["wreck_settle", "wreck_search", "wait_notice", "lost_search"] or (_motion == "raid_wait" and not to_wait_spot)
 		if _crowd != null and action.is_empty() and feet_still:
 			pass # 卸力、候位、听见动静时，鞋尖保持原来的朝向。
-		elif _crowd != null and action.is_empty() and _motion in ["wreck_pivot", "wait_pivot"]:
+		elif _crowd != null and action.is_empty() and _motion in ["wreck_pivot", "wait_pivot", "lost_pivot"]:
 			if Vector2(heading.x, heading.z).length_squared() > 0.0004:
 				var bearing := _break_bearing(angle_difference(rotation.y, atan2(heading.x, heading.z)))
 				var pace := smoothstep(0.0, 0.32, _motion_phase)
@@ -256,7 +269,8 @@ func _follow_motion(delta: float) -> void:
 	var stepping := Vector2(step.x, step.z).length() > 0.08 * delta and action == ""
 	if _crowd != null:
 		var speed := Vector2(step.x, step.z).length() / maxf(delta, 0.00001)
-		_travel_speed = move_toward(_travel_speed, speed if action.is_empty() and not _waiting_stationary else 0.0, delta * 9.0)
+		var holding := _waiting_stationary or _motion in ["lost_search", "lost_pivot"]
+		_travel_speed = move_toward(_travel_speed, speed if action.is_empty() and not holding else 0.0, delta * 9.0)
 		move_speed = _travel_speed
 		moving = _travel_speed > 0.08
 		hopping = false
@@ -274,13 +288,13 @@ func _face_slow(direction: Vector3, delta: float) -> void:
 
 func _gait(v: float) -> Array:
 	var gait := super(v)
-	if _motion in ["raid_wait", "wait_notice", "wait_depart"] and v < 0.60:
+	if _motion in ["raid_wait", "wait_notice", "wait_depart", "lost_brake", "lost_depart"] and v < 0.60:
 		gait[1] = maxf(0.08, v / WALK_SPEED)
 	return gait
 
 
 func _break_bearing(angle: float) -> float:
-	if (_motion in ["wreck_search", "wait_notice"] or _following_hunt_route) and absf(angle) > 0.30 and absf(angle) < PI - 0.20:
+	if (_motion in ["wreck_search", "wait_notice"] or _following_pursuit) and absf(angle) > 0.30 and absf(angle) < PI - 0.20:
 		_turn_shoulder = signf(angle)
 	if absf(angle) > PI - 0.20 and signf(angle) != _turn_shoulder:
 		return _turn_shoulder * (TAU - absf(angle))

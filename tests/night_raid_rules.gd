@@ -113,7 +113,7 @@ func _lure_and_resume() -> void:
 	var came_back := false
 	for frame in 240:
 		_step(s)
-		came_back = came_back or f.motion == "raid_turn"
+		came_back = came_back or (f.motion == "lost_pivot" and f.get("depart_route", "") == "raid_route")
 		if came_back and not s.wrecked.is_empty(): break
 	check(came_back and s.wrecked.size() == 1, "raider did not turn back, restart its swing and apply one hit after losing the player")
 
