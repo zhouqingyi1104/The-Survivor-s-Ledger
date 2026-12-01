@@ -33,7 +33,7 @@
 | `-Case brief` | 只执行该 ID，不会顺带跑 fast；可多项，未知/重复/空 ID 明确失败 |
 | `-List` | 只展示选中清单，不启动引擎或导入资源 |
 
-2026-11-20 核对[测试清单](../tools/test_manifest.json)与各档 `-List` 输出，fast 为 5 项，core 含 fast 共 63 项，ui 为 38 项，full 共 122 项。另有 23 个排除条目，逐条列明诊断、人工截图、本地服务及其它专项原因。核对清单未运行游戏。运行器自身 unittest 在 CI 单独执行，不冒充游戏用例。`full` 不代表这些被排除专项通过，也不代表跨平台或真人整局通过。
+2026-12-02 核对[测试清单](../tools/test_manifest.json)与各档 `-List` 输出，fast 为 5 项，core 含 fast 共 98 项，ui 为 50 项，full 共 169 项。另有 23 个排除条目，逐条列明诊断、人工截图、本地服务及其它专项原因。核对清单未运行游戏。运行器自身 unittest 在 CI 单独执行，不冒充游戏用例。`full` 不代表这些被排除专项通过，也不代表跨平台或真人整局通过。
 
 每轮保存每文件 SHA256 与快照摘要、来源 HEAD/dirty 状态、实际命令、退出码、超时、各项状态及首失败的单项重跑命令；原日志按字节保留。它是当前工作区可测试文件的快照，包含合格的未提交代码，不是干净提交构建，也不承诺对并行写入的工作区作原子拍照。所有平台不适用的选择保留 SKIP 并非零退出；部分平台限制单列 SKIP。
 
@@ -54,3 +54,7 @@ CI 文件 `.github/workflows/tests.yml` 不引入第三方 action，按事件 SH
 开发时 `-List` 首次把 tools 专项排除项错误按 tests 路径校验，已分别校验；首次 PowerShell 探测把多个 Python 路径拼成一条，也已修复并定向复核。运行器单测的 Windows 短路径夹具比较错误已用规范路径修正，仅重跑失败项。独立审查发现的 Linux 空用户名、继承凭据及 `JOURNEY_ONLY`/外部截图变量风险，已用合成身份与环境白名单解决，并补负例；没有改旧游戏断言来绕过。
 
 已知退出清理信息原样保留。core 其余用例、ui 其余用例、full 全量、Node/人工图像矩阵专项、真人整局及发行均 NOT RUN；本批不重新打包相同游戏内容。远端执行结果只在推送后按实际提交回读，不提前记 PASS。
+
+## 最新 full 全量（2026-12-02）
+
+从工作区快照执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/run_tests.ps1 -Tier full`：run `53750d2453e94bedb8f29e05b04b1e72`，169 项全部执行，PASS 49、PASS_WITH_WARNINGS 120、FAIL 0、NOT_RUN 0、SKIP 0，无首失败。快照来源 HEAD `47ac862`，含本轮随后分别提交的文案修正 `371d160` 与夹具修正 `d562852`；引擎 4.7.2.stable，证据在 `build/test-runs/53750d2453e94bedb8f29e05b04b1e72/results.json`。120 项警告仍为既有退出阶段资源清理信息，未修复；本结果不代表真实窗口矩阵、跨平台或真人整局。

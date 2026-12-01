@@ -85,3 +85,19 @@ powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir build
 最终 WinPS5 测试入口第一次执行超时，没有完成标记，因此记 FAIL。已定位到旁置 `override.cfg` 使用 `Set-Content -Encoding UTF8` 在 WinPS5 产生 BOM（`EF BB BF`）；最小夹具证实 Godot 4.7.2 对该配置返回 OK 却忽略首节，造成 QA 场景未启动。改用 `.NET UTF8Encoding(false)` 显式写无 BOM 的 QA 配置/场景。修正只涉及 QA 启动器和此记录，不改正式 exe/PCK 或其已核对的来源。
 
 修复后仅重跑 headless 失败项：**323 checks / exit 0 / PASS_WITH_WARNINGS**（`build/c2-qa/d201f4d898594dfda659ef8d68f45029/results.json`）。随后首次运行最终 visual：**111 checks / exit 0 / PASS_WITH_WARNINGS**（`build/c2-qa/ab37821dbf5549f69cb3570d8f8bd505/results.json`），实际标题、宅院 HUD/时钟和存货截图逐张目视；两模式前后全部原包与副本文件哈希一致。未修改的最终包也以默认 Vulkan/Forward+ 启动、截图、exit 0。只保留已列明退出清理警告，本次记录的试玩包来自 `c546819`，随后修正的是测试入口。后续试玩包的实际来源须查看其 `package-provenance.json`；11 月 14 日核对见 [57](57-playtest-gate-check.md)。
+
+## 0.13.13 候选包（2026-12-02）
+
+源码 `47ac86259d13701fed230ecb1ca45a61a7052cce` 以 release 模式干净生成 `build/windows-release-candidate/`，模板为 Godot 4.7.2.stable Windows x64 release。目录内 5 个交付文件已逐一复核大小与 SHA256，与 `package-provenance.json` 一致：
+
+| 文件 | 字节 | SHA256 |
+|---|---:|---|
+| `劫余录.exe` | 109,176,320 | `98e48e28c79edbe17eae1a24b9baba122d14464cbecc1d7cf61bb2d81bb68cc3` |
+| `劫余录.pck` | 267,775,004 | `8259d40629e730e7e4b7769f0cafa2fe2d4cee5db9978509ea7526e6b04550f4` |
+| `读我.txt` | 1,770 | `696335bba629340d446b87eb644da9e221030989f2231cd57d33325eb83b4c9c` |
+| `构建来源.txt` | 660 | `fdfbada1187cdede78bcf4b39bccba0999f6b8e2b1e89456cdcdf32f90eb1579` |
+| `字体许可.txt` | 11,285 | `ce1320d6ea5fa2a32bb4378c29a030bb1c1cffb9b668a6531ec5f582c9b370de` |
+
+PE 文件/产品版本均为 `0.13.13.0`。exe + PCK 合计 376,951,324 B（359.49 MiB），较 `c546819` 的 0.11 包（350,750,208 B / 334.50 MiB）增加 26,201,116 B（+7.47%）；增长来自其间玩法、数据与资源提交，本记录未逐项拆分。
+
+本批未对新包重跑 `test_windows_release.ps1` 的 headless/visual 探针，也未在独立机器、无楷体环境验证；真人整局、签名、安装器与正式公开分发仍为 NOT RUN。包内不含 `371d160` 文案修正与 `d562852` 夹具修正，标题等界面仍显示旧称呼；下一候选应从最新提交重新构建。
