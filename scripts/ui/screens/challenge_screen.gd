@@ -48,7 +48,7 @@ func build() -> void:
 			r.name, State.diff_name({"difficulty": Game.pending_difficulty})], 16))
 	# 开局模式：两件事都不属于"立愿/凭仗/誓约"，单独放一行，选了才展开说明
 	var modes := UI.hbox(10)
-	var length_pick := UI.button("剧情 · 百日五幕" if _hundred_days else "剧情 · 二十日短篇", func():
+	var length_pick := UI.button("百日卷 · 五幕" if _hundred_days else "二十日短篇", func():
 		_hundred_days = not _hundred_days
 		_redraw(), _endless or _daily, "切换本卷长度。每日一局沿用原挑战日历。")
 	length_pick.set_meta("opening_mode", "story_length")
