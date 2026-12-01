@@ -7,6 +7,18 @@ const PostScreen = preload("res://scripts/ui/screens/post_screen.gd")
 const Player = preload("res://scripts/world/player.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
 
+
+## 冻结用例只需要这两个接口，不建整套 3D 世界。
+class StubWorld extends Node3D:
+	var fight_paused := false
+
+	func set_fight_paused(paused: bool) -> void:
+		fight_paused = paused
+
+
+class StubFigure extends Node3D:
+	var combat_paused := false
+
 var count := 0
 var failed := 0
 
@@ -207,14 +219,18 @@ func _scenario_frozen() -> void:
 	check(Game.run == run_before and Game._rewind_pending(), "待完成事务仍能推进到守宅")
 	Game.run.phase = "post"
 	var screen := PostScreen.new()
-	screen.world = Node3D.new()
+	var world := StubWorld.new()
+	screen.world = world
 	screen.player = Player.new()
+	screen.player.figure = StubFigure.new()
+	screen.player.add_child(screen.player.figure)
 	screen.rig = CamRig.new()
 	screen.player.enabled = true
 	screen.rig.input_enabled = true
 	var t_before := int(Game.run.t)
 	screen._process(100.0)
-	check(int(Game.run.t) == t_before and not screen.player.enabled and not screen.rig.input_enabled, "未决事务没有冻结时间和移动")
+	check(int(Game.run.t) == t_before and not screen.player.enabled and not screen.rig.input_enabled
+		and screen.player.figure.combat_paused and world.fight_paused, "未决事务没有冻结时间和移动")
 	var reply_before := Game.run.duplicate(true)
 	StoryDirector._sent = {"state": {"archive": {"sha256": ""}}}
 	StoryDirector._sent_run = Game.run

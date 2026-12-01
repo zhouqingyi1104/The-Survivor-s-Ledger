@@ -115,7 +115,8 @@ func gate(prefix: String) -> bool:
 		get_viewport().push_input(e)
 	await frames()
 	if not await click_button(screen._menu, prefix): return false
-	return check(main.has_modal("mainline"), "大门信件未通向调查与出路")
+	var opened := await await_modal("mainline")
+	return check(opened, "大门信件未通向调查与出路")
 
 
 func photograph(key: String, prop: Node3D) -> void:

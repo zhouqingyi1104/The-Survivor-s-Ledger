@@ -49,4 +49,5 @@ func at_furniture(f: Dictionary, caption: String) -> bool:
 		get_viewport().push_input(key)
 	await frames()
 	if not await click_button(screen._menu, caption): return false
-	return check(main.has_modal("food_storage"), "家具面板未打开：" + caption)
+	var opened := await await_modal("food_storage")
+	return check(opened, "家具面板未打开：" + caption)

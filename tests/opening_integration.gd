@@ -157,7 +157,7 @@ func test_previous_choice_and_next_life() -> void:
 	Game.run.phase = "dead"
 	var before_count := int(Past.book(Game.meta).count)
 	Game.choose_next_opening(prior_id)
-	check(Game.run.is_empty() and Game.pending_role == "escort" and Game.pending_opening_setup == {"endless": true, "daily": false, "mates": ["carpenter"]}, "Next-opening action lost modes or did not return to selection")
+	check(Game.run.is_empty() and Game.pending_role == "escort" and Game.pending_opening_setup == {"hundred_days": false, "endless": true, "daily": false, "mates": ["carpenter"]}, "Next-opening action lost modes or did not return to selection")
 	check(Past.book(Game.meta).count == before_count + 1, "Next-opening action did not settle exactly once")
 	Game.choose_next_opening(prior_id)
 	check(Past.book(Game.meta).count == before_count + 1, "Old next-life button duplicated settlement")

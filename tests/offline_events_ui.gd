@@ -19,6 +19,28 @@ func check(ok: bool, message: String) -> bool:
 func frames(count := 4) -> void:
 	for index in count: await get_tree().process_frame
 
+
+## 点击后事件结算可能跨若干帧；等它真正清空，不用固定帧数赌时序。
+func await_pending_clear(limit := 120) -> bool:
+	for index in limit:
+		if Game.run.pending_event == "": return true
+		await get_tree().process_frame
+	return Game.run.pending_event == ""
+
+
+func await_choice_resolved(limit := 120) -> bool:
+	for index in limit:
+		if Game.run.pending_event == "" and not str(Game.run.event_result).is_empty(): return true
+		await get_tree().process_frame
+	return Game.run.pending_event == "" and not str(Game.run.event_result).is_empty()
+
+
+func await_modal(key: String, limit := 120) -> bool:
+	for index in limit:
+		if main.has_modal(key): return true
+		await get_tree().process_frame
+	return main.has_modal(key)
+
 func _ready() -> void:
 	get_tree().create_timer(180).timeout.connect(func():
 		push_error("offline_events_ui timed out")
@@ -76,8 +98,8 @@ func test_exhausted() -> void:
 		Game.run.pending_event = id
 		Game.run.event_result = ""
 		Game.refresh()
-		await frames(5)
-		if not check(main.has_modal("event"), "Exhausted event did not open: " + id): return
+		var opened := await await_modal("event")
+		if not check(opened, "Exhausted event did not open: " + id): return
 		var fallback: Button = null
 		for choice in event.choices:
 			var target: Button = null
@@ -101,8 +123,8 @@ func test_exhausted() -> void:
 			event_click.pressed = down
 			get_viewport().push_input(event_click)
 			await frames(2)
-		await frames(3)
-		if not check(Game.run.pending_event == "", "Exhausted player cannot leave event with actual mouse: " + id): return
+		var cleared := await await_pending_clear()
+		if not check(cleared, "Exhausted player cannot leave event with actual mouse: " + id): return
 	finished += 1
 
 func test_decisions() -> void:
@@ -132,8 +154,8 @@ func test_decisions() -> void:
 		Game.run.pending_event = id
 		Game.run.event_result = ""
 		Game.refresh()
-		await frames(5)
-		if not check(main.has_modal("event"), "New event modal did not open: " + id): return
+		var opened := await await_modal("event")
+		if not check(opened, "New event modal did not open: " + id): return
 		var modal = main._modals.event
 		var free: Button = null
 		var choices := 0
@@ -171,7 +193,7 @@ func test_decisions() -> void:
 			click.pressed = down
 			get_viewport().push_input(click)
 			await frames(2)
-		await frames(3)
-		if not check(Game.run.pending_event == "" and not str(Game.run.event_result).is_empty(), "Real mouse choice did not resolve: " + id): return
+		var resolved := await await_choice_resolved()
+		if not check(resolved, "Real mouse choice did not resolve: " + id): return
 		if not check(id in Game.run.seen_events, "Resolved event was not remembered: " + id): return
 	finished += 1

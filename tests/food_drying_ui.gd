@@ -34,7 +34,8 @@ func _ready() -> void:
 		get_viewport().push_input(input)
 	await frames()
 	if not await click_button(screen._menu, "生火做饭"): return
-	if not check(main.has_modal("cook"), "灶房未打开"): return
+	var cook_opened := await await_modal("cook")
+	if not check(cook_opened, "灶房未打开"): return
 	if not await click_button(main._modals.cook, "晒匾 · 空匾"): return
 	if not check(main.has_modal("drying") and copy(main._modals.drying).contains("盐晒萝卜"), "两种晒方未出现"): return
 	screen_shot("recipes")
@@ -75,6 +76,14 @@ func check(ok: bool, detail: String) -> bool:
 
 func frames(count := 4) -> void:
 	for i in count: await get_tree().process_frame
+
+
+## 走到物件前会先停步转身；等弹窗真正出现，不用固定帧数赌时序。
+func await_modal(key: String, limit := 180) -> bool:
+	for i in limit:
+		if main.has_modal(key): return true
+		await get_tree().process_frame
+	return main.has_modal(key)
 
 
 func button(scope: Node, prefix: String, enabled_only := true) -> Button:

@@ -52,6 +52,10 @@ func run_flow() -> void:
 	check(Game.screen == "difficulty", "没进选难度界面")
 	await press("就这个")
 	check(Game.screen == "challenge", "没进立愿界面")
+	# 主流程按二十日短篇跑：百日卷会在天亮插入街坊信，也会改变第 20 日的结果。
+	check(screen()._hundred_days, "自选开局默认不是百日卷")
+	await press("百日卷 · 五幕")
+	check(not screen()._hundred_days, "切不到二十日短篇")
 	# 勾选要能重画而不叠层（build() 只往 self 追加，忘了 clear 就会每点一次多一层）
 	var rows_before: int = screen().find_children("*", "Label", true, false).size()
 	screen()._toggle("slay_200", true, screen()._picked)
@@ -88,6 +92,7 @@ func run_flow() -> void:
 	await press("普通行囊")
 	check(Game.screen == "pre" and Game.run.role == "scholar", "没开局")
 	check(str(Game.run.get("difficulty", "")) != "", "开局没带上难度")
+	check(not Game.run.get("hundred_days", false) is Dictionary, "主流程误开成百日卷")
 	check(State.goals_of(Game.run).is_empty(), "选了不立愿却带着愿开局")
 	screen().world.walk_speed = 400.0
 
