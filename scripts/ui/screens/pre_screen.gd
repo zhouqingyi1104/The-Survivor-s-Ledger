@@ -180,7 +180,10 @@ func _status(run: Dictionary) -> void:
 	head.add_child(UI.heading("备劫 · 第 %d 日 · %s时" % [run.day, State.HOURS[run.hour % 12]], 24))
 	v.add_child(head)
 	var left := Pre.hours_left(run)
-	v.add_child(UI.label("距宵禁 %d 个时辰 · 距尸劫 %d 日 · %s" % [left, State.PRE_DAYS - int(run.day) + 1, State.diff_name(run)], 17, UI.CINNABAR if left <= 2 else UI.INK_SOFT))
+	var curfew := "宵禁已至"
+	if left > 0: curfew = "距宵禁 %d 个时辰" % left
+	elif left < 0: curfew = "已过宵禁 %d 个时辰" % -left
+	v.add_child(UI.label("%s · 距尸劫 %d 日 · %s" % [curfew, State.PRE_DAYS - int(run.day) + 1, State.diff_name(run)], 17, UI.CINNABAR if left <= 2 else UI.INK_SOFT))
 	var vid := Pre.vehicle_id(run)
 	var veh_text := "　徒步" if vid == "" else "　%s（路程 ×%.1f）" % [Data.item(vid).name, float(Pre.vehicle(run).get("travel", 1.0))]
 	v.add_child(UI.label("银两 %s　负重 %.0f / %d 斤%s" % [Pre.money(int(run.silver)), Pre.cart_weight(run), Pre.capacity(run), veh_text], 17))
