@@ -108,7 +108,7 @@ func _sky() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(70, 0.3, 70), K.SNOW, Vector3(0, -0.15, 0))
+	K.box(self, Vector3(70, 0.3, 70), Yard.snow(), Vector3(0, -0.15, 0))
 	K.box(self, Vector3(26, 0.05, 3.0), Yard.street(), Vector3(0, 0.017, 5.4))
 
 

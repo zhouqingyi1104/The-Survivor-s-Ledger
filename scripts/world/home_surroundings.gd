@@ -15,6 +15,7 @@ extends RefCounted
 ## 字段缺失一律回退内置默认值。布局由固定常量决定，确定性可重复构建（见 plan()）。
 
 const K = preload("res://scripts/world/kit.gd")
+const YardMaterials = preload("res://scripts/world/yard_materials.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 
 const CONFIG_PATH := "res://data/home_surroundings.json"
@@ -117,7 +118,7 @@ static func build(parent: Node3D, layout: Dictionary = {}, merge_layers: bool = 
 
 	# 远地面：一直铺到山后（>相机远裁面内的所有可见处），低机位不露雪边；纯视觉无碰撞。
 	K.box(far, Vector3(float(cfg.ground_size), 0.1, float(cfg.ground_size)),
-		K.SNOW, Vector3(0, -0.07, 0))
+		YardMaterials.snow(), Vector3(0, -0.07, 0))
 
 	_build_streets(near)
 	for a in anchors.near:
@@ -264,7 +265,8 @@ static func _make_plan(cfg: Dictionary) -> Dictionary:
 # ---------- 街巷 ----------
 
 static func _build_streets(near: Node3D) -> void:
-	var stone := preload("res://scripts/world/yard_materials.gd").street()
+	var stone := YardMaterials.street()
+	var snow := YardMaterials.snow()
 	var ditch := K.mat(Color("#6a665f"), 0.97)
 	# 门前石板路：只在中央通道，z 7.2..24，纯平面不挡迎战。
 	K.box(near, Vector3(6.4, 0.05, 17.0), stone, Vector3(0, 0.015, 15.6))
@@ -275,16 +277,16 @@ static func _build_streets(near: Node3D) -> void:
 	K.box(near, Vector3(1.9, 0.05, 12.5), stone, Vector3(11.4, 0.015, -3.75))
 	K.box(near, Vector3(1.9, 0.05, 15.1), stone, Vector3(11.4, 0.015, 14.45))
 	# 巷口雪埂 / 排水沟（都低于 0.1m，纯贴片）
-	K.box(near, Vector3(56.0, 0.07, 0.22), K.SNOW, Vector3(0, 0.02, -12.4))
+	K.box(near, Vector3(56.0, 0.07, 0.22), snow, Vector3(0, 0.02, -12.4))
 	K.box(near, Vector3(56.0, 0.03, 0.3), ditch, Vector3(0, 0.005, -8.6))
 	for sx in [-1.0, 1.0]:
-		K.box(near, Vector3(0.22, 0.07, 17.0), K.SNOW, Vector3(sx * 3.4, 0.02, 15.6))
+		K.box(near, Vector3(0.22, 0.07, 17.0), snow, Vector3(sx * 3.4, 0.02, 15.6))
 		K.box(near, Vector3(0.3, 0.03, 17.0), ditch, Vector3(sx * 3.8, 0.005, 15.6))
 		if sx < 0:
-			K.box(near, Vector3(0.2, 0.06, 32.0), K.SNOW, Vector3(-12.5, 0.02, 6.0))
+			K.box(near, Vector3(0.2, 0.06, 32.0), snow, Vector3(-12.5, 0.02, 6.0))
 		else:
-			K.box(near, Vector3(0.2, 0.06, 12.5), K.SNOW, Vector3(12.5, 0.02, -3.75))
-			K.box(near, Vector3(0.2, 0.06, 15.1), K.SNOW, Vector3(12.5, 0.02, 14.45))
+			K.box(near, Vector3(0.2, 0.06, 12.5), snow, Vector3(12.5, 0.02, -3.75))
+			K.box(near, Vector3(0.2, 0.06, 15.1), snow, Vector3(12.5, 0.02, 14.45))
 
 
 # ---------- 近景民居 ----------
@@ -297,7 +299,7 @@ static func _house(parent: Node3D, a: Dictionary) -> void:
 	var style: int = a.style
 	var n := K.node(parent, Vector3(float(a.x), 0, float(a.z)), Vector3(0, float(a.rot), 0))
 	# 门前小院雪场（盖住核心土黄地面，薄雪一片）
-	K.box(n, Vector3(w + 2.6, 0.04, d + 2.6), K.SNOW, Vector3(0, 0.0, 0.4))
+	K.box(n, Vector3(w + 2.6, 0.04, d + 2.6), YardMaterials.snow(), Vector3(0, 0.0, 0.4))
 	# 台基
 	K.box(n, Vector3(w + 0.6, 0.3, d + 0.6), K.STONE_DARK, Vector3(0, 0.15, 0))
 	# 后墙 / 山墙

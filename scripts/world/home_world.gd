@@ -134,7 +134,7 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(120, 0.2, 120), K.SNOW, Vector3(0, -0.1, 0))
+	K.box(self, Vector3(120, 0.2, 120), YardMaterials.snow(), Vector3(0, -0.1, 0))
 	var floor_body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -166,7 +166,7 @@ func _ground() -> void:
 		K.box(self, Vector3(0.58, 0.038, 0.85), slab, step, Vector3(0, 29, 0))
 	# 门外街道（青石）；街对面人家、后巷邻院、城墙山脊等四周景物统一由 home_surroundings 构建
 	K.box(self, Vector3(60, 0.04, 6), YardMaterials.street(), Vector3(0, 0.012, 11))
-	K.box(self, Vector3(60, 0.045, 1.2), K.SNOW, Vector3(0, 0.025, 13.6))
+	K.box(self, Vector3(60, 0.045, 1.2), YardMaterials.snow(), Vector3(0, 0.025, 13.6))
 
 
 ## 在地面和房屋合批时取一次低矮网格，保留台阶、石面、席面实际轮廓和高度。

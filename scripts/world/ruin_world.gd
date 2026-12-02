@@ -4,6 +4,7 @@ extends Node3D
 
 const Craft = preload("res://scripts/world/building_craft.gd")
 const Assets = preload("res://scripts/world/assets.gd")
+const YardMaterials = preload("res://scripts/world/yard_materials.gd")
 const K = preload("res://scripts/world/kit.gd")
 const Props = preload("res://scripts/world/props.gd")
 const FieldProps = preload("res://scripts/world/field_props.gd")
@@ -220,7 +221,7 @@ func setup(pid: String, spots: Array) -> void:
 
 
 func _room() -> void:
-	K.box(self, Vector3(80, 0.2, 80), Assets.pbr("snow_02", 5.5, Color("#bcc5c7")), Vector3(0, -0.1, 0))
+	K.box(self, Vector3(80, 0.2, 80), YardMaterials.snow(5.5, Color("#bcc5c7")), Vector3(0, -0.1, 0))
 	var floor_body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()

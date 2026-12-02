@@ -13,6 +13,20 @@ static func street() -> BaseMaterial3D:
 	return Assets.pbr("square_cobblestone", 4.2, Color("#a6a69f"))
 
 
+static func snow(patch_metres := 3.0, tint := Color(1.22, 1.22, 1.28)) -> ShaderMaterial:
+	var key := Vector4(patch_metres, tint.r, tint.g, tint.b)
+	if not _materials.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/world/snow_ground.gdshader")
+		mat.set_shader_parameter("snow_color", SNOW)
+		mat.set_shader_parameter("snow_normal", preload("res://assets/third_party/polyhaven/textures/snow_02/snow_02_nor.jpg"))
+		mat.set_shader_parameter("snow_arm", preload("res://assets/third_party/polyhaven/textures/snow_02/snow_02_arm.jpg"))
+		mat.set_shader_parameter("patch_metres", patch_metres)
+		mat.set_shader_parameter("tint", tint)
+		_materials[key] = mat
+	return _materials[key]
+
+
 static func ground(flagstone: bool, courtyard := true) -> ShaderMaterial:
 	var key := Vector2i(int(flagstone), int(courtyard))
 	if not _materials.has(key):

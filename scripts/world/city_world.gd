@@ -74,7 +74,7 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(160, 0.2, 120), Assets.pbr("snow_02", 6.5, Color("#edf2f6")), Vector3(0, -0.1, -10))
+	K.box(self, Vector3(160, 0.2, 120), YardMaterials.snow(6.5, Color("#edf2f6")), Vector3(0, -0.1, -10))
 	# 河与河岸
 	var water := ShaderMaterial.new()
 	water.shader = preload("res://scripts/world/city_river.gdshader")
