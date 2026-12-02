@@ -7,7 +7,7 @@ extends Node
 const State = preload("res://scripts/core/state.gd")
 
 ## 脚本错误只中止当前函数、_ready 照样往下跑：每个测试跑到底才记一次，最后对账
-const TESTS := 5
+const TESTS := 6
 
 var checks := 0
 var failures := 0
@@ -40,6 +40,7 @@ func _ready() -> void:
 	await test_quick_no_save()
 	await test_quick_with_save()
 	await test_roles_after_first_life()
+	await test_close_death_page()
 	check(finished == TESTS, "只跑完 %d / %d 个测试，有测试中途崩了" % [finished, TESTS])
 
 	main.queue_free()
@@ -151,6 +152,30 @@ func test_roles_after_first_life() -> void:
 	await frames(6)
 	var text := labels_in(main._screen)
 	check(text.contains("身份解法") and text.contains("前世经验"), "走过一世后身份卡仍不提身份解法与前世")
+	finished += 1
+
+
+func test_close_death_page() -> void:
+	var pre := preload("res://scripts/core/pre.gd")
+	pre.start_disaster(Game.run)
+	Game.run.rebirths_left = 3
+	Game.snapshots = {"1": Game.run.duplicate(true)}
+	Game.run.phase = "dead"
+	Game.run.death_cause = "审查用例"
+	Game.save_game()
+	var old_hash := FileAccess.get_sha256(Game.save_path)
+	var runs_before := int(Game.meta.runs)
+	Game.go("dead")
+	await frames()
+	await click(menu_button("合上"))
+	var confirm: Control = main._modals.get("confirm")
+	if check(confirm != null, "单击合卷应出现放弃回溯的确认"):
+		check(labels_in(confirm).contains("3 张残页、1 页清晨快照"), "确认没有列出实际要放弃的残页和快照")
+		await click(button_in(confirm, "再想想"))
+	check(Game.screen == "dead" and int(Game.meta.runs) == runs_before and FileAccess.get_sha256(Game.save_path) == old_hash and Game.snapshots.has("1"), "取消合卷改变了死亡局面")
+	await click(menu_button("合上"))
+	await click(button_in(main._modals.get("confirm"), "确认结算并合卷"))
+	check(Game.screen == "title" and not Game.has_save() and Game.snapshots.is_empty() and int(Game.meta.runs) == runs_before + 1, "最后确认后应清理当前存档并只结算一次")
 	finished += 1
 
 

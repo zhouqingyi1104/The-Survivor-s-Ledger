@@ -36,7 +36,7 @@ func build() -> void:
 		"重新来过", Game.restart_from_cover.bind(str(run.get("past_lives", {}).get("id", "")))))
 	row.add_child(_card("合上此录", "「到这里就够了。」",
 		"结算　这一卷到此为止\n收获　道心 +%d\n之后　回到标题，可去参悟心法" % gain.total,
-		"合上", Game.close_book.bind(str(run.get("past_lives", {}).get("id", "")))))
+		"合上", _confirm_close.bind(str(run.get("past_lives", {}).get("id", "")))))
 	var detail := []
 	for l in gain.lines:
 		detail.append("%s +%d" % [l[0], l[1]])
@@ -91,6 +91,15 @@ func _recap(run: Dictionary) -> Control:
 
 func _export_report() -> void:
 	Dialogs.playtest_feedback()
+
+
+func _confirm_close(life_id: String) -> void:
+	var left := int(Game.run.rebirths_left)
+	var pages := Game.snapshots.size()
+	var consequence := "合卷后，本局存档将清除，无法再续写或翻回昨日。"
+	if left > 0 or pages > 0:
+		consequence += "\n本局还剩 %d 张残页、%d 页清晨快照，合卷后将一并放弃。" % [left, pages]
+	Dialogs.confirm("结算并合上此录？", consequence, "确认结算并合卷", Game.close_book.bind(life_id))
 
 
 func _card(title: String, quote: String, body_text: String, btn: String, cb: Callable, disabled := false, tip := "") -> Control:
