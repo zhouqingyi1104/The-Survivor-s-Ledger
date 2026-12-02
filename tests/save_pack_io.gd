@@ -37,6 +37,7 @@ func _ready() -> void:
 	var parsed := SavePack.parse(FileAccess.get_file_as_string(pack_path))
 	check(bool(parsed.ok), "导出的文件自己都读不回来：%s" % str(parsed.note))
 	check(int(parsed.data.get("run", {}).get("pday", 0)) == 5, "导出的存档不是第 5 日")
+	_test_cold_export()
 
 	# 2. 换一局（把内存里的局覆盖掉），再导入回来
 	check(Game.new_game("scholar") == "", "第二次开局失败")
@@ -75,6 +76,35 @@ func _ready() -> void:
 	_cleanup()
 	print("[save_pack_io] %d 项检查，失败 %d 处" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+func _test_cold_export() -> void:
+	var current := Game.run.duplicate(true)
+	var source := {"run": current, "snapshots": {"5": current.duplicate(true)}}
+	var cold_pack := "user://t_pack_cold.jyz"
+	var path := Game.save_path
+	Game.run = {}
+	Game.snapshots = {}
+	var future := source.duplicate(true)
+	future.run.version += 100
+	for sample in [JSON.stringify(source), "{broken", JSON.stringify(future)]:
+		SaveFile.write_text(path, sample)
+		SaveFile.write(path + SaveFile.BAK, source)
+		var main_hash := FileAccess.get_sha256(path)
+		var backup_hash := FileAccess.get_sha256(path + SaveFile.BAK)
+		var result := Game.export_save_to(cold_pack)
+		if sample == JSON.stringify(future):
+			check(not result.ok and not FileAccess.file_exists(cold_pack), "未来版主档不能默默导出旧备档")
+		else:
+			var parsed := SavePack.parse(FileAccess.get_file_as_string(cold_pack))
+			check(result.ok and parsed.ok and int(parsed.data.run.seed) == 777001 and parsed.data.snapshots.has("5"), "冷启动须导出可读取的本局与回溯快照")
+			check(Game.suggested_save_name().contains("第 5 日"), "冷启动导出文件名没有本局的日期")
+		check(Game.run.is_empty() and Game.snapshots.is_empty() and FileAccess.get_sha256(path) == main_hash and FileAccess.get_sha256(path + SaveFile.BAK) == backup_hash, "冷启动导出不应载入游戏或轮换源文件")
+		SaveFile.forget(cold_pack)
+	SaveFile.forget(path)
+	SaveFile.forget(path + SaveFile.BAK)
+	Game.run = current
+	Game.save_game()
 
 
 func _backup_files() -> Array:

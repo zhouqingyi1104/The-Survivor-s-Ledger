@@ -23,6 +23,10 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	Dialogs.save_pack()
+	var export_button: Button
+	for b in main._modals.save_pack.find_children("*", "Button", true, false):
+		if b.text == "导出这一局": export_button = b
+	check(export_button != null and not export_button.disabled and Game.run.is_empty(), "冷启动时有磁盘旧卷，导出按钮应当可用")
 	var bad_dialog := FileDialog.new()
 	Dialogs.add_child(bad_dialog)
 	Dialogs._do_import_save("user://missing-ui-import.jyz", bad_dialog)

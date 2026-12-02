@@ -1371,12 +1371,12 @@ func save_pack() -> void:
 
 
 func _save_pack(body: VBoxContainer) -> void:
-	var has_run := not Game.run.is_empty()
+	var source := Game.export_source()
 	body.add_child(UI.para("导出的文件能拷到别处、发给别人，或者在新开一卷之前给自己留个存档点。带的是这一局本身（含「翻回昨日」的快照），不含道心与残卷。", 16))
 	body.add_child(UI.sep())
 	var row := UI.hbox(10)
-	row.add_child(UI.button("导出这一局", _pick_save_path, not has_run,
-		"现在没有进行中的局。" if not has_run else "选个位置存成 .jyz。"))
+	row.add_child(UI.button("导出这一局", _pick_save_path, not source.ok,
+		str(source.note) if not source.ok else "选个位置存成 .jyz。" + (" 使用上一份有效备份。" if source.get("from_backup", false) else "")))
 	row.add_child(UI.button("导入一局", _pick_load_path, false,
 		"选一份 .jyz 打开。导入前会把现在这一卷另存到存档目录的 backups/ 里，不会凭空丢掉。"))
 	body.add_child(row)

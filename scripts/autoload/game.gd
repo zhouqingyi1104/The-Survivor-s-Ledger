@@ -292,20 +292,13 @@ func _read_continue_candidate(path: String) -> Dictionary:
 ## 续上一卷。返回 false 表示主档和备份都读不出来（此时不静默新开，交给调用方决定）。
 func continue_game() -> bool:
 	if _rewind_pending() and not _ensure_rewind_resolved(): return false
-	var main := _read_continue_candidate(save_path)
-	var backup := _read_continue_candidate(save_path + SaveFile.BAK)
-	# 更新版本的主档可能包含旧版无法理解的信息；不能自动退回并覆盖它。
-	if main.future or (not main.ok and backup.future):
-		save_notice = "这一卷来自更新的游戏版本，请用更新版本打开；原文件未改动。"
+	var source := _disk_save_source()
+	if not source.ok:
+		save_notice = str(source.note)
 		toast.emit(save_notice)
 		return false
-	if not main.ok and not backup.ok:
-		save_notice = "这一卷的主档和备份都读不出来。原文件留在存档目录里，没有删。"
-		toast.emit("存档读不出来。")
-		return false
-	var from_backup: bool = not main.ok
-	var data: Dictionary = Data.normalize(backup.data if from_backup else main.data)
-	data = Migrate.save(data)
+	var from_backup: bool = source.from_backup
+	var data := Migrate.save(Data.normalize(source.data))
 	_clear_placement()
 	run = data.get("run", {})
 	snapshots = data.get("snapshots", {})
@@ -318,6 +311,18 @@ func continue_game() -> bool:
 		save_notice = ""
 	_after()
 	return true
+
+
+## 续写、冷启动导出及开局确认按同一顺序选卷。仅读取，不会迁移或轮换原文件。
+func _disk_save_source() -> Dictionary:
+	var main := _read_continue_candidate(save_path)
+	# 更新版本的主档可能包含旧版无法理解的信息；不能自动退回并覆盖它。
+	var chosen := main if main.ok or main.future else _read_continue_candidate(save_path + SaveFile.BAK)
+	if chosen.future:
+		return {"ok": false, "note": "这一卷来自更新的游戏版本，请用更新版本打开；原文件未改动。"}
+	if not chosen.ok:
+		return {"ok": false, "note": "这一卷的主档和备份都读不出来。原文件留在存档目录里，没有删。"}
+	return {"ok": true, "note": "", "data": chosen.data, "from_backup": not main.ok}
 
 
 ## 翻回昨日。
@@ -667,20 +672,30 @@ func save_meta() -> void:
 
 # ---------- 存档备份与搬运（.jyz） ----------
 
-## 把当前这一局导出成一个 .jyz 文件到玩家指定的位置。返回 {"ok": bool, "note": String}。
+## 在局内取当前局面，冷启动时取与续写相同的有效磁盘卷。
+func export_source() -> Dictionary:
+	if _rewind_pending():
+		return {"ok": false, "note": "请先处理未完成的存档事务，再导出存档。"}
+	if not run.is_empty():
+		return {"ok": true, "note": "", "data": {"run": run, "snapshots": snapshots}}
+	if not has_save():
+		return {"ok": false, "note": "现在没有可以导出的局。"}
+	return _disk_save_source()
+
+
+## 把这一局导出成一个 .jyz 文件到玩家指定的位置。
 func export_save_to(path: String) -> Dictionary:
 	if _rewind_pending():
 		_ensure_rewind_resolved()
-		return {"ok": false, "note": "请先处理未完成的回溯，再导出存档。"}
-	if run.is_empty():
-		return {"ok": false, "note": "现在没有可以导出的局。"}
-	# 先把内存里的状态落盘，导出的文件和存档目录里的那份必须一致
-	save_game()
+		return {"ok": false, "note": "请先处理未完成的存档事务，再导出存档。"}
+	var source := export_source()
+	if not source.ok: return source
+	if not run.is_empty(): save_game()
 	var stamp := "%04d%02d%02d-%02d%02d" % [
 		int(Time.get_datetime_dict_from_system().year), int(Time.get_datetime_dict_from_system().month),
 		int(Time.get_datetime_dict_from_system().day), int(Time.get_datetime_dict_from_system().hour),
 		int(Time.get_datetime_dict_from_system().minute)]
-	var envelope := SavePack.pack({"run": run, "snapshots": snapshots},
+	var envelope := SavePack.pack(source.data,
 		str(ProjectSettings.get_setting("application/config/version", "?")), stamp)
 	var result := SaveFile.write_text(path, SavePack.to_text(envelope))
 	if not bool(result.ok):
@@ -690,12 +705,14 @@ func export_save_to(path: String) -> Dictionary:
 
 ## 默认的文件名，界面拿去填在保存框里。
 func suggested_save_name() -> String:
-	var role_name: String = str(State.role(run).get("name", "一局")) if not run.is_empty() else "一局"
+	var source := export_source()
+	var current: Dictionary = source.get("data", {}).get("run", {})
+	var role_name: String = str(State.role(current).get("name", "一局")) if not current.is_empty() else "一局"
 	var stamp := "%04d%02d%02d-%02d%02d" % [
 		int(Time.get_datetime_dict_from_system().year), int(Time.get_datetime_dict_from_system().month),
 		int(Time.get_datetime_dict_from_system().day), int(Time.get_datetime_dict_from_system().hour),
 		int(Time.get_datetime_dict_from_system().minute)]
-	return SavePack.suggest_name(run, role_name, stamp)
+	return SavePack.suggest_name(current, role_name, stamp)
 
 
 ## 从 .jyz 导入并直接接管那一局。
