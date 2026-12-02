@@ -46,6 +46,18 @@ func _ready() -> void:
 	for i in 4: await get_tree().process_frame
 	var fight: Dictionary = Game.run.fight
 	var foe: Dictionary = fight.foes[0]
+	var paused_fight := fight.duplicate(true)
+	var paused_position: Vector3 = player.global_position
+	tap(KEY_J)
+	tap(KEY_K)
+	Input.action_press("move_right")
+	await get_tree().create_timer(0.35).timeout
+	Input.action_release("move_right")
+	check(fight == paused_fight and player.global_position.is_equal_approx(paused_position),
+		"空格暂停期间敌人、攻击、格挡或玩家位置发生了变化")
+	tap(KEY_SPACE)
+	for i in 3: await get_tree().process_frame
+	check(Game.speed == 1 and float(fight.t) > float(paused_fight.t), "空格继续后夜战没有恢复")
 	foe.inside = true
 	foe.target = 0
 	foe.cd = 12.0

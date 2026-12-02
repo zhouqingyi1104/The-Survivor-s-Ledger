@@ -183,6 +183,7 @@ func exercise_move_and_pause(rotate_key: int, cancel_key: int, pause_key: int) -
 
 
 func start_fight_and_guard(key: int) -> void:
+	Game.speed = 1
 	Game.run.fight = NightFight.begin(1, true, Game.run)
 	Game.refresh()
 	await frames()

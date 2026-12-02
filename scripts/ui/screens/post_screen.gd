@@ -216,12 +216,13 @@ func _process(delta: float) -> void:
 	if _menu.visible and _menu_spot in ["floor_bed", "floor_storage"] and world.spot_info(_menu_spot).is_empty():
 		_close_menu()
 	var ui_blocked := modal_open() or _show != null or _menu.visible
+	var fight_paused: bool = Game.speed == 0 and not run.fight.is_empty()
 	_sync_player_battle(run.fight)
-	player.figure.combat_paused = ui_blocked
-	world.set_fight_paused(ui_blocked)
-	if not ui_blocked or (_show != null and not modal_open()):
+	player.figure.combat_paused = ui_blocked or fight_paused
+	world.set_fight_paused(ui_blocked or fight_paused)
+	if not fight_paused and (not ui_blocked or (_show != null and not modal_open())):
 		world.advance_gate(delta)
-	player.enabled = not ui_blocked and not run.sleeping and not Post.is_busy(run)
+	player.enabled = not ui_blocked and not fight_paused and not run.sleeping and not Post.is_busy(run)
 	rig.input_enabled = not modal_open() and _show == null
 	player.cam_yaw = rig.yaw
 	world.update_roofs(player.global_position)
@@ -233,7 +234,7 @@ func _process(delta: float) -> void:
 	_night_sounds(run, delta)
 	_update_hover(ui_blocked)
 	_update_ghost()
-	if not ui_blocked:
+	if not ui_blocked and not fight_paused:
 		_tick_impact(delta)
 		_step_fight(run, delta)
 		# 院门口打着的时候，时辰先不走，免得下一轮叠上来
@@ -276,7 +277,7 @@ func _clear_player_battle() -> void:
 
 
 func _fight_input_blocked() -> bool:
-	return Game._rewind_pending() or _show != null or _menu.visible or modal_open()
+	return Game.speed == 0 or Game._rewind_pending() or _show != null or _menu.visible or modal_open()
 
 
 func _sync_player_battle(fight: Dictionary) -> void:
