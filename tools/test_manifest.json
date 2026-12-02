@@ -84,6 +84,15 @@
       "success_regex": "(?m)^\\[scanned_model_materials\\] materials=[1-9][0-9]* failures=0\\r?$"
     },
     {
+      "id": "household_finishes",
+      "entry": "tests/household_finishes.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[household_finishes\\] PASS\\r?$"
+    },
+    {
       "id": "apothecary_story",
       "entry": "tests/apothecary_story.gd",
       "kind": "script",

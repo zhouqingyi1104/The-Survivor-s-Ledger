@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets/models/household/household.glb"
 TAU = math.tau
 TILES = ["linen", "hemp", "bark", "split", "end", "wood", "willow", "iron",
-         "brass", "sacking", "leaf", "pepper", "garlic", "stone", "paper", "ash",
+         "brass", "sacking", "leaf", "pepper", "garlic", "ember", "paper", "ash",
          "cut_meat", "smoked_rind", "rice", "leaf_heart"]
 ATLAS_COLUMNS = 4
 ATLAS_ROWS = math.ceil(len(TILES) / ATLAS_COLUMNS)
@@ -30,11 +30,14 @@ def atlas():
         field = Image.fromarray(rng.integers(0, 255, (scale, scale), dtype="uint8"))
         return np.asarray(field.resize((size, size), Image.Resampling.BICUBIC)) / 255 - 0.5
     grain, broad = noise(36), noise(6)
-    twist = np.sin(TAU * (22*x - 6*y))
-    # Threads alternately pass over one another. The shallower crossing is shaded.
-    warp = np.sin(TAU * 66 * x + 0.4 * grain)
-    weft = np.sin(TAU * 35 * y + 0.27 * broad)
-    over = np.sin(TAU * x * 33) * np.sin(TAU * y * 17.5) > 0
+    twist = np.sin(TAU * (22*x - 6*y + .15*broad))
+    # Hand-spun threads wander together in a fold. Keep over/under crossings on
+    # the same displaced grid so the yarn still interlaces as it bends.
+    warp_phase = TAU * (65*x + .45*broad + .21*np.sin(TAU*y))
+    weft_phase = TAU * (33*y + .26*broad + .18*np.cos(TAU*x))
+    warp = np.sin(warp_phase)
+    weft = np.sin(weft_phase)
+    over = np.sin(warp_phase/2) * np.sin(weft_phase/2) > 0
     linen = np.where(over, 0.64 * warp + 0.2 * weft, 0.33 * warp + 0.5 * weft)
     barkfile = ROOT / "assets/third_party/polyhaven/models/dead_tree_trunk/textures/dead_tree_trunk_diff_1k.jpg"
     with Image.open(barkfile) as scan:
@@ -42,7 +45,8 @@ def atlas():
     bark = bark - bark.mean()
     dx, dy = x - .35, y - .55
     radius = np.hypot(dx + .035 * broad, 1.12 * dy)
-    season = radius * 18 + .25 * np.sin(17 * radius) + .24 * broad
+    # Unequal growth seasons shift several rings together around the pith.
+    season = 16*radius + .40*np.sin(19*radius) + .24*np.sin(37*radius) + .15*broad
     latewood = np.maximum(0, np.cos(TAU * season))**4
     split = np.exp(-((dy + .42 * dx + .009 * np.sin(19 * dx)) / .008)**2) * np.clip(dx * 6, 0, 1)
     rings = .12 - latewood * (.22 + .13 * grain) - .7 * split + .20 * broad
@@ -52,7 +56,7 @@ def atlas():
     wood = wood - wood.mean()
     # base sRGB, relief, roughness, metallic
     samples = [
-        ((193,166,122), linen * .16 + broad * .28, .96, 0),
+        ((193,166,122), linen * .09 + broad * .24, .96, 0),
         ((175,139,88), twist * .20 + broad * .18, .93, 0),
         ((97,79,62), bark * 4.4, .94, 0),
         ((190,153,111), wood.T * 1.95 + grain * .14, .85, 0),
@@ -61,7 +65,7 @@ def atlas():
         ((181,138,75), .20 * np.sin(TAU * (26 * x + .25 * broad)) + .20 * grain, .81, 0),
         ((101,103,98), .15 * grain + broad * .48, .56, .76),
         ((167,130,79), .12 * grain + broad * .55, .54, .72),
-        ((188,166,129), linen * .18 + broad * .28 + grain * .09, .96, 0),
+        ((188,166,129), linen * .11 + broad * .25 + grain * .06, .96, 0),
         ((135,156,96), grain * .14 + broad * .34, .80, 0),
         ((151,62,39), grain * .18 + .22 * np.cos(TAU * (8*x + broad)), .70, 0),
         ((224,209,169), .15 * np.sin(TAU*(14*x + broad)) + grain * .14, .84, 0),
@@ -73,6 +77,7 @@ def atlas():
         ((218,201,161), .35*broad+.08*grain, .88, 0),
         ((168,187,120), .23*broad+.09*grain, .78, 0)]
     maps = [Image.new("RGB", (size*ATLAS_COLUMNS,size*ATLAS_ROWS)) for _ in range(3)]
+    heat = Image.new("RGB", maps[0].size)
     for i,(base,h,rough,metal) in enumerate(samples):
         lum = np.clip(1.0 + .29 * h, .49, 1.44)
         color = np.array(base) * lum[...,None]
@@ -81,6 +86,32 @@ def atlas():
         norm /= np.linalg.norm(norm,axis=2,keepdims=True)
         orm = np.stack((np.ones_like(h), (rough - .09*h).clip(.12,1),
                         np.full_like(h,metal)),axis=2)
+        tile_name = TILES[i]
+        if tile_name in ("iron", "brass"):
+            # Oxide interrupts the metal reflection. Drift in the hammered
+            # surface stays broad enough to read on a tool head or a bowl.
+            bare, oxide = (([161,163,159], [93,75,61]) if tile_name == "iron"
+                           else ([195,163,113], [118,106,84]))
+            tarnish = np.clip((broad + .14*grain - .04) * 2.25, 0, 1)
+            tarnish = tarnish*tarnish*(3-2*tarnish)
+            color = (np.array(bare)*(1-tarnish[...,None]) + np.array(oxide)*tarnish[...,None])
+            color *= (.97 + .045*grain)[...,None]
+            orm[...,1] = .46 + .32*tarnish + .025*grain
+            orm[...,2] = .94 - .86*tarnish
+        if tile_name == "ember":
+            # Only open fissures show hot carbon through the charred crust.
+            distances = []
+            for cx,cy in rng.random((17,2)):
+                du = (x - cx + .04*broad + .5) % 1 - .5
+                dv = (y - cy + .035*grain + .5) % 1 - .5
+                distances.append(np.hypot(du, dv*.8))
+            nearest = np.partition(distances, 1, axis=0)
+            crack = np.exp(-((nearest[1]-nearest[0])/.012)**2) * np.clip(.64+broad,0,1)
+            crust = np.array([72,64,56]) * (1 + .5*broad[...,None])
+            color = crust + crack[...,None]*[124,53,12]
+            orm[...,1] = .94 - .06*crack
+            glow = Image.fromarray((crack[...,None]*[244,107,30]).astype("uint8"))
+            heat.paste(glow, (size*(i%ATLAS_COLUMNS), size*(i//ATLAS_COLUMNS)))
         for sheet, pixels in zip(maps, [color,(norm*.5+.5)*255,orm*255]):
             sheet.paste(Image.fromarray(pixels.clip(0,255).astype("uint8")),
                         (size*(i%4),size*(i//4)))
@@ -132,7 +163,7 @@ def atlas():
     cloth = np.asarray(maps[0].crop((*tile, tile[0]+size, tile[1]+size)))
     faded = np.asarray(mark)[...,None] / 255 * (.71 + .35*broad + .16*grain)[...,None]
     maps[0].paste(Image.fromarray((cloth + (np.array([91,68,47])-cloth)*faded).astype("uint8")), tile)
-    return maps
+    return [*maps, heat.resize((heat.width//2, heat.height//2), Image.Resampling.BOX)]
 
 
 def vec(p):
@@ -345,13 +376,19 @@ def brazier():
                [.025,.025,.034],"iron")
     rng=np.random.default_rng(93)
     for i in range(14):
-        a=i*2.40
+        a=i*2.40+rng.uniform(-.13,.13)
         rr=.214*math.sqrt(i/13)
         px,pz=rr*math.cos(a),rr*math.sin(a)
         p=vec([px,.19+.018*rng.random(),pz])
-        hue=swatch("d75f32") if i%4==0 else swatch("a69b90")
+        yaw=rng.uniform(0,TAU)
+        turn=np.array([[math.cos(yaw),0,-math.sin(yaw)],[0,1,0],[math.sin(yaw),0,math.cos(yaw)]])
+        stretch=vec([rng.uniform(.96,1.25),rng.uniform(.74,1.12),rng.uniform(.75,1)])
+        def lump(q,angle,row):
+            q[1]+=.011*math.sin(angle+.6*row)
+            return p+turn @ (q*stretch)
+        hue=WHITE if i%4==0 else swatch("a69b90")
         m.loft([(.03,.029,-.029),(.049,.057,.001),(.046,.050,.026),(.014,.018,.043)],
-               "ash" if i%4 else "paper",hue,7,lambda q,a,j:q+p)
+               "ash" if i%4 else "ember",hue,7,lump)
     return m
 
 
@@ -581,7 +618,7 @@ def export(models):
         doc["accessors"].append(entry)
         return len(doc["accessors"])-1
     for i,sheet in enumerate(atlas()):
-        name=["HouseholdColor","HouseholdRelief","HouseholdORM"][i]
+        name=["HouseholdColor","HouseholdRelief","HouseholdORM","HouseholdEmbers"][i]
         file=OUT.with_name("household_"+name+".png")
         file.parent.mkdir(parents=True,exist_ok=True)
         sheet.save(file,optimize=True)
@@ -591,11 +628,14 @@ def export(models):
                        "pbrMetallicRoughness":{"baseColorTexture":{"index":0},
                                               "metallicRoughnessTexture":{"index":2}},
                        "normalTexture":{"index":1,"scale":.52}}]
+    doc["materials"].append(dict(doc["materials"][0], name="Coal brazier",
+                                 emissiveTexture={"index":3}, emissiveFactor=[1,1,1]))
     for i,(name,model) in enumerate(models.items()):
         attrs={key:accessor(values,"<f4",shape) for key,values,shape in
                zip(("POSITION","NORMAL","TEXCOORD_0","COLOR_0"),model.attrs,("VEC3","VEC3","VEC2","VEC3"))}
         doc["nodes"].append({"name":name,"mesh":i})
-        doc["meshes"].append({"name":name,"primitives":[{"attributes":attrs,"indices":accessor(model.indices,"<u4","SCALAR"),"material":0}]})
+        doc["meshes"].append({"name":name,"primitives":[{"attributes":attrs,"indices":accessor(model.indices,"<u4","SCALAR"),
+                                                         "material":1 if name=="Brazier" else 0}]})
     doc["buffers"]=[{"byteLength":len(blob)}]
     packed=json.dumps(doc,separators=(",",":")).encode()
     packed+=b" "*(-len(packed)%4)
