@@ -2,6 +2,7 @@ extends RefCounted
 ## 临川的造石、立木和沿街门面。砖石行与桥拱各自一次成面，不给行人增添碰撞。
 const K = preload("res://scripts/world/kit.gd")
 const Assets = preload("res://scripts/world/assets.gd")
+const MarketFittings = preload("res://scripts/world/market_fittings.gd")
 const House = preload("res://scripts/world/home_house.gd")
 
 static var _ashlar: BaseMaterial3D
@@ -196,41 +197,8 @@ static func shopfront(parent: Node3D, id: String, w: float, d: float, h: float) 
 		var bracket := K.node(n, Vector3(x, h - 0.53, front + 0.18))
 		K.box(bracket, Vector3(0.16, 0.66, 0.15), K.WOOD, Vector3(0, 0.03, 0.10), Vector3(-35, 0, 0))
 		K.box(bracket, Vector3(0.30, 0.13, 0.64), K.WOOD_LIGHT, Vector3(0, 0.29, 0.23))
-	if id in ["rice_shop","market","grocery","bookshop"]:
-		var tint: Color = {"rice_shop":Color("#b19b73"),"market":Color("#75806c"),"grocery":Color("#91816d"),"bookshop":Color("#75848a")}[id]
-		var cloth := K.mat(tint, 0.98).duplicate() as BaseMaterial3D
-		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var span := w * 0.58
-		var z0 := front + 0.37
-		# 两侧斜杆撑住雨布，檐头车缝沉出很浅的弧。
-		for side in [-1.0, 1.0]:
-			K.box(n, Vector3(0.065, 0.065, 1.40), K.WOOD, Vector3(side * span / 2.0, h - 0.52, z0 + 0.55), Vector3(17, 0, 0))
-		# 一整匹篷布系在两端，中腰渐垂。前缘是折回的短布帘。
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var columns := 24
-		for i in columns + 1:
-			var t := float(i) / columns
-			var x := span * (t - 0.5)
-			var sag := sin(PI * t)
-			var pleat := sin(t * TAU * 3.0 + 0.38) * sag
-			var front_height := h - 0.614 - 0.105 * sag + 0.023 * pleat
-			var rim_z := z0 + 1.133 + 0.023 * pleat
-			for point in [Vector3(x, h - 0.27 - 0.055 * sag, z0 - 0.1),
-					Vector3(x, h - 0.49 - 0.12 * sag + 0.013 * pleat, z0 + 0.54),
-					Vector3(x, front_height, rim_z), Vector3(x, front_height - 0.019, rim_z + 0.004),
-					Vector3(x, front_height - 0.140 - 0.018 * sag, rim_z - 0.015)]:
-				surface.add_vertex(point)
-		for col in columns:
-			for row in 4:
-				var start := col * 5 + row
-				for idx in [start, start + 5, start + 1, start + 5, start + 6, start + 1]:
-					surface.add_index(idx)
-		surface.generate_normals()
-		var canopy := MeshInstance3D.new()
-		canopy.mesh = surface.commit()
-		canopy.material_override = cloth
-		n.add_child(canopy)
+	if MarketFittings.CANVAS.has(id):
+		MarketFittings.awning(n, id, w * 0.58, Vector3(0, h - 0.30, front + 0.27))
 	House.finish_joinery(n)
 
 ## 残墙保留真实受力位置；残砖压在墙脚，木柱和穿枋坐在残留墙段上。

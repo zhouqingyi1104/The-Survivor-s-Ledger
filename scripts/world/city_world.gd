@@ -6,6 +6,7 @@ extends Node3D
 signal arrived(place: String)
 
 const K = preload("res://scripts/world/kit.gd")
+const MarketFittings = preload("res://scripts/world/market_fittings.gd")
 const Craft = preload("res://scripts/world/building_craft.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 const YardMaterials = preload("res://scripts/world/yard_materials.gd")
@@ -164,6 +165,8 @@ func _building(id: String) -> void:
 		d = size.z
 		var hall := Arch.hall(root, Vector3.ZERO, 0, w, d, h, ["back", "left", "right"], id not in ["builder","market"])
 		Craft.shopfront(root, id, w, d, h)
+		if id == "grocery":
+			MarketFittings.grocer_rack(root, d)
 		if id == "temple":
 			var shrine_wall := K.node(hall.node, Vector3(0, 0, -d / 2.0 + 0.27))
 			for wing in [-1, 1]:
@@ -293,6 +296,8 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 	match id:
 		"rice_shop":
 			Props.rice_sacks(root, Vector3(-1.8, 0, front), 9)
+			MarketFittings.rice_counter(root, Vector3(1.67, 0, front - 0.08))
+			MarketFittings.rice_store(root, d)
 		"market":
 			for k in 3:
 				var stall := K.node(root, Vector3(-2.05 + k * 2.0, 0, front))
@@ -320,10 +325,7 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 			fire.scale = Vector3.ONE * 1.36
 			K.light(hearth, Color("#f89558"), 0.95, 4.0, Vector3.UP * 1.09)
 		"pharmacy":
-			K.box(root, Vector3(2.5, 1.8, 0.5), K.WOOD, Vector3(0, 0.9, -d / 2.0 + 0.5))
-			for r in 4:
-				for c in 6:
-					K.box(root, Vector3(0.36, 0.36, 0.04), K.WOOD_LIGHT, Vector3(-1.0 + c * 0.4, 0.3 + r * 0.42, -d / 2.0 + 0.76))
+			MarketFittings.dispensary(root, d)
 		"bookshop":
 			var counter := K.node(root, Vector3(0, 0, front))
 			for x in [-1.69, 1.69]:
