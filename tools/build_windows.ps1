@@ -146,6 +146,8 @@ try {
 	$playerRelease = $Mode -eq 'release' -and $Preset -ceq 'Windows Desktop'
 	if ($playerRelease) {
 		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck
+		. (Join-Path $PSScriptRoot 'windows_integrity.ps1')
+		Install-LedgerIntegrityLauncher -Stage $stage -GameName '劫余录'
 	}
 	$modeText = if ($Mode -eq "portable") {
 		"这是便携试玩包，使用开发引擎作为运行时，体积较大。"
@@ -153,6 +155,9 @@ try {
 		"这是通过 Godot 导出模板生成的 Windows 试玩包。"
 	}
 	$packText = if ($embedded) { "资源已嵌入 exe。" } else { "请保持 exe 和同名 pck 在同一文件夹。" }
+	if ($playerRelease) {
+		$packText = "请保留完整的 runtime 文件夹。启动时会离线校验引擎和资源。如果提示校验失败，请从原下载渠道重新解压完整包。"
+	}
 	# 档案落点跟 Game.res_is_readonly 走：便携包的运行时不是导出模板，res:// 是本文件夹，能写就写在这里
 	$memoryText = if ($Mode -eq "portable") {
 		"前世档案 Memory.md 写在本文件夹里；本文件夹不可写时改写到上面那个目录。"
@@ -225,7 +230,7 @@ $memoryText
 		throw
 	}
 	$exe = Join-Path $out "劫余录.exe"
-	$pck = Join-Path $out "劫余录.pck"
+	$pck = if ($playerRelease) { Join-Path $out 'runtime/劫余录.pck' } else { Join-Path $out '劫余录.pck' }
 	Write-Host "做好：$exe（$([math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 1)) MB）"
 	if ($hasPck) { Write-Host "       $pck（$([math]::Round((Get-Item -LiteralPath $pck).Length / 1MB, 1)) MB）" }
 	if ($oldMoved) { Write-Host "原输出完整保留在：$backup" }

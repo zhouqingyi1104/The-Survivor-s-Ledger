@@ -110,7 +110,12 @@ try {
     & powershell.exe @builderArgs
     if ($LASTEXITCODE -ne 0) { throw "$Mode 包构建失败（退出码 $LASTEXITCODE）。" }
     $package = Join-Path $source 'build/windows'
-    foreach ($name in @('劫余录.exe', '劫余录.pck', '读我.txt', '字体许可.txt')) {
+    # Historical revisions use their own builder and store the pack next to the engine.
+    $guarded = $Mode -eq 'release' -and (Test-Path -LiteralPath (Join-Path $source 'tools/windows_integrity.ps1') -PathType Leaf)
+    $requiredFiles = @('劫余录.exe', '读我.txt', '字体许可.txt')
+    if ($guarded) { $requiredFiles += @('runtime/劫余录.exe', 'runtime/劫余录.pck') }
+    else { $requiredFiles += '劫余录.pck' }
+    foreach ($name in $requiredFiles) {
         $item = Join-Path $package $name
         if (-not (Test-Path -LiteralPath $item -PathType Leaf) -or (Get-Item -LiteralPath $item).Length -eq 0) { throw "包文件缺失或为空：$name" }
     }

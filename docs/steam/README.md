@@ -30,6 +30,8 @@
 
 ## Windows 单 depot 上传
 
+使用当前受保护的 Windows release 时，Steam 启动项仍为根目录 `劫余录.exe`，默认参数留空。完整上传 `runtime/` 及根目录随包文件。上传前用 `tools/test_windows_release.ps1 -PackageDir <候选目录> -Only integrity` 验证这个入口。启动器执行本地完整性检查；Steam 所有权验证须另行接入并在客户端验收。下述目录清单记录早期候选包。
+
 候选生成在本机 `build/steam-ea-20261120/windows/`。相邻的 `steam-upload/` 内，`The-Survivors-Ledger_windows_x64_c5a7deb.zip` 是该目录的无外层文件夹压缩包，`upload-receipt.json` 记录来源与指纹。客户端根目录包含 `劫余录.exe`、`劫余录.pck`、`字体许可.txt`、`读我.txt`、`构建来源.txt` 和 `package-provenance.json`。Godot 及所含开源组件的许可地址在读我内。QA 输出和商店草稿留在 depot 外。[字体许可](../../assets/fonts/LICENSES.txt)
 
 在目标应用配置 Windows x64 depot，并核对该 depot 属于预期的基础包。启动项使用 Windows 可执行文件 `劫余录.exe`，安装位置相对于 depot 根目录，默认参数留空。后台若提供完整 depot 的 Web Uploads，可选择该 zip 并核对清单。首次完整构建不选择向既有基线合并少数文件的模式。[Steam 上传说明](https://partner.steamgames.com/doc/sdk/uploading) · [局部更新模式](https://partner.steamgames.com/doc/sdk/updating/partial_depot)

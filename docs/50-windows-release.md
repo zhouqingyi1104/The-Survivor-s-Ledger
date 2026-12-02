@@ -6,6 +6,12 @@
 
 Godot 的压缩脚本仍保留可分析的程序逻辑。当前使用官方预编译模板；启用 Godot 的 PCK 加密需要使用同一密钥自编译导出模板。[Godot PCK 加密说明](https://docs.godotengine.org/en/stable/engine_details/development/compiling/compiling_with_script_encryption_key.html)
 
+## 受保护的 Windows 启动入口
+
+双击包根目录的 `劫余录.exe`。它使用 Windows 自带的 .NET Framework 4.x，离线比对 `runtime/` 中每个运行文件的 SHA256。预期指纹编译进启动器。遇到文件修改、缺失或额外覆盖配置时，启动器会给出恢复提示并退出。玩家存档仍在原用户目录，校验不读取存档。完整性保护适用于从根目录启动器进入游戏；当前发行链尚未接入发行者签名或 Steam 购买授权。
+
+使用 `tools/test_windows_release.ps1 -PackageDir <干净包目录> -Only integrity` 可在隔离副本上验证玩家入口、正常标题渲染、资源改动与额外配置的拒绝行为。`-Only headless` 和 `-Only visual` 直接测试 QA 副本中的引擎。开发用 portable 和控制台预设沿用原布局。下文记录此前版本的目录与实测结果。
+
 状态：首版已实现，候选包定向验收完成。承接优化路线图 C2；2026-11-05 用户已明确批准下载并启用官方同版本模板。最终提交包的来源与验收结果另随包记录，不将候选对象或本地结果当作 CI/正式发行/玩家验收。
 
 ## 玩家得到什么

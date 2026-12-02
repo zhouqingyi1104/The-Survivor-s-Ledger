@@ -69,7 +69,7 @@ function Check-NoExport {
     Check (-not ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('--export-'))) 'invalid dependency reached exporter'
 }
 try {
-    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1')) {
+    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1', 'windows_integrity.ps1', 'windows_launcher.cs', 'windows_launcher_resources.cs')) {
         Copy-Item -LiteralPath (Join-Path $repo "tools/$name") -Destination (Join-Path $fixture "tools/$name")
     }
     Copy-Item -LiteralPath (Join-Path $repo 'export_presets.cfg') -Destination (Join-Path $fixture 'export_presets.cfg')
@@ -98,7 +98,7 @@ class FakeGodot {
    if (release && scenario != "invalid_pack") File.Copy(Path.Combine(args[Array.IndexOf(args, "--path") + 1], "release-fixture.pck"), Path.ChangeExtension(target, ".pck"));
    else File.WriteAllText(release ? Path.ChangeExtension(target, ".pck") : target, "NEW_PCK");
   }
-  if (release && scenario != "missing_exe") File.WriteAllText(target, "NEW_RELEASE_EXE");
+  if (release && scenario != "missing_exe") File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location, target);
   if (release) File.WriteAllText(Path.Combine(Path.GetDirectoryName(target), "accesskit.x86_64.dll"), "NEW_ACCESSKIT");
   return 0;
  }
@@ -108,7 +108,7 @@ class FakeGodot {
     [IO.File]::WriteAllText($fakeCs, $fakeSource)
     $godot = Join-Path $fixture 'tools/godot/Godot_v4.7.2-stable_win64_console.exe'
     $csc = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
-    & $csc /nologo /target:exe "/out:$godot" $fakeCs
+    & $csc /nologo /target:exe /platform:x64 "/out:$godot" $fakeCs
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile isolated fake exporter' }
     [IO.File]::WriteAllText((Join-Path $fixture 'tools/godot/Godot_v4.7.2-stable_win64.exe'), 'PORTABLE_RUNTIME')
     $env:APPDATA = Join-Path $fixture 'appdata'
@@ -154,19 +154,22 @@ class FakeGodot {
             }
             'release' {
                 Check ((Build 'ok' 'release') -eq 0) "release fixture export failed: $script:lastOutput"
-                Check ([IO.File]::ReadAllText((Join-Path $script:out '劫余录.exe')) -eq 'NEW_RELEASE_EXE') 'release exe incorrect'
-                Check ((Get-FileHash -LiteralPath (Join-Path $script:out '劫余录.pck')).Hash -eq (Get-FileHash -LiteralPath $fixturePck).Hash) 'release pck incorrect'
-                Check ([IO.File]::ReadAllText((Join-Path $script:out 'accesskit.x86_64.dll')) -eq 'NEW_ACCESSKIT') 'release sidecar lost'
+                $engineHash = (Get-FileHash -LiteralPath $godot).Hash
+                Check ((Get-FileHash -LiteralPath (Join-Path $script:out '劫余录.exe')).Hash -ne $engineHash) 'player entry point is missing its verifier'
+                Check ((Get-FileHash -LiteralPath (Join-Path $script:out 'runtime/劫余录.exe')).Hash -eq $engineHash) 'release exe incorrect'
+                Check ((Get-FileHash -LiteralPath (Join-Path $script:out 'runtime/劫余录.pck')).Hash -eq (Get-FileHash -LiteralPath $fixturePck).Hash) 'release pck incorrect'
+                Check ([IO.File]::ReadAllText((Join-Path $script:out 'runtime/accesskit.x86_64.dll')) -eq 'NEW_ACCESSKIT') 'release sidecar lost'
                 Check ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('VERIFIED_TEMPLATE=')) 'release did not receive isolated verified template'
                 $packageManifest = Get-Content -LiteralPath (Join-Path $script:out 'package-provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
                 Check ($packageManifest.mode -eq 'release' -and $packageManifest.template.version -eq '4.7.2.stable') 'package provenance lost release mode/template version'
-                Check (@($packageManifest.files | Where-Object { $_.path -eq 'accesskit.x86_64.dll' -and $_.sha256 -eq (Get-FileHash -LiteralPath (Join-Path $script:out 'accesskit.x86_64.dll') -Algorithm SHA256).Hash.ToLowerInvariant() }).Count -eq 1) 'package provenance lost sidecar hash'
+                $sidecar = 'runtime/accesskit.x86_64.dll'
+                Check (@($packageManifest.files | Where-Object { $_.path -eq $sidecar -and $_.sha256 -eq (Get-FileHash -LiteralPath (Join-Path $script:out $sidecar) -Algorithm SHA256).Hash.ToLowerInvariant() }).Count -eq 1) 'package provenance lost sidecar hash'
                 Check ((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $script:out '读我.txt')).Contains('导出模板')) 'release readme incorrect'
                 Check ((Build 'missing_pck' 'release' 'Windows Desktop (console)') -eq 0) 'embedded release without pck rejected'
                 Check (-not (Test-Path -LiteralPath (Join-Path $script:out '劫余录.pck'))) 'old pck leaked into embedded release'
                 Check ((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $script:out '读我.txt')).Contains('资源已嵌入')) 'embedded readme incorrect'
                 Check ((Build 'ok' 'auto') -eq 0) 'auto with verified template failed'
-                Check ([IO.File]::ReadAllText((Join-Path $script:out '劫余录.exe')) -eq 'NEW_RELEASE_EXE') 'auto with template used portable'
+                Check ((Get-FileHash -LiteralPath (Join-Path $script:out 'runtime/劫余录.exe')).Hash -eq $engineHash) 'auto with template used portable'
                 Check (@(Get-ChildItem -LiteralPath (Split-Path $script:out) -Directory -Filter "$activeCase.previous-*").Count -eq 3) 'previous outputs lost across mode switches'
             }
             'template-validation' {

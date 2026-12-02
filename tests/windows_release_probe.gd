@@ -129,7 +129,7 @@ func _start() -> void:
 			return
 		if not _roundtrip(game, "post"):
 			return
-		print("[windows_release_probe] HEADLESS PASS: template/release/offline; difficulty wave multipliers 0.85/1/3.6/4.1 and day11 counts 20/24/86/98; 20 tables; 59 textures/57 atlas; 2 fonts actual 400/700; 2 OFL; 72 events/60 active/49 new; first-day 08:00 offline decision resolved; 07:30 departure/08:30 arrival/09:30 return; saved remaining travel; default save roundtrip; Memory=user://")
+		print("[windows_release_probe] HEADLESS PASS: template/release/offline; difficulty wave multipliers 0.85/1/3.6/4.1 and day11 counts 20/24/86/98; release table inventory; 59 textures/57 atlas; 2 fonts actual 400/700; 2 OFL; 72 events/60 active/49 new; first-day 08:00 offline decision resolved; 07:30 departure/08:30 arrival/09:30 return; saved remaining travel; default save roundtrip; Memory=user://")
 	else:
 		if not await _visual(game):
 			return
@@ -181,13 +181,27 @@ func _resources() -> bool:
 		weight_rids.append(rids[0])
 	if not _require(seen.size() == 2 and weight_rids[0] != weight_rids[1], "two embedded fonts and distinct weight RIDs required"):
 		return false
-	var license_path := OS.get_executable_path().get_base_dir().path_join("字体许可.txt")
+	var package_dir := OS.get_executable_path().get_base_dir()
+	if package_dir.get_file() == "runtime":
+		package_dir = package_dir.get_base_dir()
+	var license_path := package_dir.path_join("字体许可.txt")
 	if not _require(FileAccess.file_exists(license_path), "adjacent font license missing"):
 		return false
 	var license_text := FileAccess.get_file_as_string(license_path)
 	if not _require(license_text.count("SIL OPEN FONT LICENSE Version 1.1") == 2 and "LXGW" in license_text and "Google" in license_text, "two complete OFL font licenses missing"):
 		return false
-	if not _require(data.TABLES.size() == 20, "unexpected data table inventory"):
+	var expected_tables := ["items", "shops", "facilities", "roles", "talents", "recipes", "crops",
+		"devices", "map_points", "waves", "weather", "omens", "wishes", "events", "clues",
+		"furniture", "difficulty", "challenge", "companions", "chores"]
+	var version := str(ProjectSettings.get_setting("application/config/version")).split(".")
+	if int(version[0]) > 0 or int(version[1]) >= 12:
+		expected_tables.append("hundred_days")
+	if int(version[0]) > 0 or int(version[1]) >= 13:
+		expected_tables.append("side_cases")
+	var actual_tables: Array = data.TABLES.duplicate()
+	expected_tables.sort()
+	actual_tables.sort()
+	if not _require(actual_tables == expected_tables, "unexpected data table inventory"):
 		return false
 	for table_name in data.TABLES:
 		var path := "res://data/%s.json" % table_name

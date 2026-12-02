@@ -98,6 +98,13 @@ if ($Mode -eq 'release') {
     if ([IO.File]::ReadAllText((Join-Path $TemplatesDir 'icudt_godot.dat')) -ne 'MOCK_ICU') { exit 13 }
     $template = Get-Content -LiteralPath (Join-Path $TemplatesDir 'provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     Copy-Item -LiteralPath (Join-Path $TemplatesDir 'accesskit.x86_64.dll') -Destination $out
+    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'windows_integrity.ps1')) {
+        $runtimeDir = New-Item -ItemType Directory -Path (Join-Path $out 'runtime')
+        foreach ($name in @('劫余录.exe', '劫余录.pck', 'accesskit.x86_64.dll')) {
+            Move-Item -LiteralPath (Join-Path $out $name) -Destination $runtimeDir.FullName
+        }
+        [IO.File]::WriteAllText((Join-Path $out '劫余录.exe'), 'GUARDED_LAUNCHER')
+    }
     [IO.File]::WriteAllText((Join-Path $out 'template-path.txt'), $TemplatesDir)
 }
 $files = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object {
@@ -169,6 +176,16 @@ $files = @(Get-ChildItem -LiteralPath $out -File | ForEach-Object {
                 Check (@($packageManifest.files | Where-Object {$_.path -eq 'accesskit.x86_64.dll'}).Count -eq 1) 'provenance omits copied release sidecar'
                 Check ((Get-Content -LiteralPath (Join-Path $script:out '构建来源.txt') -Raw -Encoding UTF8).Contains('release')) 'human provenance omits release mode'
                 Check (Test-Path -LiteralPath (Join-Path $script:templates 'windows_release_x86_64.exe')) 'clean build deleted original template'
+                [IO.File]::WriteAllText((Join-Path $fixture 'tools/windows_integrity.ps1'), '# Fixture for the guarded package layout')
+                & git -C $fixture add tools/windows_integrity.ps1
+                Commit-Fixture 'guarded release layout'
+                Check ((Run 'HEAD' 'release') -eq 0) "guarded clean release fixture failed: $script:lastOutput"
+                Check ([IO.File]::ReadAllText((Join-Path $script:out '劫余录.exe')) -ceq 'GUARDED_LAUNCHER') 'clean build lost guarded entry point'
+                $manifest = Get-Content -LiteralPath (Join-Path $script:out 'package-provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+                foreach ($name in @('runtime/劫余录.exe', 'runtime/劫余录.pck', 'runtime/accesskit.x86_64.dll')) {
+                    $expected = (Get-FileHash -LiteralPath (Join-Path $script:out $name)).Hash
+                    Check (@($manifest.files | Where-Object { $_.path -ceq $name -and $_.sha256 -eq $expected }).Count -eq 1) "guarded provenance missing or incorrect: $name"
+                }
             }
             'rejected-source' {
                 New-Item -ItemType Directory -Path (Join-Path $fixture 'nested') | Out-Null
