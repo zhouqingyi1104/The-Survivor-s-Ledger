@@ -14,75 +14,68 @@ const EAVE := 0.8
 static func roof(parent: Node3D, w: float, d: float, rise: float, base: Vector3, material: Material, eave := EAVE, tile_mat: Material = null) -> Node3D:
 	var r := K.node(parent, base)
 	K.prism(r, Vector3(d + eave * 2, rise, w + eave * 2), material, Vector3(0, rise / 2.0, 0), Vector3(0, 90, 0))
-	tiles(r, w + eave * 2, d / 2.0 + eave, rise, tile_mat if tile_mat != null else HomeHouse.roof_tiles())
-	# 屋脊与两端起翘
-	K.box(r, Vector3(w + eave * 2 + 0.3, 0.2, 0.28), material, Vector3(0, rise + 0.05, 0))
-	for sx in [-1, 1]:
-		K.box(r, Vector3(0.5, 0.18, 0.26), material, Vector3(sx * (w / 2.0 + eave + 0.25), rise + 0.2, 0), Vector3(0, 0, sx * -35))
+	var clay := tile_mat if tile_mat != null else HomeHouse.roof_tiles()
+	tiles(r, w + eave * 2, d / 2.0 + eave, rise, clay)
+	_ridge_caps(r, w + eave * 2, rise, clay)
 	# 檐口一道深色瓦当线
 	for sz in [-1, 1]:
 		K.box(r, Vector3(w + eave * 2, 0.08, 0.12), K.ROOF_EDGE, Vector3(0, 0.02, sz * (d / 2.0 + eave - 0.05)))
 	return r
 
 
-## 一条瓦垄包含上下压茬的筒瓦、板瓦与露在屋檐的胎口。两坡一次实例化。
-static func tiles(parent: Node3D, length: float, half_depth: float, rise: float, material: Material) -> MultiMeshInstance3D:
-	var runs := maxi(1, roundi(length / 0.33))
-	var rows := clampi(roundi(half_depth / 0.68), 1, 5)
-	var width := length / runs
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# 半圆瓦垄与浅弧瓦沟共用连续法线；檐口截面仍保留硬边。
-	var section := PackedVector2Array([Vector2(0, 0.069), Vector2(0.105, 0.058), Vector2(0.20, 0.028),
-		Vector2(0.29, 0.010), Vector2(0.50, 0.003), Vector2(0.71, 0.010),
-		Vector2(0.80, 0.028), Vector2(0.895, 0.058), Vector2(1, 0.069)])
-	var slopes := PackedFloat32Array()
-	for i in section.size():
-		var derivative := 0.0
-		if i > 0 and i < section.size() - 1:
-			var tangent := section[i + 1] - section[i - 1]
-			derivative = tangent.y / (width * tangent.x)
-		slopes.append(derivative)
-	for row in rows:
-		var near := float(row) / rows
-		var far := float(row + 1) / rows
-		var bottom := Vector2(near * half_depth, near * rise + 0.055 + 0.075 * pow(1.0 - near, 5))
-		var top := Vector2(far * half_depth, far * rise + 0.030 + 0.075 * pow(1.0 - far, 5))
-		for j in section.size() - 1:
-			var a := section[j]
-			var b := section[j + 1]
-			for st: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
-				var profile := a.lerp(b, st.x)
-				var along := bottom.lerp(top, st.y)
-				surface.set_normal(Vector3(-slopes[j + int(st.x)], 1.0, -rise / half_depth).normalized())
-				surface.set_uv(Vector2(0.039 + profile.x * 0.044, 0.870 + st.y * 0.060))
-				surface.add_vertex(Vector3(profile.x * width, along.y + profile.y, along.x))
-			if row > 0:
-				continue # 压茬背面埋在下片瓦中，仅为外檐封胎口。
-			for st: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
-				var profile := a.lerp(b, st.x)
-				surface.set_normal(Vector3.FORWARD)
-				surface.set_uv(Vector2(0.039 + profile.x * 0.044, 0.93 + st.y * 0.01))
-				surface.add_vertex(Vector3(profile.x * width, bottom.y + profile.y - (1.0 - st.y) * 0.028, bottom.x))
-	surface.generate_tangents()
-	surface.index()
+## 脊瓦横跨两坡。一端收口插入下一块，檐端一节沿原屋脊略微起翘。
+static func _ridge_caps(parent: Node3D, length: float, rise: float, material: Material) -> void:
+	var count := maxi(2, roundi((length + 0.30) / 0.37))
+	var span := (length + 0.30) / count
+	var rings := [Vector2(-span * 0.5 - 0.02, 0.102), Vector2(span * 0.5 - 0.024, 0.119),
+			Vector2(span * 0.5 + 0.01, 0.124), Vector2(span * 0.5 + 0.01, 0.101)]
+	var tile := SurfaceTool.new()
+	tile.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring in rings.size() - 1:
+		for segment in 10:
+			for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
+				var angle := (segment + corner.x) * PI / 10.0
+				var k := ring + int(corner.y)
+				var section: Vector2 = rings[k]
+				var radial := Vector3(0, sin(angle), cos(angle))
+				tile.set_normal(Vector3.RIGHT if ring == 2 else radial)
+				tile.set_color(Color("#918b82") if ring == 2 else Color.WHITE)
+				tile.set_uv(HomeHouse.TILE_CROPS[1] + Vector2(0.022 * angle / PI, 0.039 * k / 3.0))
+				tile.add_vertex(Vector3.RIGHT * section.x + radial * section.y)
+	tile.generate_tangents()
+	tile.index()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = surface.commit()
-	mm.instance_count = runs * 2
-	for side in 2:
-		var turn := Basis(Vector3.UP, PI * side)
-		for i in runs:
-			var index := side * runs + i
-			mm.set_instance_transform(index, Transform3D(turn, turn * Vector3(i * width - length / 2.0, 0, -half_depth)))
-			var shade := 0.66 + 0.014 * (hash(Vector2i(i, side)) % 6)
-			mm.set_instance_color(index, Color(shade * 0.96, shade, shade))
+	mm.mesh = tile.commit()
+	mm.instance_count = count + 2
+	for i in mm.instance_count:
+		var end := signi(2 * i - count - 1)
+		var terminal := mini(i, count + 1 - i)
+		var lift := 0.11 if terminal == 0 else (0.032 if terminal == 1 else 0.0)
+		var angle := 25.0 if terminal == 0 else (10.0 if terminal == 1 else 0.0)
+		var center := Vector3((i - (count + 1) * 0.5) * span, rise + lift, 0)
+		var turn := Basis(Vector3.BACK, end * deg_to_rad(angle))
+		if end < 0:
+			turn *= Basis(Vector3.UP, PI)
+		mm.set_instance_transform(i, Transform3D(turn, center))
+		mm.set_instance_color(i, HomeHouse.TILE_DYES[posmod(hash(i), HomeHouse.TILE_DYES.size())])
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = mm
 	batch.material_override = material
 	parent.add_child(batch)
-	return batch
+
+
+## 双坡从屋脊向檐口铺，轴线与下面的三棱屋面相同。
+static func tiles(parent: Node3D, length: float, half_depth: float, rise: float, material: Material) -> Node3D:
+	var crown := K.node(parent, Vector3.UP * (rise + 0.037))
+	var pitch := atan2(rise, half_depth)
+	var slopes: Array[Transform3D] = []
+	for side in 2:
+		var turn := Basis(Vector3.UP, PI * side) * Basis(Vector3.RIGHT, pitch)
+		slopes.append(Transform3D(turn, Vector3.ZERO))
+	HomeHouse.lay_tiles(crown, length, Vector2(half_depth, rise).length(), material, slopes, 0.060)
+	return crown
 
 
 ## 马头墙：山墙在屋顶上方阶梯状升起，每阶压一道黛瓦。x 是山墙所在位置，d 是进深。

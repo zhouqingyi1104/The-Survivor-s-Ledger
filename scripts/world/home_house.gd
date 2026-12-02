@@ -16,6 +16,10 @@ const TIMBER := Color("#654833")
 const TRIM := Color("#89694d")
 const PLASTER := Color("#d1c3a7")
 const PAPER := Color("#e6dac4")
+# 取原扫描中四块避开苔斑和旧接缝的瓦身，每两块分给板瓦与盖瓦。
+const TILE_CROPS := [Vector2(0.296, 0.120), Vector2(0.242, 0.895),
+		Vector2(0.274, 0.082), Vector2(0.596, 0.374)]
+const TILE_DYES := [Color("#b8bcbd"), Color("#cbccc7"), Color("#aab1b1"), Color("#c6bdb0")]
 static var _finishes := {}
 
 
@@ -178,19 +182,31 @@ static func build_platform(room: Node3D, plan: PackedVector2Array, kitchen: bool
 ## 木板、门框与灰瓦有各自的裁片 UV；共用已有的扫描色图、切线法线与粗糙度。
 static func _mapped(id: String) -> BaseMaterial3D:
 	if not _finishes.has(id):
-		var m := Assets.pbr_unique(id)
-		if m == null:
-			m = K.unique_mat(Color.WHITE)
+		var m: BaseMaterial3D
+		if id == "grey_roof_tiles":
+			# 模型有瓦缝和压茬。截取瓦身的颜色、陶胎孔隙与原始红通道 AO，
+			# 粗糙度按未施釉的灰陶设置，避免把扫描图的半亮表面铺满整个屋顶。
+			var clay := StandardMaterial3D.new()
+			clay.albedo_texture = preload("res://assets/third_party/polyhaven/textures/grey_roof_tiles/grey_roof_tiles_diff.jpg")
+			clay.normal_enabled = true
+			clay.normal_texture = preload("res://assets/third_party/polyhaven/textures/grey_roof_tiles/grey_roof_tiles_nor.jpg")
+			clay.ao_enabled = true
+			clay.ao_texture = preload("res://assets/third_party/polyhaven/textures/grey_roof_tiles/grey_roof_tiles_arm.jpg")
+			clay.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			clay.roughness = 0.86
+			clay.metallic_specular = 0.24
+			clay.normal_scale = 0.22
+			m = clay
+		else:
+			m = Assets.pbr_unique(id)
+			if m == null:
+				m = K.unique_mat(Color.WHITE)
+			m.normal_scale = 0.55
 		m.uv1_triplanar = false
 		m.uv1_world_triplanar = false
 		m.uv1_scale = Vector3.ONE
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
-		m.normal_scale = 0.55
-		if id == "grey_roof_tiles":
-			# 瓦沟的起伏已有几何；只从扫描取陶胎的孔隙，免得背光时像金属波纹板。
-			m.normal_scale = 0.22
-			m.metallic_specular = 0.23
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_finishes[id] = m
 	return _finishes[id]
@@ -540,51 +556,81 @@ static func _slope(parent: Node3D, start: Vector3, width: float, run_z: float, p
 	var depth := run_z / cos(deg_to_rad(pitch))
 	K.box(roof, Vector3(width, 0.13, depth), base, Vector3(0, 0, depth * 0.5))
 	K.box(roof, Vector3(width + 0.04, 0.08, 0.15), base, Vector3(0, 0.01, depth - 0.05))
-	var cols := ceili(width / 0.29)
-	var rows := ceili(depth / 0.34)
+	var slopes: Array[Transform3D] = [Transform3D(Basis.IDENTITY, Vector3.UP * 0.094)]
+	lay_tiles(roof, width, depth, tiles, slopes)
+
+
+## 两组实例共用同一材质，便于整坡淡出。每片沿坡搭在下一片之上；
+## 筒瓦窄头朝脊，宽头伸出板瓦一小段，两道胎口互相错开。
+static func lay_tiles(parent: Node3D, width: float, depth: float, material: Material, slopes: Array[Transform3D], lift := 0.0) -> void:
+	var cols := maxi(1, roundi(width / 0.30))
+	var rows := maxi(1, ceili(depth / 0.33))
 	var tile_w := width / cols
 	var tile_d := depth / rows
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _clay_tile(tile_w, tile_d)
-	mm.instance_count = rows * cols
-	var index := 0
-	var slates := [Color("#a5aeae"), Color("#acb4b3"), Color("#a7afad"), Color("#afb5b1")]
-	for j in rows:
-		for i in cols:
-			var center := Vector3((i + 0.5) * tile_w - width * 0.5, 0.108, (j + 0.5) * tile_d)
-			mm.set_instance_transform(index, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-4.5)), center))
-			mm.set_instance_color(index, slates[hash(Vector2i(i, j)) % slates.size()])
-			index += 1
-	var batch := MultiMeshInstance3D.new()
-	batch.multimesh = mm
-	batch.material_override = tiles
-	roof.add_child(batch)
+	var poses := [[], []]
+	var dyes := [[], []]
+	var lap := Basis(Vector3.RIGHT, -atan2(0.024, tile_d))
+	for side in slopes.size():
+		for row in rows:
+			var along := (row + 0.5) / rows
+			for col in cols:
+				var kiln := hash(Vector3i(col, row, side))
+				var variant := posmod(kiln, 2)
+				var pos := Vector3((col + 0.5) * tile_w - width * 0.5, lift * pow(along, 5), along * depth)
+				poses[variant].append(slopes[side] * Transform3D(lap, pos))
+				dyes[variant].append(TILE_DYES[posmod(kiln >> 3, TILE_DYES.size())])
+	for variant in poses.size():
+		if poses[variant].is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _clay_tile(tile_w, tile_d, variant)
+		mm.instance_count = poses[variant].size()
+		for index in mm.instance_count:
+			mm.set_instance_transform(index, poses[variant][index])
+			mm.set_instance_color(index, dyes[variant][index])
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = mm
+		batch.material_override = material
+		parent.add_child(batch)
 
 
-## 凹形板瓦上搭一道筒瓦，顺坡壓茬；端口可见胎厚。整个坡面实例化同一块瓦。
-static func _clay_tile(width: float, depth: float) -> ArrayMesh:
+## 一片浅槽板瓦与盖住左侧接缝的一片筒瓦。檐口截面宽度与陶胎厚度分别建模。
+static func _clay_tile(width: float, depth: float, variant := 0) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var profile := PackedVector2Array([Vector2(0, 0.21), Vector2(0.10, 0.16), Vector2(0.18, 0.045),
-		Vector2(0.33, 0), Vector2(0.63, 0), Vector2(0.78, 0.045), Vector2(0.86, 0.16), Vector2(1, 0.21)])
-	for i in profile.size() - 1:
-		var a := profile[i]
-		var b := profile[i + 1]
-		var edge := b - a
-		var normal := Vector3(-edge.y, edge.x, 0).normalized()
-		for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
-			var p := a.lerp(b, corner.x)
-			surface.set_normal(normal)
-			surface.set_uv(Vector2(0.039 + p.x * 0.044, 0.870 + corner.y * 0.060))
-			surface.add_vertex(Vector3((p.x - 0.5) * width, p.y * width, (corner.y - 0.5) * (depth + 0.060)))
-		# 朝院的滴水露出暗色瓦口。
-		for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
-			var p := a.lerp(b, corner.x)
-			surface.set_normal(Vector3.BACK)
-			surface.set_uv(Vector2(0.039 + p.x * 0.044, 0.930 + corner.y * 0.01))
-			surface.add_vertex(Vector3((p.x - 0.5) * width, p.y * width - corner.y * 0.035, (depth + 0.060) * 0.5))
+	var pan := PackedVector2Array([Vector2(-0.50, 0.095), Vector2(-0.32, 0.027),
+		Vector2(-0.10, 0), Vector2(0.13, 0.003), Vector2(0.32, 0.034), Vector2(0.50, 0.095)])
+	var cap := PackedVector2Array([Vector2(-0.18, 0.096), Vector2(-0.15, 0.152),
+		Vector2(-0.085, 0.205), Vector2(0, 0.222), Vector2(0.085, 0.205),
+		Vector2(0.15, 0.152), Vector2(0.18, 0.096)])
+	_clay_strip(surface, pan, width, depth, false, TILE_CROPS[2 * variant])
+	_clay_strip(surface, cap, width, depth, true, TILE_CROPS[2 * variant + 1])
 	surface.generate_tangents()
 	surface.index()
 	return surface.commit()
+
+
+static func _clay_strip(surface: SurfaceTool, profile: PackedVector2Array, width: float, depth: float, cover: bool, crop: Vector2) -> void:
+	# 靠脊端在上片的阴影里，向檐端烧结的瓦缘稍厚。
+	const STATIONS := [0.0, 0.18, 1.0]
+	const FACE_TONE := [Color("#a4a4a0"), Color.WHITE, Color("#f6f2ea")]
+	const LIP := Color("#77736d")
+	for i in profile.size() - 1:
+		for face in 3: # 两段上表面，最前端另成一个断面。
+			for corner: Vector2 in [Vector2.ZERO, Vector2(1, 0), Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2(0, 1)]:
+				var k := i + int(corner.x)
+				var p := profile[k]
+				var station := mini(face + int(corner.y), 2)
+				var along: float = STATIONS[station]
+				var x := p.x * lerpf(0.76, 1.03, along) - 0.50 if cover else p.x
+				var z := (along - 0.5) * (depth + 0.034) + (0.035 if cover else 0.0)
+				var thickness := 0.022 if cover else 0.018
+				var y := p.y * width - (corner.y * thickness if face == 2 else 0.0)
+				var tangent := profile[mini(k + 1, profile.size() - 1)] - profile[maxi(k - 1, 0)]
+				surface.set_normal(Vector3(-tangent.y, tangent.x, 0).normalized() if face != 2 else Vector3.BACK)
+				surface.set_color(FACE_TONE[station] if face != 2 else LIP)
+				var u := inverse_lerp(profile[0].x, profile[-1].x, p.x)
+				surface.set_uv(crop + Vector2(0.028 * u, 0.042 * along + (0.004 * corner.y if face == 2 else 0.0)))
+				surface.add_vertex(Vector3(x * width, y, z))

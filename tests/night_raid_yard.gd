@@ -65,6 +65,13 @@ func _ready() -> void:
 	var max_assignments := 0
 	var checked_contact := false
 	var saw_workshop := false
+	var workshop_roof: Dictionary = screen.world.halls[2]
+	var tiles: BaseMaterial3D = workshop_roof.fade_mats[1]
+	var roof_tiles := 0
+	for batch: MultiMeshInstance3D in workshop_roof.roof.find_children("*", "MultiMeshInstance3D", true, false):
+		if batch.material_override == tiles:
+			roof_tiles += batch.multimesh.instance_count
+	check(roof_tiles > 1, "workshop tile batches did not bind the fade material")
 	var workshop_phases := {}
 	var roof_obscured := false
 	var lost_contact_point := false
@@ -79,7 +86,8 @@ func _ready() -> void:
 				raised[int(foe.target)] = [i, Vector3(foe.prop_x, foe.prop_y, foe.prop_z)]
 		screen._step_fight(run, DT)
 		screen.world.update_roofs(screen.player.global_position)
-		saw_workshop = saw_workshop or screen.world.halls[2].fade_mats[0].albedo_color.a < 0.25
+		var roof_alpha := maxf(workshop_roof.fade_mats[0].albedo_color.a, tiles.albedo_color.a)
+		saw_workshop = saw_workshop or roof_alpha < 0.25
 		var targets := {}
 		for foe in fight.foes:
 			if foe.has("raid_route"): targets[foe.target] = true
@@ -95,7 +103,7 @@ func _ready() -> void:
 			if motion in ["wreck_settle", "wreck_search", "wreck_pivot", "wreck_depart"]:
 				workshop_phases[motion] = true
 				lost_contact_point = lost_contact_point or screen.world._fight_figs[bench_actor]._property_point.distance_to(bench_contact) > 0.01
-				roof_obscured = roof_obscured or screen.world.halls[2].fade_mats[0].albedo_color.a > 0.25
+				roof_obscured = roof_obscured or roof_alpha > 0.25
 		if fight.wrecked.size() > count_before and not checked_contact and not screen.world._debris.is_empty():
 			var burst = screen.world._debris.back()
 			check(raised.has(burst.target_index) and burst.global_position.distance_to(raised[burst.target_index][1]) < 0.01, "fragments started away from the hand's actual contact")
@@ -144,7 +152,8 @@ func _ready() -> void:
 	screen.world.clear_fight_visuals()
 	check(screen.world._debris.is_empty(), "raid debris outlived the fight")
 	for i in 50: screen.world.update_roofs(screen.player.global_position)
-	check(screen.world.halls[2].fade_mats[0].albedo_color.a > 0.99, "roof stayed transparent after the raiders left")
+	check(workshop_roof.fade_mats[0].albedo_color.a > 0.99 and tiles.albedo_color.a > 0.99,
+		"roof or tile batches stayed transparent after the raiders left")
 	main.queue_free()
 	for i in 4: await get_tree().process_frame
 	print("[night_raid_yard] %d checks, %d failures" % [checks, failed])
