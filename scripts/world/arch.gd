@@ -128,13 +128,22 @@ static func hall(parent: Node3D, pos: Vector3, rot_y: float, w: float, d: float,
 
 
 ## 院墙一段（沿 X 或 Z 的直墙），粉墙 + 黛瓦压顶。
-static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0) -> void:
+static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0, opening := Rect2()) -> void:
 	var mid := (a + b) / 2.0
 	var length := a.distance_to(b)
 	var along_x: bool = absf(b.x - a.x) > absf(b.z - a.z)
 	var size := Vector3(length, h, 0.36) if along_x else Vector3(0.36, h, length)
-	K.solid(parent, size, HomeHouse.plaster(), Vector3(mid.x, h / 2.0, mid.z))
 	var trim := K.node(parent, mid, Vector3(0, 0 if along_x else 90, 0))
+	if not opening.has_area():
+		K.solid(parent, size, HomeHouse.plaster(), Vector3(mid.x, h / 2.0, mid.z))
+	else:
+		# 洞口按墙体局部 X/Y 给出。整段墙仍共用连续的墙帽和勒脚。
+		for span: Rect2 in [Rect2(-length / 2, 0, opening.position.x + length / 2, h),
+				Rect2(opening.end.x, 0, length / 2 - opening.end.x, h),
+				Rect2(opening.position.x, 0, opening.size.x, opening.position.y),
+				Rect2(opening.position.x, opening.end.y, opening.size.x, h - opening.end.y)]:
+			var center := span.get_center()
+			K.solid(trim, Vector3(span.size.x, span.size.y, 0.36), HomeHouse.plaster(), Vector3(center.x, center.y, 0))
 	var plinth := minf(0.48, h * 0.28)
 	var block := Assets.pbr("rock_face_03", 2.8, Color("#a5acaa"))
 	var count := maxi(1, roundi(length / 0.94))
@@ -283,26 +292,3 @@ static func _lantern_transmission() -> ImageTexture:
 static func set_lantern(lan: Dictionary, lit: bool) -> void:
 	lan.mat.emission_energy_multiplier = 1.6 if lit else 0.0
 	lan.light.light_energy = 1.6 if lit else 0.0
-
-
-## 漏窗：墙上的方形花格窗，两面都看得到。返回节点（破损时换格子）。
-static func lattice_window(parent: Node3D, pos: Vector3, size := 1.3) -> Node3D:
-	var n := K.node(parent, pos)
-	K.box(n, Vector3(size + 0.2, size + 0.2, 0.42), K.ROOF_EDGE, Vector3.ZERO)
-	K.box(n, Vector3(size, size, 0.44), K.mat(Color("#1d1a17")), Vector3.ZERO)
-	return n
-
-
-static func window_bars(win: Node3D, size: float, ratio: float, boarded: bool) -> void:
-	var bars := K.node(win, Vector3.ZERO, Vector3.ZERO, "bars")
-	var count := 5
-	var keep := int(ceil(count * clampf(ratio, 0.0, 1.0)))
-	for k in count:
-		var off := -size / 2.0 + size * (k + 0.5) / count
-		if k < keep:
-			K.box(bars, Vector3(0.07, size, 0.46), K.WALL, Vector3(off, 0, 0))
-		if k < keep or k % 2 == 0:
-			K.box(bars, Vector3(size, 0.07, 0.46), K.WALL, Vector3(0, off, 0))
-	if boarded and ratio > 0.2:
-		for k in 3:
-			K.box(bars, Vector3(size + 0.3, 0.22, 0.08), K.WOOD_LIGHT, Vector3(0, -0.4 + k * 0.4, 0.27), Vector3(0, 0, -8 + k * 8))

@@ -36,6 +36,7 @@ const AmbiencePath := "res://scripts/world/home_ambience.gd"
 
 const GATE_Z := 7.0
 const WINDOW_POS := Vector3(5.6, 1.7, 7.0)
+const WatchWindow = preload("res://scripts/world/watch_window.gd")
 const SPAWN := Vector3(0, 0, 3.0)
 const CASE_TABLE := Vector3(0.34, 0, 3.55)
 const CASE_STAND := Vector3(-0.54, 0, 4.05)
@@ -49,6 +50,7 @@ const SPOTS := {
 	"well":    {"name": "水井",   "stand": Vector3(-1.72, 0, 1.61), "focus": Vector3(-2.0, 1.36, 1.61), "tag": Vector3(-3.0, 2.6, 1.5)},
 	"garden":  {"name": "菜畦",   "stand": Vector3(3.5, 0, -0.1),  "tag": Vector3(3.5, 1.4, 2.3)},
 	"gate":    {"name": "大门",   "stand": Vector3(0, 0, 5.8),     "tag": Vector3(0, 3.9, 7.0)},
+	"broken_window": {"name": "南墙破窗", "stand": Vector3(5.6, 0, 5.5), "focus": WINDOW_POS, "tag": WINDOW_POS + Vector3.UP},
 	"neighbor_home": {"name": "西邻院墙", "stand": Vector3(-8.9, 0, 3.6), "tag": Vector3(-9.65, 2.4, 3.6)},
 }
 const PLOT_POS := NightFight.PLOT_POS
@@ -64,7 +66,8 @@ var lanterns := []
 var spot_nodes := {}
 var nav_region: NavigationRegion3D
 var _room_nav := {}
-var _window: Node3D
+var _window: WatchWindow
+var _gate_scars: Node3D
 var _dynamic: Dictionary = {}
 var _case_work_key := ""
 var _night := false
@@ -258,11 +261,23 @@ func _buildings() -> void:
 	Arch.wall(self, Vector3(-10.2, 0, -8.2), Vector3(10.2, 0, -8.2), 3.4)
 	Arch.wall(self, Vector3(-10.2, 0, -8.2), Vector3(-10.2, 0, 7.0), 3.0)
 	Arch.wall(self, Vector3(-10.2, 0, GATE_Z), Vector3(-1.9, 0, GATE_Z), 3.0)
-	Arch.wall(self, Vector3(1.9, 0, GATE_Z), Vector3(10.2, 0, GATE_Z), 3.0)
+	var gap := Vector2(WatchWindow.WIDTH, WatchWindow.HEIGHT)
+	var center := Vector2(WINDOW_POS.x - (1.9 + 10.2) / 2.0, WINDOW_POS.y)
+	Arch.wall(self, Vector3(1.9, 0, GATE_Z), Vector3(10.2, 0, GATE_Z), 3.0, Rect2(center - gap / 2.0, gap))
 	gate = Arch.gate(self, Vector3(0, 0, GATE_Z))
 	_register("gate", gate.node)
 	lanterns.append_array(gate.lanterns)
-	_window = Arch.lattice_window(self, WINDOW_POS)
+	_window = WatchWindow.new()
+	_window.position = WINDOW_POS
+	add_child(_window)
+	_register("broken_window", _window)
+	_gate_scars = K.node(gate.leaves[0], Vector3(0.67, 1.16, 0), Vector3.ZERO, "ImpactScars")
+	for face in [-1, 1]:
+		for i in 3:
+			K.box(_gate_scars, Vector3(0.021 + i * 0.005, 0.34 - i * 0.06, 0.012), K.WOOD_LIGHT,
+				Vector3(i * 0.105, i * 0.05, face * 0.084), Vector3(0, 0, -26 + i * 4))
+	HomeHouse.finish_joinery(_gate_scars)
+	_gate_scars.hide()
 	for hook in [Vector3(-5.35, 2.70, -2.15), Vector3(5.02, 2.54, -2.97)]:
 		lanterns.append(Arch.lantern(self, hook))
 
@@ -1246,13 +1261,10 @@ func show_gate_ratio(ratio: float) -> void:
 
 
 func _update_window(run: Dictionary) -> void:
-	var w: Dictionary = run.get("window", {"cur": 60, "max": 60})
-	var ratio := float(w.cur) / maxf(1.0, float(w.max))
-	var old := _window.get_node_or_null("bars")
-	if old != null:
-		_window.remove_child(old)
-		old.queue_free()
-	Arch.window_bars(_window, 1.3, ratio, "window_board" in run.get("facilities", []))
+	_window.sync(run)
+	var result: Dictionary = run.get("window_watch", {}).get("result", {})
+	var door: Dictionary = run.get("door", {})
+	_gate_scars.visible = int(result.get("gate_loss", 0)) > 0 and int(door.get("cur", 0)) < int(door.get("max", 0))
 
 
 # ---------- 时辰与光 ----------

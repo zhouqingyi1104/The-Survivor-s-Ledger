@@ -1179,7 +1179,7 @@ func _ack_wave() -> String:
 
 
 func dawn_report() -> void:
-	UI.open_modal("dawn", "天亮了 · 第 %d 日" % int(_run().pday), _dawn_report, false, 720)
+	UI.open_modal("dawn", "第 %d 夜已过 · 卯时晨报" % int(_run().pday), _dawn_report, false, 720)
 	# 青云观的晨钟
 	Sfx.strikes(["bell", "bell", "bell"], 1.6, -9.0)
 
@@ -1190,9 +1190,15 @@ func _dawn_report(body: VBoxContainer) -> void:
 	if not run.dawn_due or rep.is_empty():
 		UI.close_modal("dawn")
 		return
+	if rep.has("window_watch"):
+		var incident: Dictionary = rep.window_watch
+		body.add_child(UI.label("昨夜守院 · 破窗", 22, UI.CINNABAR))
+		body.add_child(UI.para(incident.line, 17, UI.INK))
+		body.add_child(UI.para(Post.WindowWatch.damage_text(incident), 16))
+		body.add_child(UI.sep())
 	for l in rep.get("night", []):
 		body.add_child(UI.para(l, 17, UI.INK))
-	if rep.get("night", []).is_empty():
+	if rep.get("night", []).is_empty() and not rep.has("window_watch"):
 		body.add_child(UI.para("一夜无事。", 17, UI.INK))
 	# 同院的人一早干的活（没带人就没有这一段）
 	if not rep.get("help", []).is_empty():

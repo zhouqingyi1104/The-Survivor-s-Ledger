@@ -9,6 +9,7 @@ const Hud = preload("res://scripts/ui/hud_kit.gd")
 const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
+const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
 const Player = preload("res://scripts/world/player.gd")
@@ -31,6 +32,7 @@ const Agenda = preload("res://scripts/core/agenda.gd")
 const SPEED_LABELS := ["Ⅱ", "▶", "▶▶", "▶▶▶"]
 ## 忙什么就放什么动作
 const WORK_ANIMS := {"cook": "Cook", "garden": "Crouch_Idle", "build": "Fixing_Kneeling", "repair": "Fixing_Kneeling",
+	"window_inspect": "Crouch_Idle", "window_guard": "Idle",
 	"neighbor_wall": "Fixing_Kneeling", "fix_furniture": "Fixing_Kneeling", "furnish": "Fixing_Kneeling", "attic_build": "Fixing_Kneeling",
 	"expansion_build": "Fixing_Kneeling", "expansion_clear": "Crouch_Idle", "mend": "Fixing_Kneeling", "ward": "PickUp_Table",
 	"read": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "Water_Draw"}
@@ -157,13 +159,22 @@ func sync_world() -> void:
 				player.global_position = HomeWorld.SPAWN
 				player.velocity = Vector3.ZERO
 		world.sync(Game.run)
-		# 存档保留任务进度，进院时人物也应在先前的井柄边。
-		if loaded and world._floor == "courtyard" and Post.drawing_water(Game.run.busy):
-			var well: Dictionary = HomeWorld.SPOTS.well
-			player.stop()
-			player.position = well.stand
-			player.figure.face(well.focus - well.stand)
-			rig.snap()
+		if loaded and world._floor == "courtyard":
+			var job: Dictionary = Game.run.busy
+			var spot := ""
+			if Post.drawing_water(job):
+				spot = "well"
+			elif job.get("kind") == "window_inspect":
+				spot = "broken_window"
+			elif job.get("kind") == "window_guard":
+				spot = "gate" if Game.run.window_watch.side == "gate" else "broken_window"
+			if spot != "":
+				var info := _spot_info(spot)
+				if not info.is_empty():
+					player.stop()
+					player.position = info.stand
+					player.figure.face(info.get("focus", info.tag) - info.stand)
+					rig.snap()
 		var fight: Dictionary = Game.run.get("fight", {})
 		_sync_player_battle(fight)
 		world.show_fight(fight)
@@ -590,10 +601,17 @@ func _tick_time(delta: float) -> void:
 func advance(mins: int) -> void:
 	var run: Dictionary = Game.run
 	var busy_before := Post.is_busy(run)
+	var clue := str(run.busy.data.clue) if run.busy.get("kind") == "window_inspect" else ""
+	var watched_before := Post.WindowWatch.stage(run)
 	var sleep_before: bool = run.sleeping
 	var hour_before := Post.clock(run) / 60
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
+	if clue != "" and clue in run.get("window_watch", {}).get("clues", []):
+		Game.toast.emit(Post.WindowWatch.CLUES[clue].found)
+	if watched_before in ["inspected", "committed"] and Post.WindowWatch.stage(run) == "resolved":
+		Sfx.play("creak", -4.0)
+		Game.toast.emit(str(run.window_watch.result.line))
 	# 尸潮/溃兵结算之前先将角色和镜头带回院落。
 	_sync_floor()
 	if run.phase == "post" and str(Crisis.view(run).get("id", "")) != crisis_before:
@@ -965,6 +983,8 @@ func actions_for(id: String) -> Array:
 	if Floors.current(run) != "courtyard":
 		return []
 	match id:
+		"broken_window":
+			return [["查验破窗 · 查看守院记录", _window_panel, ""]]
 		"neighbor_home":
 			return [["敲门 · 隔墙交谈", func(): preload("res://scripts/ui/neighbor_home.gd").open(), can]]
 		"stove":
@@ -1008,6 +1028,8 @@ func actions_for(id: String) -> Array:
 			if out == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
 				out = "天快黑了"
 			var list := []
+			if Post.WindowWatch.stage(run) == "inspected" and Post.is_night(run):
+				list.append(["今夜守大门还是守破窗…", _window_panel, ""])
 			if Post.in_night(run):
 				list.append(["关门（闩上就不出去了）" if bool(run.door_open) else "开门（出去打，也会放它们进来）",
 					func(): _toggle_gate(), ""])
@@ -1022,6 +1044,10 @@ func actions_for(id: String) -> Array:
 				list.append(["拜访老周家", func(): _change_floor("guest_zhou"), Post.floor_block(run, "guest_zhou")])
 			return list
 	return []
+
+
+func _window_panel() -> void:
+	WatchPanel.open(do_at)
 
 
 func _start_move(uid: int) -> void:
@@ -1429,6 +1455,10 @@ func _left_top(run: Dictionary) -> void:
 		f.add_child(Hud.title("预兆", 19, Hud.GOLD))
 		f.add_child(Hud.text("下一波尸潮：第 %d 夜" % next if next > 0 else "近日无尸潮", 14, Hud.SUB))
 	f.add_child(Hud.text("门 %d/%d · 窗 %d/%d · 墙 %d/%d" % [run.door.cur, run.door.max, run.window.cur, run.window.max, run.wall.cur, run.wall.max], 13, Hud.SUB))
+	var window_entry := Hud.button("去看破窗", _window_panel, false, "", 14)
+	window_entry.name = "WindowWatchEntry"
+	f.add_child(window_entry)
+	_live.window_entry = window_entry
 	# 院门攻防：门开着没有，外面几只、进来了几只
 	var fight: Dictionary = run.get("fight", {})
 	if not fight.is_empty():
@@ -1830,6 +1860,20 @@ func _update_live() -> void:
 			(_live[key] as Control).visible = not _night_hud(run)
 	if _live.has("neighbor"):
 		(_live.neighbor as Label).text = Neighbor.summary(run)
+	if _live.has("window_entry"):
+		var button: Button = _live.window_entry
+		var watch: Dictionary = run.get("window_watch", {})
+		var stage := Post.WindowWatch.stage(run)
+		var fresh := stage != "resolved" or int(run.pday) <= int(watch.day) + 1
+		button.visible = fresh and Floors.current(run) == "courtyard" and run.explore.is_empty() and run.fight.is_empty() and not Post.in_night(run)
+		var caption := "南墙窗纸破了 · 查验" if stage == "unseen" else "破窗还有一处痕迹 · 续查"
+		if stage == "inspected":
+			caption = "夜里值守 · 选门或窗" if Post.is_night(run) else "门窗都有松动 · 18:00 值守"
+		elif stage == "committed":
+			caption = "守大门至 21:00" if watch.side == "gate" else "守破窗至 21:00"
+		elif stage == "resolved":
+			caption = "查看二更的门窗损伤"
+		button.text = caption
 	if _live.has("mainline"):
 		(_live.mainline as Label).text = Mainline.summary(run)
 		(_live.mainline as Label).tooltip_text = Mainline.summary(run)

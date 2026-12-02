@@ -10,6 +10,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
+const WindowWatch = preload("res://scripts/core/window_watch.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
 const Events = preload("res://scripts/core/events.gd")
 const Explore = preload("res://scripts/core/explore.gd")
@@ -68,6 +69,7 @@ const SLEEP_RATE := 150.0
 
 ## 行动：[名称, 分钟, 精力消耗]
 const ACTIONS := {
+	"window_inspect": ["查验破窗", 6, 1],
 	"cook": ["做饭", 60, 6], "garden": ["打理菜畦", 45, 8], "build": ["营造", 90, 10], "repair": ["修缮", 60, 8],
 	"fix_furniture": ["重修家具", 90, 8],
 	"furnish": ["安放家具", 45, 6],
@@ -307,6 +309,7 @@ static func _checkpoint(run: Dictionary, m: int) -> String:
 		HEAT_AT:
 			_heat(run)
 		CURFEW_AT:
+			WindowWatch.settle(run)
 			Home.bait_traps(run)
 			if not run.explore.is_empty():
 				# 翻找和调查会跨时推进；需要记住宵禁，等待药柜选择或现场工作结束后返程。
@@ -412,6 +415,9 @@ static func _dawn(run: Dictionary) -> void:
 	for line in help:
 		State.note(run, line)
 	run.report = {"day": run.pday, "night": run.night_lines.duplicate(), "help": help, "settle": Ledger.settle(run)}
+	var watch: Dictionary = run.get("window_watch", {})
+	if int(watch.get("day", 0)) == int(run.pday) and WindowWatch.stage(run) == "resolved":
+		run.report.window_watch = watch.result.duplicate()
 
 
 static func ack_dawn(run: Dictionary) -> void:
@@ -799,6 +805,10 @@ static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> D
 
 static func begin_day(run: Dictionary) -> void:
 	run.pday = int(run.pday) + 1
+	# 剧情跳日可越过宵禁；已查明的线索留到新一天可值守的夜晚。
+	if WindowWatch.stage(run) in ["inspected", "committed"]:
+		run.window_watch.day = int(run.pday)
+		run.window_watch.side = ""
 	run.t = (int(run.pday) - 1) * DAY
 	run.today = {"ate": [], "actions": [], "kills": 0, "merit": 0}
 	run.buffs = []
@@ -1060,6 +1070,49 @@ static func can_act(run: Dictionary, energy_needed := 5, allow_guest := false) -
 	return ""
 
 
+static func window_inspect_block(run: Dictionary, clue: String) -> String:
+	if not WindowWatch.CLUES.has(clue):
+		return "没有这处痕迹。"
+	if clue in run.get("window_watch", {}).get("clues", []):
+		return "这处已经看过。"
+	if day_minute(run) + int(ACTIONS.window_inspect[1]) > DUSK_AT:
+		return "光线太暗，明日再看。"
+	if Floors.current(run) != "courtyard":
+		return "先到院里的南墙窗前。"
+	return can_act(run, int(ACTIONS.window_inspect[2]))
+
+
+static func act_inspect_window(run: Dictionary, clue: String) -> String:
+	var reason := window_inspect_block(run, clue)
+	if reason == "":
+		_start(run, "window_inspect", {"clue": clue})
+	return reason
+
+
+static func window_guard_block(run: Dictionary, side: String) -> String:
+	if side not in ["gate", "window"] or WindowWatch.stage(run) != "inspected":
+		return "先查清窗纸和泥印，再定守位。"
+	if int(run.window_watch.day) != int(run.pday) or day_minute(run) >= CURFEW_AT:
+		return "已经过了值守时辰。"
+	if day_minute(run) < DUSK_AT:
+		return "等到 18:00 天黑再守。"
+	if Floors.current(run) != "courtyard":
+		return "先回到院里。"
+	return can_act(run, 0)
+
+
+static func act_guard_window(run: Dictionary, side: String) -> String:
+	var reason := window_guard_block(run, side)
+	if reason != "":
+		return reason
+	run.window_watch.side = side
+	var label := "守大门" if side == "gate" else "守破窗"
+	run.busy = {"kind": "window_guard", "label": label, "start": run.t,
+		"end": (int(run.pday) - 1) * DAY + CURFEW_AT, "data": {}}
+	State.note(run, "到%s值守，留下等二更的动静。" % ("大门前" if side == "gate" else "破窗前"))
+	return ""
+
+
 static func _start(run: Dictionary, kind: String, data := {}) -> void:
 	var a: Array = ACTIONS[kind]
 	State.add_attr(run, "energy", -float(a[2]))
@@ -1096,6 +1149,8 @@ static func _check_busy(run: Dictionary) -> void:
 ## 做完了，见成果。
 static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 	match kind:
+		"window_inspect":
+			WindowWatch.record_clue(run, str(data.get("clue", "")))
 		"travel":
 			if run.get("phase", "") != "post": return
 			if str(data.get("direction", "")) == "return":

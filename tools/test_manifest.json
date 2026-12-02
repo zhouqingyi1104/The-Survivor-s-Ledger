@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "window_watch",
+      "entry": "tests/window_watch.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[window_watch\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "window_watch_ui",
+      "entry": "tests/window_watch_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[window_watch_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "side_case_campaign",
       "entry": "tests/side_case_campaign.gd",
       "kind": "script",
@@ -1192,6 +1210,15 @@
       "mode": "headless",
       "timeout_seconds": 180,
       "success_regex": "(?m)^\\[C5_WORLD\\] (?P<count>[1-9][0-9]*)/(?P=count) failed=0\\r?$"
+    },
+    {
+      "id": "broken_window_world",
+      "entry": "tests/broken_window_world.tscn",
+      "kind": "scene",
+      "tier": "full",
+      "mode": "headless",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[broken_window_world\\] failures=0\\r?$"
     },
     {
       "id": "c6_world",
