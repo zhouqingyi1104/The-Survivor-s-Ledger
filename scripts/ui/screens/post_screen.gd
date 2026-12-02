@@ -753,6 +753,8 @@ func after_build() -> void:
 		Dialogs.wave_report()
 	elif run.dawn_due and not UI.has_modal("dawn"):
 		Dialogs.dawn_report()
+	elif Post.street_errand_at_gate(run) != "" and not modal_open():
+		Dialogs.street_errand_return()
 
 
 # ---------- 交互：悬停、点击、菜单、走过去做 ----------
@@ -1009,7 +1011,10 @@ func actions_for(id: String) -> Array:
 			if Post.in_night(run):
 				list.append(["关门（闩上就不出去了）" if bool(run.door_open) else "开门（出去打，也会放它们进来）",
 					func(): _toggle_gate(), ""])
-			list.append(["出门搜寻…", Dialogs.explore_pick, out])
+			if Post.street_errand_at_gate(run) != "":
+				list.append(["答复捎货的街坊…", Dialogs.street_errand_return, ""])
+			else:
+				list.append(["出门搜寻…", Dialogs.explore_pick, out])
 			var letter_stage := Mainline.Lane.status(run.get("mainline", {}), int(run.t))
 			var messages := {"offer": "看看巷口的白布…", "waiting": "查看巷口的灯…", "reply": "读船匠的回信…"}
 			if messages.has(letter_stage): list.append([messages[letter_stage], Dialogs.mainline, ""])

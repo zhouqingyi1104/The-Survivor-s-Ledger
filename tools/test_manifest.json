@@ -165,6 +165,24 @@
       "success_regex": "(?m)^\\[field_time\\] checks=[1-9][0-9]* completed=(?P<count>[1-9][0-9]*)/(?P=count) failures=0\\r?$"
     },
     {
+      "id": "street_errands",
+      "entry": "tests/street_errands.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 75,
+      "success_regex": "(?m)^\\[street_errands\\] checks=[1-9][0-9]* failures=0\\r?$"
+    },
+    {
+      "id": "street_errands_ui",
+      "entry": "tests/street_errands_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 210,
+      "success_regex": "(?m)^\\[street_errands_ui\\] checks=[1-9][0-9]* failures=0\\r?$"
+    },
+    {
       "id": "field_time_ui",
       "entry": "tests/field_time_ui.tscn",
       "kind": "scene",

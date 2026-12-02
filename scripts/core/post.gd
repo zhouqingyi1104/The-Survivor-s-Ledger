@@ -13,6 +13,7 @@ const Defense = preload("res://scripts/core/defense.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
 const Events = preload("res://scripts/core/events.gd")
 const Explore = preload("res://scripts/core/explore.gd")
+const StreetErrands = preload("res://scripts/core/street_errands.gd")
 const Expedition = preload("res://scripts/core/expedition.gd")
 const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
@@ -1771,7 +1772,7 @@ static func draw_water(run: Dictionary) -> String:
 # ---------- 外出 ----------
 
 ## 出门：赶路一个时辰。天黑以后不敢出门。
-static func act_explore(run: Dictionary, pid: String, provision := "") -> String:
+static func act_explore(run: Dictionary, pid: String, provision := "", errand := "") -> String:
 	var err := can_act(run, 10)
 	if err != "":
 		return err
@@ -1780,12 +1781,16 @@ static func act_explore(run: Dictionary, pid: String, provision := "") -> String
 		return err
 	if day_minute(run) + 60 >= CURFEW_AT:
 		return "天快黑了，这时候出门是送死。"
+	if StreetErrands.pending(run) != "": return "街坊还在院门等回话，先结清上趟的托付。"
+	if errand != "" and (errand not in ["accept", "decline"] or not StreetErrands.offer(run, pid) or Explore.investigation_only(run, pid)):
+		return "这趟没有这份托付。"
 	if provision != "":
 		var item := Data.item(provision)
 		if not item.has("eat") and not item.has("use"): return "只能带一份能当场吃喝或取用的物资。"
 		if Inv.count(run.home, provision) < 1: return "家中已经没有%s了。" % item.name
 		if float(item.weight) > Explore.carry(run): return "这份行粮超出背囊负重。"
 	Explore.begin(run, pid)
+	StreetErrands.depart(run, pid, errand)
 	if provision != "":
 		Inv.add(run.home, provision, -1)
 		Inv.add(run.explore.bag, provision, 1)
@@ -1990,6 +1995,7 @@ static func finish_explore(run: Dictionary) -> Dictionary:
 	var field_state: Dictionary = run.explore.duplicate(true)
 	var summary := Explore.finish(run)
 	if run.phase == "post":
+		StreetErrands.pack_return(run, field_state)
 		var cargo := "" if field_state.get("caught", false) else str(field_state.get("case_cargo", ""))
 		var detail: bool = field_state.get("case_detail", false)
 		if Mainline.begin_return(run, field_state):
@@ -2002,6 +2008,17 @@ static func finish_explore(run: Dictionary) -> Dictionary:
 		advance(run, int(ACTIONS.travel[1]))
 		Neighbor.poll(run)
 	return summary
+
+
+static func street_errand_at_gate(run: Dictionary) -> String:
+	var pid := StreetErrands.pending(run)
+	if pid == "" or can_act(run, 0) != "" or not run.fight.is_empty() or in_night(run): return ""
+	return pid
+
+
+static func answer_street_errand(run: Dictionary, pid: String, answer: String) -> String:
+	if pid == "" or street_errand_at_gate(run) != pid: return "先回到院里，等手头的事办完再答复街坊。"
+	return StreetErrands.reply(run, pid, answer)
 
 
 # ---------- 不占时间 ----------

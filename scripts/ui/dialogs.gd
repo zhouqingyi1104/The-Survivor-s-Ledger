@@ -751,14 +751,54 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 			block = Post.can_act(run, 10)
 		if block == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
 			block = "天快黑了"
-		_action(h, "出发", func(): _go_explore(pid, str(selection.provision)), block)
-		h.get_child(h.get_child_count() - 1).set_meta("explore_depart", pid)
+		var offered := block == "" and not investigation_only and Post.StreetErrands.offer(run, pid)
+		if offered:
+			var job: Dictionary = Post.StreetErrands.JOBS[pid]
+			info.add_child(UI.para("%s：%s" % [job.person, job.request], 16, UI.INK))
+			var accept := UI.button("接单出发 · %s ×1 换%s" % [Data.item_name(job.item), Data.describe_items(job.fee)],
+				func(): _go_explore(pid, str(selection.provision), "accept"))
+			accept.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			accept.set_meta("street_errand_offer", pid)
+			info.add_child(accept)
+		elif Post.StreetErrands.JOBS.has(pid):
+			var outcome := Post.StreetErrands.outcome(run, pid)
+			if outcome != "": info.add_child(UI.para(outcome, 15, UI.INK_SOFT))
+		_action(h, "这趟不接 · 出发" if offered else "出发", func(): _go_explore(pid, str(selection.provision), "decline" if offered else ""), block)
+		var depart := h.get_child(-1) as Button
+		depart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		depart.set_meta("explore_depart", pid)
 		v.add_child(h)
 	body.add_child(UI.scroll(v, 416))
 
 
-func _go_explore(pid: String, provision: String) -> void:
-	_start("explore_pick", func(): return Post.act_explore(Game.run, pid, provision))
+func _go_explore(pid: String, provision: String, errand := "") -> void:
+	_start("explore_pick", func(): return Post.act_explore(Game.run, pid, provision, errand))
+
+
+func street_errand_return() -> void:
+	var pid := Post.street_errand_at_gate(_run())
+	if pid == "": return
+	var job: Dictionary = Post.StreetErrands.JOBS[pid]
+	UI.open_modal("street_errand", "%s在院门等你" % job.person, func(body: VBoxContainer):
+		var packed := Post.StreetErrands.status(_run(), pid) == "packed"
+		body.add_child(UI.para("「怎么样？可捎回来了？」%s在门槛外拢着袖口。" % job.person, 18))
+		var row := UI.hbox(8)
+		if packed:
+			var item := Data.item_name(job.item)
+			body.add_child(UI.para("单独包好的%s ×1 还在手上。你家现有%s ×%d。" % [item, item, Inv.count(_run().home, job.item)], 16))
+			row.add_child(UI.button("交%s · 收%s" % [item, Data.describe_items(job.fee)], _reply_street_errand.bind(pid, "deliver")))
+			row.add_child(UI.button("留给自家", _reply_street_errand.bind(pid, "keep")))
+		else:
+			body.add_child(UI.para("这趟背囊里没有%s，街坊的谢礼也领不到了。" % Data.item_name(job.item), 16))
+			row.add_child(UI.button("照实回话", _reply_street_errand.bind(pid, "report")))
+		body.add_child(row), false, 650)
+
+
+func _reply_street_errand(pid: String, answer: String) -> void:
+	var result = Game.act(func(): return Post.answer_street_errand(Game.run, pid, answer))
+	if result is String and result == "":
+		UI.close_modal("street_errand")
+		Game.toast.emit(Post.StreetErrands.outcome(Game.run, pid))
 
 
 # ---------- 事件 ----------

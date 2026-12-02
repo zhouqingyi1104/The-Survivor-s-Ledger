@@ -696,6 +696,8 @@ func _bag_panel(body: VBoxContainer) -> void:
 	if run.get("explore", {}).is_empty(): return
 	var bag: Dictionary = run.explore.bag
 	body.add_child(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(bag), int(Explore.carry(run))], 18))
+	var errand_note := Post.StreetErrands.field_note(run)
+	if errand_note != "": body.add_child(UI.para(errand_note, 16, UI.GOLD))
 	var stats := "饱腹 %d　饮水 %d　气血 %d/%d　心神 %d　精力 %d" % [
 		State.attr(run, "food"), State.attr(run, "water"), State.attr(run, "hp"), State.attr_max(run, "hp"),
 		State.attr(run, "mood"), State.attr(run, "energy")]
