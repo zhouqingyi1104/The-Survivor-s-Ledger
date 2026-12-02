@@ -264,6 +264,7 @@ def make_garment(body, street=False):
                        ('spine_03', 'clavicle_' + suffix, 'upperarm_' + suffix)]
                       for sign, suffix in [(1, 'l'), (-1, 'r')]}
     # Use mostly soft nearest weights at moving joints. The skirt below the hips follows both thighs.
+    sewn_weights = {}
     def fit(points):
         fitting_skirt = long and points is main.pts
         result=[]
@@ -272,6 +273,13 @@ def make_garment(body, street=False):
             d=np.sum((p[:,None,:]-xyz[None,:,:])**2,axis=-1)
             idx=np.argpartition(d,8,axis=1)[:,:8]
             for v,ids,dist in zip(p,idx,np.take_along_axis(d,idx,axis=1)):
+                # The cuff and collar share their boundary with the robe but
+                # occupy different material surfaces. Match their final skin
+                # weights exactly, including on the first and last UV vertices.
+                seam_key = tuple(v.round(7)) if street else None
+                if street and points is edge.pts and seam_key in sewn_weights:
+                    result.append(sewn_weights[seam_key])
+                    continue
                 ws=1/(dist+.00015)
                 accum=np.bincount(joints[ids].ravel(),weights=(weights[ids]*ws[:,None]).ravel(),minlength=len(joint_names))
                 x, y = abs(v[0]) / dx, v[1] / dy
@@ -309,6 +317,8 @@ def make_garment(body, street=False):
                     accum[joint_names.index('thigh_r')]=.33*(1-left)
                 top=np.argsort(accum)[-4:][::-1]
                 result.append((top,accum[top]/accum[top].sum()))
+                if street and points is main.pts:
+                    sewn_weights[seam_key] = result[-1]
         return zip(*result)
     node_map={n:i for i,n in enumerate(old_skin['joints'])}
     skin_nodes=[]
