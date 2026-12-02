@@ -4,9 +4,22 @@ extends Node
 
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const VideoCfg = preload("res://scripts/core/video_cfg.gd")
+const ReadingLens = preload("res://scripts/ui/reading_lens.gd")
+
+var reading_lens: ReadingLens
 
 
 func _ready() -> void:
 	# 先快照 project.godot 的默认键位，再套玩家改过的；画面同理。
 	InputCfg.boot()
-	VideoCfg.apply(VideoCfg.read())
+	var video := VideoCfg.read()
+	VideoCfg.apply(video)
+	set_reading_scale(int(video.reading_scale))
+
+
+func set_reading_scale(percent: int) -> void:
+	if reading_lens == null:
+		if percent == 100: return
+		reading_lens = ReadingLens.new()
+		add_child(reading_lens)
+	reading_lens.configure(percent)

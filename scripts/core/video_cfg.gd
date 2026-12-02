@@ -8,10 +8,11 @@ const SECTION := "video"
 
 ## 分辨率选项（索引即存的值）。1280×720 是项目基准分辨率。
 const SIZES := [[1280, 720], [1600, 900], [1920, 1080]]
+const READING_SCALES := [100, 150, 200]
 
 ## 默认值。缺 cfg / 脏值都落回这里。
 static func defaults() -> Dictionary:
-	return {"fullscreen": false, "resolution": 0, "vsync": true}
+	return {"fullscreen": false, "resolution": 0, "vsync": true, "reading_scale": 100}
 
 
 ## 读 cfg。逐项校验类型，坏值丢默认。
@@ -27,6 +28,7 @@ static func read() -> Dictionary:
 					if typeof(value) == typeof(out[key]):
 						out[key] = value
 	out["resolution"] = clampi(int(out["resolution"]), 0, SIZES.size() - 1)
+	if out.reading_scale not in READING_SCALES: out.reading_scale = 100
 	return out
 
 

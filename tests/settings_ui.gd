@@ -97,6 +97,7 @@ func _ready() -> void:
 	check(not FileAccess.file_exists("user://input.cfg"), "恢复默认后 cfg 还在")
 
 	# ---------- 画面 ----------
+	await check_reading_lens()
 	# 垂直同步：默认是开（VideoCfg.defaults），所以断言写成"翻转前后对比"，
 	# 不预设初始值——免得把默认值猜反了还以为是按钮没反应
 	var vs := video_button("垂直同步：")
@@ -291,6 +292,51 @@ func text_button(prefix: String) -> Button:
 ## 画面三项的按钮（按前缀找：分辨率 / 全屏 / 垂直同步）
 func video_button(prefix: String) -> Button:
 	return text_button(prefix)
+
+
+func check_reading_lens() -> void:
+	var window_size := DisplayServer.window_get_size()
+	var button := video_button("阅读放大镜：")
+	await click(button)
+	check(button.text.ends_with("150%") and VideoCfg.read().reading_scale == 150, "阅读放大 150% 未保存")
+	await click(button)
+	var lens = Settings.reading_lens
+	if not check(lens != null and lens.visible and lens.zoom == 2.0, "阅读放大 200% 未生效"): return
+	check(VideoCfg.read().reading_scale == 200 and DisplayServer.window_get_size() == window_size, "放大文字时改变了窗口尺寸或没有保存")
+	var view := get_viewport().get_visible_rect()
+	for point in [Vector2.ONE, Vector2(view.end.x-1,1), view.end-Vector2.ONE, Vector2(1,view.end.y-1)]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = to_window(point)
+		get_viewport().push_input(motion)
+		await frames(2)
+		var glass: Rect2 = lens._glass.get_global_rect()
+		check(view.encloses(glass) and lens.source_area.has_point(point) and not glass.intersects(lens.source_area), "窗口边缘的镜片越界或盖住原文")
+	# 校验实际渲染的采样方向和倍数。实心色块位于原始画面，计算镜片中对应像素。
+	var patch := ColorRect.new()
+	patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	patch.size = Vector2(38,18)
+	patch.position = Vector2(96,78)
+	patch.color = Color("#00d79b")
+	main.add_child(patch)
+	await hover(patch)
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var pixels := Vector2(image.get_size()) / view.size
+	var middle := patch.get_global_rect().get_center()
+	var sample := image.get_pixelv(Vector2i(middle * pixels))
+	var glass_center: Vector2 = lens._glass.position + (middle - lens.source_area.position) * lens.zoom
+	for offset in [Vector2.ZERO, Vector2(33,0), Vector2(-33,0), Vector2(0,15), Vector2(0,-15)]:
+		var displayed := image.get_pixelv(Vector2i((glass_center + offset) * pixels))
+		check(absf(sample.g - displayed.g) < 0.04 and absf(sample.b - displayed.b) < 0.04, "镜中颜色或两倍放大不符：源 %s 镜 %s" % [sample, displayed])
+	var outside := image.get_pixelv(Vector2i((glass_center + Vector2(43,0)) * pixels))
+	check(absf(outside.g - sample.g) + absf(outside.b - sample.b) > 0.15, "镜中尺寸超出 200%")
+	patch.queue_free()
+	await push_key(KEY_TAB)
+	var target := get_viewport().gui_get_focus_owner()
+	check(target != null and target.has_focus(true) and lens.source_area.has_point(target.get_global_rect().get_center()), "Tab 移动焦点后放大镜没有跟随按钮")
+	check(lens._glass.mouse_filter == Control.MOUSE_FILTER_IGNORE, "放大镜拦截鼠标输入")
+	await click(button)
+	check(not lens.visible and VideoCfg.read().reading_scale == 100, "不能从设置关闭阅读放大镜")
 
 
 ## 推一个物理按键（捕获节点收它）。真实按键事件 physical/keycode 都带。

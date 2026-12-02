@@ -98,7 +98,7 @@ func _initialize() -> void:
 	check(loaded.size() == 1 and loaded["interact"] == [90], "脏 cfg 没被过滤干净：%s" % str(loaded))
 
 	# 10. 画面选项往返 + apply 不炸（headless 的 DisplayServer 是哑实现）
-	var opts := {"fullscreen": true, "resolution": 2, "vsync": false}
+	var opts := {"fullscreen": true, "resolution": 2, "vsync": false, "reading_scale": 200}
 	VideoCfg.save(opts)
 	var back := VideoCfg.read()
 	check(back == opts, "画面选项往返不一致：%s" % str(back))
@@ -110,9 +110,10 @@ func _initialize() -> void:
 	cfg.set_value("video", "fullscreen", "yes")
 	cfg.set_value("video", "resolution", 99)
 	cfg.set_value("video", "vsync", true)
+	cfg.set_value("video", "reading_scale", -25)
 	cfg.save(VideoCfg.cfg_path)
 	var dirty := VideoCfg.read()
-	check(dirty["fullscreen"] == false and dirty["resolution"] == 2 and dirty["vsync"] == true,
+	check(dirty["fullscreen"] == false and dirty["resolution"] == 2 and dirty["vsync"] == true and dirty.reading_scale == 100,
 		"画面脏值没处理好：%s" % str(dirty))
 	VideoCfg.apply(VideoCfg.defaults())
 

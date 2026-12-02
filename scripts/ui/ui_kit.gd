@@ -11,13 +11,13 @@ const Fonts = preload("res://scripts/ui/fonts.gd")
 
 const PAPER_COLORS := {
 	"paper": Color("#efe6d2"), "paper_light": Color("#f7f0e1"), "paper_dark": Color("#e2d5b8"),
-	"ink": Color("#2b2620"), "ink_soft": Color("#6a5e52"), "ink_faint": Color("#a39785"),
-	"cinnabar": Color("#a8322d"), "dai": Color("#3d5a5b"), "gold": Color("#b8893b"), "jade": Color("#5b7d5a"),
-	"ember": Color("#c46a2b"), "border": Color("#8c7b65"), "panel": Color("#f5eddc"),
+	"ink": Color("#2b2620"), "ink_soft": Color("#594f43"), "ink_faint": Color("#665b4c"),
+	"cinnabar": Color("#a8322d"), "dai": Color("#3d5a5b"), "gold": Color("#74501b"), "jade": Color("#44613f"),
+	"ember": Color("#8b4317"), "border": Color("#8c7b65"), "panel": Color("#f5eddc"),
 }
 const DARK_COLORS := {
 	"paper": Color("#191612"), "paper_light": Color("#1d1a16"), "paper_dark": Color("#100e0c"),
-	"ink": Color("#f1e9d8"), "ink_soft": Color("#c9bfae"), "ink_faint": Color("#8a8072"),
+	"ink": Color("#f1e9d8"), "ink_soft": Color("#c9bfae"), "ink_faint": Color("#ada18e"),
 	"cinnabar": Color("#e0685b"), "dai": Color("#8fc4cf"), "gold": Color("#d7aa4f"), "jade": Color("#8cc070"),
 	"ember": Color("#e8955a"), "border": Color(0.72, 0.54, 0.23, 0.6), "panel": Color("#211d18"),
 }
@@ -26,13 +26,13 @@ static var PAPER := Color("#efe6d2")
 static var PAPER_LIGHT := Color("#f7f0e1")
 static var PAPER_DARK := Color("#e2d5b8")
 static var INK := Color("#2b2620")
-static var INK_SOFT := Color("#6a5e52")
-static var INK_FAINT := Color("#a39785")
+static var INK_SOFT := Color("#594f43")
+static var INK_FAINT := Color("#665b4c")
 static var CINNABAR := Color("#a8322d")
 static var DAI := Color("#3d5a5b")
-static var GOLD := Color("#b8893b")
-static var JADE := Color("#5b7d5a")
-static var EMBER := Color("#c46a2b")
+static var GOLD := Color("#74501b")
+static var JADE := Color("#44613f")
+static var EMBER := Color("#8b4317")
 static var BORDER := Color("#8c7b65")
 static var PANEL := Color("#f5eddc")
 static var dark := false

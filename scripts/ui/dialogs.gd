@@ -1542,7 +1542,10 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 	vs_row.add_child(UI.button("垂直同步：" + ("开" if bool(video.vsync) else "关"),
 		_toggle_video.bind("vsync", video, vs_row)))
 	content.add_child(vs_row)
-	content.add_child(UI.para("分辨率只改窗口大小，画面随之缩放；三项重启后仍然算数。", 14, UI.INK_FAINT))
+	var reading_row := UI.hbox(8)
+	reading_row.add_child(UI.button(_reading_caption(int(video.reading_scale)), _cycle_reading_scale.bind(video, reading_row)))
+	content.add_child(reading_row)
+	content.add_child(UI.para("阅读放大镜跟随鼠标指针或键盘选中的按钮，移动鼠标可以逐行阅读。窗口大小单独设置。", 15, UI.INK_SOFT))
 	content.add_child(UI.sep())
 	content.add_child(UI.heading("按键", 20))
 	content.add_child(UI.para("点「改键」后按新键即成；Esc 取消。一个键只归一个动作，冲突会提示给了谁。", 15))
@@ -1596,6 +1599,18 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 func _res_text(index: int) -> String:
 	var size: Array = VideoCfg.SIZES[clampi(index, 0, VideoCfg.SIZES.size() - 1)]
 	return "%d × %d" % [int(size[0]), int(size[1])]
+
+
+func _reading_caption(percent: int) -> String:
+	return "阅读放大镜：" + ("关" if percent == 100 else "%d%%" % percent)
+
+
+func _cycle_reading_scale(video: Dictionary, row: HBoxContainer) -> void:
+	var index := VideoCfg.READING_SCALES.find(int(video.reading_scale))
+	video.reading_scale = VideoCfg.READING_SCALES[(index + 1) % VideoCfg.READING_SCALES.size()]
+	VideoCfg.save(video)
+	Settings.set_reading_scale(int(video.reading_scale))
+	(row.get_child(0) as Button).text = _reading_caption(int(video.reading_scale))
 
 
 func _keys_text(action: String) -> String:
