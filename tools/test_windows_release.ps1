@@ -154,6 +154,26 @@ try {
             $integrityChecks['title_screenshot'] = $shot
         } finally { $bitmap.Dispose() }
 
+        # The Windows NVIDIA driver can create relative cache folders when common
+        # app-data variables are absent. A second normal launch must still succeed.
+        foreach ($name in @('ProgramData', 'ALLUSERSPROFILE')) {
+            $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+        foreach ($demo in @('explore_pick', 'explore')) {
+            $shot = Join-Path $run "$demo.png"
+            $arguments = @('--rendering-method', 'forward_plus', '--resolution', '1280x720', '--windowed',
+                           '--', "--demo=$demo", "--shot=$shot")
+            $code = Invoke-ProbeProcess $launcher $arguments (Join-Path $run "$demo.stdout.log") (Join-Path $run "$demo.stderr.log")
+            if ($code -ne 0) { throw "Repeat launch failed for $demo (exit $code)." }
+            $bitmap = [Drawing.Bitmap]::FromFile($shot)
+            try {
+                if ($bitmap.Width -ne 1280 -or $bitmap.Height -ne 720) { throw "Unexpected screenshot dimensions for $demo." }
+                $integrityChecks["repeat_$demo"] = $shot
+            } finally { $bitmap.Dispose() }
+            Assert-CompleteInventory $copy
+        }
+
         $controlExit = Invoke-ProbeProcess $launcher $refusalArgs (Join-Path $run 'control.stdout.log') (Join-Path $run 'control.stderr.log')
         if ($controlExit -ne 0) { throw "Clean launcher rejected the control invocation (exit $controlExit)." }
         $integrityChecks['clean_control'] = $controlExit

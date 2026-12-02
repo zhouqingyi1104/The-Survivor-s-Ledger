@@ -92,6 +92,26 @@ internal static class LedgerLauncher
         }
     }
 
+    // Some GPU drivers resolve a missing ProgramData as a path relative to
+    // the engine binary. Keep their fallback in this player's local cache.
+    private static void SetMissingDriverPaths(ProcessStartInfo start)
+    {
+        string common = start.EnvironmentVariables["ProgramData"];
+        string allUsers = start.EnvironmentVariables["ALLUSERSPROFILE"];
+        if (!String.IsNullOrWhiteSpace(common) && !String.IsNullOrWhiteSpace(allUsers)) return;
+        string fallback = !String.IsNullOrWhiteSpace(common) ? common : allUsers;
+        if (String.IsNullOrWhiteSpace(fallback))
+        {
+            string local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+            if (String.IsNullOrEmpty(local) || !Path.IsPathRooted(local))
+                local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (String.IsNullOrEmpty(local)) throw new IOException("无法找到玩家本地缓存目录。");
+            fallback = Directory.CreateDirectory(Path.Combine(local, "劫余录", "驱动缓存")).FullName;
+        }
+        if (String.IsNullOrWhiteSpace(common)) start.EnvironmentVariables["ProgramData"] = fallback;
+        if (String.IsNullOrWhiteSpace(allUsers)) start.EnvironmentVariables["ALLUSERSPROFILE"] = fallback;
+    }
+
     private static int Run(string[] args)
     {
         CheckArguments(args);
@@ -124,6 +144,7 @@ internal static class LedgerLauncher
             var start = new ProcessStartInfo(executable, String.Join(" ", args.Select(Quote)));
             start.UseShellExecute = false;
             start.WorkingDirectory = runtime;
+            SetMissingDriverPaths(start);
             using (Process game = Process.Start(start))
             {
                 game.WaitForExit();
