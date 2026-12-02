@@ -6,10 +6,13 @@ const Workshop = preload("res://scripts/world/household_models.gd")
 const Assets = preload("res://scripts/world/assets.gd")
 const House = preload("res://scripts/world/home_house.gd")
 const Props = preload("res://scripts/world/props.gd")
+const FOLIO_PRINT = preload("res://assets/materials/field_folios.png")
 
 
 static var _rubble_meshes := {}
 static var _broken_stone: BaseMaterial3D
+static var _spread_mesh: ArrayMesh
+static var _page_prints := {}
 
 
 ## 断面保留两三块宽面和不等宽的残棱，底面坐在地板上。
@@ -57,13 +60,56 @@ static func rubble(parent: Node3D, pos: Vector3, variant: int, size: float, turn
 
 static func book(parent: Node3D, pos: Vector3, tilt := -8.0) -> void:
 	var n := K.node(parent, pos, Vector3(0, tilt, 0))
-	var indigo := K.mat(Color("#48575b"), 0.93)
-	K.box(n, Vector3(0.42, 0.044, 0.29), Color("#c5b393"), Vector3.UP * 0.026)
+	var indigo := K.mat(Color("#748481"), 0.96)
+	var thread := K.mat(Color("#cfc3a6"), 0.95)
+	K.box(n, Vector3(0.419, 0.044, 0.286), Color("#c1a981"), Vector3.UP * 0.026)
+	K.box(n, Vector3(0.423, 0.013, 0.29), Color("#ddcaa4"), Vector3(0.002, 0.034, 0))
 	for y in [0.004, 0.052]:
 		K.box(n, Vector3(0.436, 0.008, 0.30), indigo, Vector3(0, y, 0))
-	K.box(n, Vector3(0.061, 0.002, 0.17), Color("#d8c8a9"), Vector3(0.143, 0.057, -0.016))
+	K.box(n, Vector3(0.070, 0.002, 0.195), Color("#e0cda4"), Vector3(0.147, 0.057, -0.018))
+	K.box(n, Vector3(0.028, 0.001, 0.023), Color("#994f41"), Vector3(0.145, 0.0585, 0.044))
 	for i in 4:
-		K.box(n, Vector3(0.031, 0.007, 0.005), Color("#b6ab91"), Vector3(-0.20, 0.056, i * 0.07 - 0.107))
+		var z := i * 0.07 - 0.107
+		K.box(n, Vector3(0.041, 0.004, 0.006), thread, Vector3(-0.20, 0.056, z))
+		K.box(n, Vector3(0.004, 0.052, 0.006), thread, Vector3(-0.219, 0.030, z))
+	K.merge_static(n, [])
+
+
+## 摊开的两页在书脊落低、在装线旁鼓起。页口和布封仍贴住承托面。
+static func open_book(parent: Node3D, pos: Vector3, prescription := false, tilt := -8.0) -> Node3D:
+	var n := K.node(parent, pos, Vector3(0, tilt, 0))
+	K.box(n, Vector3(0.524, 0.006, 0.324), K.mat(Color("#526968"), 0.96), Vector3.UP * 0.003)
+	K.box(n, Vector3(0.503, 0.015, 0.308), Color("#bfa57c"), Vector3(0.001, 0.0135, 0))
+	K.box(n, Vector3(0.507, 0.004, 0.311), Color("#dac7a3"), Vector3.UP * 0.021)
+	if _spread_mesh == null:
+		var sheet := SurfaceTool.new()
+		sheet.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var section := PackedVector2Array([Vector2(-0.254, 0.023), Vector2(-0.15, 0.028), Vector2(-0.045, 0.034),
+			Vector2(0, 0.0235), Vector2(0.047, 0.037), Vector2(0.16, 0.028), Vector2(0.254, 0.023)])
+		for i in section.size():
+			var p := section[i]
+			var tangent := section[mini(i + 1, section.size() - 1)] - section[maxi(0, i - 1)]
+			for end in 2:
+				sheet.set_normal(Vector3(-tangent.y, tangent.x, 0).normalized())
+				sheet.set_uv(Vector2(inverse_lerp(-0.254, 0.254, p.x), float(end)))
+				sheet.add_vertex(Vector3(p.x, p.y, (end - 0.5) * 0.312))
+		for i in section.size() - 1:
+			for vertex in [0, 2, 1, 1, 2, 3]: sheet.add_index(2 * i + vertex)
+		_spread_mesh = sheet.commit()
+	if not _page_prints.has(prescription):
+		var paper := StandardMaterial3D.new()
+		paper.albedo_texture = FOLIO_PRINT
+		paper.uv1_scale.y = 0.5
+		paper.uv1_offset.y = 0.5 if prescription else 0.0
+		paper.roughness = 0.98
+		paper.metallic_specular = 0.17
+		paper.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		_page_prints[prescription] = paper
+	K._mesh(n, _spread_mesh, _page_prints[prescription], Vector3.ZERO)
+	# 两对短横线是穿过内页的线脚，在近镜能看出装订处的厚度。
+	for z in [-0.096, 0.082]:
+		K.box(n, Vector3(0.021, 0.003, 0.004), Color("#a78a66"), Vector3(0, 0.026, z))
+	return n
 
 
 static func gate(parent: Node3D, span: float, across_x: bool) -> void:
@@ -167,10 +213,17 @@ static func chest(parent: Node3D, offering := false) -> void:
 
 
 static func station(parent: Node3D, site: String, stage: String) -> void:
+	# 官仓正查粮账，药铺正核处方。铺开在地板上，保留每页实物尺度。
+	# 这两件书册使用正式遗迹地板的上表面，其余小件仍用各自底座。
+	if (site == "granary" and stage == "s3") or (site == "pharmacy_ruin" and stage == "s0"):
+		open_book(parent, Vector3.UP * 0.061, site == "pharmacy_ruin")
+		return
 	var detail := K.node(parent, Vector3.UP * 0.045)
 	detail.scale = Vector3.ONE * 0.65
 	match site + "/" + stage:
-		"school/s0", "pharmacy_ruin/s0", "mortuary/s0", "granary/s3", "taoist_temple/s2", "taoist_temple/s7":
+		"school/s0", "mortuary/s0", "taoist_temple/s2", "taoist_temple/s7":
+			detail.position.y = 0.061
+			detail.scale = Vector3.ONE
 			book(detail, Vector3.ZERO)
 			return
 		"school/s1":
@@ -224,7 +277,8 @@ static func medicine_tray(parent: Node3D) -> void:
 	K.merge_static(tray, [])
 	Assets.prop(parent, "ceramic_pot", Vector3(-0.38, 0.127, -0.01), 12, 0.88, false)
 	Assets.prop(parent, "ceramic_vase_02", Vector3(-0.03, 0.127, -0.075), -20, 0.72, false)
-	book(parent, Vector3(0.34, 0.127, 0.055), 4)
+	var slip := open_book(parent, Vector3(0.35, 0.127, 0.055), true, 4)
+	slip.scale = Vector3.ONE * 0.86
 
 
 static func _tabletop(parent: Node3D, offering: bool) -> float:
