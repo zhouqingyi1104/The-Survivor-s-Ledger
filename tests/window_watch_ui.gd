@@ -63,6 +63,7 @@ func open_entry() -> void:
 func capture_page(filename: String) -> void:
 	var folder := OS.get_environment("WINDOW_WATCH_SHOTS")
 	if folder == "": return
+	await get_tree().create_timer(3.5).timeout
 	await RenderingServer.frame_post_draw
 	check(get_viewport().get_texture().get_image().save_png(folder.path_join(filename + ".png")) == OK, "存实机页面 " + filename)
 
