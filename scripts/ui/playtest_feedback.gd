@@ -1,5 +1,5 @@
 extends RefCounted
-## 三问只属于这次打开的表单；不进入存档，也不跨局保留。
+## 合上后可在本页续写。草稿只留内存，切换场景、放弃或成功导出时清空。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Report = preload("res://scripts/core/playtest_report.gd")
@@ -13,15 +13,25 @@ class Draft extends RefCounted:
 	var submit_ref: WeakRef
 
 
+static var _draft: Draft
+
+
+static func _leave_screen(_screen: String) -> void:
+	_draft = null
+
+
 static func open() -> void:
 	if UI.has_modal(MODAL_KEY):
 		return
-	var draft := Draft.new()
-	UI.open_modal(MODAL_KEY, "试玩反馈", _build.bind(draft), true, 740)
+	if _draft == null:
+		_draft = Draft.new()
+	if not Game.screen_changed.is_connected(_leave_screen):
+		Game.screen_changed.connect(_leave_screen)
+	UI.open_modal(MODAL_KEY, "试玩反馈", _build.bind(_draft), true, 740)
 
 
 static func _build(body: VBoxContainer, draft: Draft) -> void:
-	body.add_child(UI.para("评分和三道问题都可留空。回答写入本机报告，你可以查看后自行分享。", 16))
+	body.add_child(UI.para("评分和三道问题都可留空。合上后可在本页续写。导出时回答写入本机报告，你可以查看后自行分享。", 16))
 	var content := UI.vbox(8)
 	var error := UI.para(Report.feedback_error(draft.answers), 15, UI.CINNABAR)
 	error.set_meta("feedback_error", true)
@@ -71,7 +81,7 @@ static func _build(body: VBoxContainer, draft: Draft) -> void:
 	body.add_child(error)
 	var row := UI.hbox(10)
 	row.add_child(UI.spacer())
-	var cancel := UI.button("取消", _cancel.bind(draft))
+	var cancel := UI.button("放弃草稿", _cancel.bind(draft))
 	cancel.set_meta("feedback_cancel", true)
 	row.add_child(cancel)
 	var submit := UI.seal_button("导出到本机", _submit.bind(draft))
@@ -105,6 +115,7 @@ static func _live(draft: Draft) -> bool:
 
 static func _cancel(draft: Draft) -> void:
 	if _live(draft) and not draft.submitting:
+		_draft = null
 		UI.close_modal(MODAL_KEY)
 
 
@@ -116,6 +127,7 @@ static func _submit(draft: Draft) -> void:
 	draft.submitting = false
 	if bool(result.get("ok", false)):
 		draft.submitted = true
+		_draft = null
 		UI.close_modal(MODAL_KEY)
 	# 失败时原表单仍在下层；合上结果后可直接改写或重试。
 	Dialogs.playtest_exported(result)
