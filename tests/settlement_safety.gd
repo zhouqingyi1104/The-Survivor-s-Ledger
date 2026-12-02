@@ -23,6 +23,7 @@ func _ready() -> void:
 	for action in ["close", "choose", "restart"]:
 		_test_action(action)
 	_test_interrupted_after_settlement()
+	_test_replace_after_confirmation()
 	_test_no_save()
 	_cleanup()
 	print("[settlement_safety] %d checks, %d failures" % [checks, failures])
@@ -104,6 +105,32 @@ func _test_interrupted_after_settlement() -> void:
 	check(Game.continue_game(), "could not reopen the pre-settlement save")
 	check(Game.close_book(life), "already settled life could not be closed")
 	check(int(Game.meta.runs) == 1 and int(Game.meta.deaths) == 1 and int(Game.meta.daoxin) == paid, "interrupted close duplicated rewards")
+
+func _test_replace_after_confirmation() -> void:
+	_prepare()
+	Game.run = {}
+	Game.go("title")
+	var old_save := FileAccess.get_sha256(save)
+	var old_meta := FileAccess.get_sha256(good_meta)
+	Game.choose_custom_life()
+	check(not Game.role_unlocked("watchman") and Game.role_unlocked("watchman", Game.opening_meta()), "自选须预览旧卷结算后的解锁，真实底稿仍保留原样")
+	var invalid := Game.new_game("scholar", "normal", [], [], [], false, false, [], "invalid", true, true)
+	check(invalid != "" and not Game._rewind_pending() and FileAccess.get_sha256(save) == old_save and FileAccess.get_sha256(good_meta) == old_meta, "无效开局选项不能提前结算或覆盖旧卷")
+	var temp_path := ProjectSettings.globalize_path(good_meta + SaveFile.TMP)
+	check(DirAccess.make_dir_absolute(temp_path) == OK, "未能制造底稿临时文件占用")
+	check(Game.quick_start(true) != "" and Game._rewind_pending(), "最终确认失败时应留下可恢复的存档事务")
+	check(FileAccess.get_sha256(save) == old_save and FileAccess.get_sha256(good_meta) == old_meta, "已知底稿写入受阻时不能先改本局")
+	DirAccess.remove_absolute(temp_path)
+	# 模拟断电时已更新本局、尚未写入跨世底稿。重启后按原意图完成，不能复活旧卷。
+	var journal: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game._rewind_path()))
+	var payload: Dictionary = JSON.parse_string(journal.payload)
+	check(SaveFile.write(save, payload.data).ok, "无法准备中断恢复现场")
+	Game.go("title")
+	check(Game._ensure_rewind_resolved() and not Game._rewind_pending(), "重启应能完成旧卷结算与新局保存")
+	check(Game.screen == "title" and Game.run.is_empty() and int(Game.meta.deaths) == 1 and int(Game.meta.runs) == 1, "启动恢复应留在标题，且只记一笔旧局")
+	check(not FileAccess.file_exists(save + SaveFile.BAK), "已经合上的旧局不能从自动备份复活")
+	check(Game.continue_game() and Game.run.phase == "pre" and str(Game.run.past_lives.id) == str(payload.data.run.past_lives.id), "新局和底稿恢复后应可续写")
+
 
 func _test_no_save() -> void:
 	_prepare()

@@ -7,7 +7,7 @@ extends Node
 const State = preload("res://scripts/core/state.gd")
 
 ## 脚本错误只中止当前函数、_ready 照样往下跑：每个测试跑到底才记一次，最后对账
-const TESTS := 6
+const TESTS := 7
 
 var checks := 0
 var failures := 0
@@ -40,6 +40,7 @@ func _ready() -> void:
 	await test_quick_no_save()
 	await test_quick_with_save()
 	await test_roles_after_first_life()
+	await test_custom_with_save()
 	await test_close_death_page()
 	check(finished == TESTS, "只跑完 %d / %d 个测试，有测试中途崩了" % [finished, TESTS])
 
@@ -155,6 +156,37 @@ func test_roles_after_first_life() -> void:
 	finished += 1
 
 
+# ---------- 小工具 ----------
+
+func test_custom_with_save() -> void:
+	Game.go("title")
+	await frames()
+	var previous := FileAccess.get_sha256(Game.save_path)
+	var runs_before := int(Game.meta.runs)
+	var life := str(Game.run.past_lives.id)
+	Game.run = {}  # 刚启动，旧卷只在磁盘上。
+	await click(menu_button("自选开局"))
+	check(Game.screen == "roles" and not main.has_modal("confirm_new"), "选角色前就要求放弃旧卷")
+	await click(menu_button("返回"))
+	check(menu_button("续写此录") != null and FileAccess.get_sha256(Game.save_path) == previous, "放弃自选后旧卷变了")
+	await click(menu_button("续写此录"))
+	check(str(Game.run.past_lives.id) == life, "返回标题后不能续上原来的旧卷")
+	Game.go("title")
+	await frames()
+	await click(menu_button("自选开局"))
+	await click(menu_button("就是他了"))
+	await click(menu_button("就这个 · 寻常年景"))
+	await click(menu_button("按所选开局，开始"))
+	check(main.has_modal("confirm_new") and int(Game.meta.runs) == runs_before, "点开始时应先确认，尚未结算旧卷")
+	await click(button_in(main._modals.get("confirm_new"), "再想想"))
+	check(Game.screen == "challenge" and not main.has_modal("confirm_new") and str(Game.run.past_lives.id) == life, "取消没有保留挑好的开局和旧卷")
+	await click(menu_button("普通行囊，跳过挑战"))
+	await click(button_in(main._modals.get("confirm_new"), "合上旧卷"))
+	check(Game.screen == "pre" and str(Game.run.past_lives.id) != life and int(Game.meta.runs) == runs_before + 1, "最终确认须结算一次并进入新局")
+	check(not FileAccess.file_exists(Game.save_path + ".bak"), "已合的旧卷不能作为新一局的恢复备份")
+	finished += 1
+
+
 func test_close_death_page() -> void:
 	var pre := preload("res://scripts/core/pre.gd")
 	pre.start_disaster(Game.run)
@@ -178,8 +210,6 @@ func test_close_death_page() -> void:
 	check(Game.screen == "title" and not Game.has_save() and Game.snapshots.is_empty() and int(Game.meta.runs) == runs_before + 1, "最后确认后应清理当前存档并只结算一次")
 	finished += 1
 
-
-# ---------- 小工具 ----------
 
 func menu_button(text: String) -> Button:
 	for b in main._screen.find_children("*", "Button", true, false):

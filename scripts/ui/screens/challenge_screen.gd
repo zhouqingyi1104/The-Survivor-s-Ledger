@@ -66,7 +66,7 @@ func build() -> void:
 	if _endless or _daily:
 		v.add_child(UI.para(_mode_note(), 15, UI.INK_SOFT))
 	if _daily:
-		v.add_child(UI.para(Ledger.daily_line(Game.meta, Game.today_text(), _endless), 15, UI.JADE))
+		v.add_child(UI.para(Ledger.daily_line(Game.opening_meta(), Game.today_text(), _endless), 15, UI.JADE))
 	# 同院的人：不改道心倍率，代价是每天天亮的口粮（吃不上就不干活）
 	var mates := UI.hbox(8)
 	mates.add_child(UI.label("同院的人（最多 2 人）", 18, UI.INK_SOFT))
@@ -146,7 +146,7 @@ func _normalize_opening() -> void:
 	if _daily or "bare" in _vows:
 		_opening_id = "plain"
 	var found := false
-	for option in Opening.options(Game.pending_role, Game.meta, _daily, _vows, Game.pending_difficulty):
+	for option in Opening.options(Game.pending_role, Game.opening_meta(), _daily, _vows, Game.pending_difficulty):
 		if str(option.id) == _opening_id and str(option.get("block", "")) == "": found = true
 	if not found: _opening_id = "plain"
 
@@ -156,7 +156,7 @@ func _build_openings(parent: VBoxContainer) -> void:
 	parent.add_child(UI.para("先花银子和时辰筹备，换来不同的物资、人情和头一场风声；不选也能照常开始。", 16))
 	var grid := UI.grid(2, 12, 12)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for option in Opening.options(Game.pending_role, Game.meta, _daily, _vows, Game.pending_difficulty):
+	for option in Opening.options(Game.pending_role, Game.opening_meta(), _daily, _vows, Game.pending_difficulty):
 		var id := str(option.id)
 		var on := _opening_id == id
 		var block := str(option.get("block", ""))
@@ -301,6 +301,14 @@ func _start_text() -> String:
 
 func _start(with_picks: bool) -> void:
 	if _starting: return
+	if Game.has_save():
+		Dialogs.confirm_new_life(_begin_life.bind(with_picks, true))
+	else:
+		_begin_life(with_picks, false)
+
+
+func _begin_life(with_picks: bool, replace_old: bool) -> void:
+	if _starting or Game.screen != "challenge": return
 	var role_id: String = Game.pending_role
 	if role_id == "":
 		Game.go("roles")
@@ -309,7 +317,7 @@ func _start(with_picks: bool) -> void:
 	var boons: Array = _boons.duplicate() if with_picks else []
 	var vows: Array = _vows.duplicate() if with_picks else []
 	_starting = true
-	var result: String = Game.new_game(role_id, Game.pending_difficulty, goals, boons, vows, _endless, _daily, _mates.duplicate(), _opening_id if with_picks else "plain", _hundred_days and not _endless and not _daily)
+	var result: String = Game.new_game(role_id, Game.pending_difficulty, goals, boons, vows, _endless, _daily, _mates.duplicate(), _opening_id if with_picks else "plain", _hundred_days and not _endless and not _daily, replace_old)
 	if result == "":
 		Game.pending_role = ""
 	else:

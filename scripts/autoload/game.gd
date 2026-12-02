@@ -70,6 +70,7 @@ var pending_difficulty := "normal"
 var pending_endless := false
 var pending_daily := false
 var pending_opening_setup: Dictionary = {}
+var _opening_preview: Dictionary = {}
 
 
 ## 直接拉起一个测试（`godot res://tests/xxx.tscn` 或 `--script res://tests/xxx.gd`）时，
@@ -132,6 +133,7 @@ func _clear_placement() -> void:
 
 func go(target: String) -> void:
 	_clear_placement()
+	if target not in ["roles", "difficulty", "challenge"]: _opening_preview = {}
 	screen = target
 	screen_changed.emit(target)
 
@@ -186,20 +188,29 @@ func refresh() -> void:
 
 # ---------- 开局 / 轮回 ----------
 
-func role_unlocked(role_id: String) -> bool:
+func role_unlocked(role_id: String, archive: Dictionary = {}) -> bool:
 	var r: Dictionary = Data.table("roles")[role_id]
 	match r.get("unlock", ""):
 		"first_death":
-			return int(meta.deaths) > 0
+			return int((meta if archive.is_empty() else archive).deaths) > 0
 	return true
 
 
-func new_game(role_id: String, difficulty_id := "normal", goals: Array = [], boons: Array = [], vows: Array = [], endless := false, daily := false, companions: Array = [], opening_id := "plain", hundred_days := false) -> String:
+func new_game(role_id: String, difficulty_id := "normal", goals: Array = [], boons: Array = [], vows: Array = [], endless := false, daily := false, companions: Array = [], opening_id := "plain", hundred_days := false, replace_old := false) -> String:
 	if _rewind_pending():
 		_ensure_rewind_resolved()
-		return "先处理未完成的回溯，再重新开局。"
+		return "先处理未完成的存档事务，再重新开局。"
+	var next_meta := meta
+	var recovering := false
+	if replace_old:
+		var source := _disk_save_source()
+		if not source.ok: return str(source.note)
+		next_meta = _next_life_meta(source.data)
+		recovering = bool(source.from_backup)
+		if not Data.table("roles").has(role_id) or not role_unlocked(role_id, next_meta):
+			return "这项身份已不可选，请返回重新选择。"
 	# Validate and apply on a candidate. A stale/invalid selection cannot replace a life.
-	var candidate := State.new_run(role_id, meta, daily_seed() if daily else randi(), difficulty_id, goals, boons, vows, hundred_days and not endless and not daily)
+	var candidate := State.new_run(role_id, next_meta, daily_seed() if daily else randi(), difficulty_id, goals, boons, vows, hundred_days and not endless and not daily)
 	# 守到死：Post.ack_dawn 看 run.endless —— 第 20 日天亮照常开新的一天，不进结局
 	candidate.endless = endless
 	if daily:
@@ -216,27 +227,30 @@ func new_game(role_id: String, difficulty_id := "normal", goals: Array = [], boo
 	# Persist the candidate before replacing the current life.
 	if not no_save:
 		var data := {"run": candidate, "snapshots": {}}
-		var saved := SaveFile.write_from_backup(save_path, data) if _recovering_backup else SaveFile.write(save_path, data)
-		if not bool(saved.ok):
-			return "新一世保存失败，请检查存档目录后重试；旧卷仍在。"
+		if replace_old:
+			if not _commit_life_change(data, next_meta, recovering, true): return save_notice
+		else:
+			var saved := SaveFile.write_from_backup(save_path, data) if _recovering_backup else SaveFile.write(save_path, data)
+			if not bool(saved.ok):
+				return "新一世保存失败，请检查存档目录后重试；旧卷仍在。"
 	_clear_placement()
 	run = candidate
 	_recovering_backup = false
 	snapshots = {}
 	last_gain = {}
 	pending_opening_setup = {}
-	if not no_save: save_meta()
+	if not no_save and not replace_old: save_meta()
 	_after(true)
 	return ""
 
 
 ## 快速开局：第一个已解锁的身份、寻常年景、不立愿、不带人、普通开局，直接进城备劫。
 ## 想挑身份、难度、誓约与开局筹备的，从标题的「自选开局」走原来那四屏。
-func quick_start() -> String:
+func quick_start(replace_old := false) -> String:
 	var role_id := quick_role()
 	if role_id == "":
 		return "没有可用的身份。"
-	return new_game(role_id, "normal", [], [], [], false, false, [], "plain", true)
+	return new_game(role_id, "normal", [], [], [], false, false, [], "plain", true, replace_old)
 
 
 ## 快速开局用的身份：身份表里第一个已解锁的。
@@ -255,6 +269,26 @@ func today_text() -> String:
 ## 每日一局的种子：只取日期，不掺时刻，所以同一天开机拿到的都是同一副牌。
 func daily_seed() -> int:
 	return State.daily_seed()
+
+
+## 在副本上预演旧世结算，预览解锁与继承；返回标题即可放弃。
+func choose_custom_life() -> void:
+	_opening_preview = {}
+	if has_save() and not _rewind_pending():
+		var source := _disk_save_source()
+		if source.ok: _opening_preview = _next_life_meta(source.data)
+	go("roles")
+
+
+func opening_meta() -> Dictionary:
+	return meta if _opening_preview.is_empty() else _opening_preview
+
+
+func _next_life_meta(data: Dictionary) -> Dictionary:
+	var previous: Dictionary = Migrate.save(Data.normalize(data)).run
+	var archive := meta.duplicate(true)
+	_settle_life(previous, archive, Ledger.ending_bonus(previous))
+	return archive
 
 
 ## 选完身份，先去定难度（原版 DifficultySelect / ChallengeSetup）。
@@ -348,21 +382,26 @@ func rewind() -> void:
 		meta = candidate_meta
 		_after()
 		return
-	var payload := {"data": {"run": back, "snapshots": candidate_snaps}, "meta": candidate_meta,
+	_commit_life_change({"run": back, "snapshots": candidate_snaps}, candidate_meta, _recovering_backup)
+
+
+## 同一份事务写入本局和跨世底稿；旧版回溯记录仍使用原来的路径与校验格式。
+func _commit_life_change(data: Dictionary, next_meta: Dictionary, recovering: bool, replace_old := false) -> bool:
+	var payload := {"data": data, "meta": next_meta,
 		"save_path": ProjectSettings.globalize_path(save_path), "meta_path": ProjectSettings.globalize_path(meta_path),
 		"save_before": _rewind_file_hash(save_path), "save_backup_before": _rewind_file_hash(save_path + SaveFile.BAK),
 		"meta_before": _rewind_file_hash(meta_path), "meta_backup_before": _rewind_file_hash(meta_path + SaveFile.BAK),
-		"recovering_backup": _recovering_backup}
+		"recovering_backup": recovering, "replace_old": replace_old}
 	var encoded := JSON.stringify(payload, "\t")
 	var journal_path := _rewind_path()
 	if FileAccess.file_exists(journal_path + SaveFile.TMP) or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(journal_path + SaveFile.TMP)):
-		_rewind_error("回溯事务的临时文件已存在，请先手动留存。")
-		return
+		_rewind_error("存档事务的临时文件已存在，请先手动留存。")
+		return false
 	var journal := SaveFile.write(journal_path, {"version": 1, "payload": encoded, "sha256": encoded.sha256_text()})
 	if not bool(journal.ok):
-		_rewind_error("无法保存回溯记录（%s），原局未改动。" % str(journal.step))
-		return
-	_ensure_rewind_resolved()
+		_rewind_error("无法保存事务记录（%s），原局未改动。" % str(journal.step))
+		return false
+	return _ensure_rewind_resolved(not replace_old)
 
 
 func _rewind_path() -> String:
@@ -380,7 +419,7 @@ func _rewind_file_hash(path: String) -> String:
 
 
 func _rewind_error(reason: String) -> void:
-	save_notice = reason + " 回溯尚未完成，请检查存档目录后重试；原始文件和回溯记录均已保留。"
+	save_notice = reason + " 存档事务尚未完成，请检查存档目录后重试。"
 	toast.emit(save_notice)
 
 
@@ -399,40 +438,43 @@ func _rewind_checkpoint(path: String, before: String, backup_before: String, tar
 	return false
 
 
-func _ensure_rewind_resolved() -> bool:
+func _ensure_rewind_resolved(apply_to_screen := true) -> bool:
 	if no_save: return false
 	if not _rewind_pending(): return true
 	var path := _rewind_path()
 	if not FileAccess.file_exists(path):
-		_rewind_error("回溯记录不是文件。")
+		_rewind_error("存档事务记录不是文件。")
 		return false
 	var parser := JSON.new()
 	if parser.parse(FileAccess.get_file_as_string(path)) != OK or not parser.data is Dictionary:
-		_rewind_error("回溯记录损坏。")
+		_rewind_error("存档事务记录损坏。")
 		return false
 	var wrapper: Dictionary = parser.data
 	if wrapper.get("version") != 1 or not wrapper.get("payload") is String:
-		_rewind_error("回溯记录的格式无法识别。")
+		_rewind_error("存档事务记录的格式无法识别。")
 		return false
 	var encoded: String = wrapper.payload
 	if encoded.sha256_text() != str(wrapper.get("sha256", "")) or parser.parse(encoded) != OK or not parser.data is Dictionary:
-		_rewind_error("回溯记录校验失败。")
+		_rewind_error("存档事务记录校验失败。")
 		return false
 	var payload: Dictionary = parser.data
 	if str(payload.get("save_path", "")) != ProjectSettings.globalize_path(save_path) or str(payload.get("meta_path", "")) != ProjectSettings.globalize_path(meta_path) or not payload.get("data") is Dictionary or not payload.get("meta") is Dictionary:
-		_rewind_error("回溯记录与当前存档不匹配。")
+		_rewind_error("事务记录与当前存档不匹配。")
 		return false
 	var data: Dictionary = payload.data
 	if not bool(SavePack.validate_data(data).ok):
-		_rewind_error("回溯记录中的本局无法读取。")
+		_rewind_error("事务记录中的本局无法读取。")
 		return false
 	for key in ["save_before", "save_backup_before", "meta_before", "meta_backup_before"]:
 		if not payload.get(key) is String:
-			_rewind_error("回溯记录缺少校验信息。")
+			_rewind_error("存档事务记录缺少校验信息。")
 			return false
 	var target_save := JSON.stringify(data, "\t").sha256_text()
 	var target_meta := JSON.stringify(payload.meta, "\t").sha256_text()
-	if not _rewind_checkpoint(save_path, payload.save_before, payload.save_backup_before, target_save, bool(payload.get("recovering_backup", false))) or not _rewind_checkpoint(meta_path, payload.meta_before, payload.meta_backup_before, target_meta):
+	var replace_old := bool(payload.get("replace_old", false))
+	# 开局结算落稳后，旧世的回溯备档也须退役。允许清完备档、尚未移除事务记录时恢复。
+	var old_backup_removed := replace_old and _rewind_file_hash(save_path) == target_save and _rewind_file_hash(meta_path) == target_meta and not FileAccess.file_exists(save_path + SaveFile.BAK)
+	if (not old_backup_removed and not _rewind_checkpoint(save_path, payload.save_before, payload.save_backup_before, target_save, bool(payload.get("recovering_backup", false)))) or not _rewind_checkpoint(meta_path, payload.meta_before, payload.meta_backup_before, target_meta):
 		_rewind_error("存档或底稿已被其他操作更改。")
 		return false
 	# SaveFile writes to fixed .tmp paths. An existing file (even one with the
@@ -448,27 +490,32 @@ func _ensure_rewind_resolved() -> bool:
 	if _rewind_file_hash(save_path) != target_save:
 		var result := SaveFile.write_from_backup(save_path, data) if bool(payload.get("recovering_backup", false)) else SaveFile.write(save_path, data)
 		if not bool(result.ok):
-			_rewind_error("回溯本局写入失败（%s）。" % str(result.step))
+			_rewind_error("本局存档写入失败（%s）。" % str(result.step))
 			return false
 	if _rewind_file_hash(meta_path) != target_meta:
 		var result := SaveFile.write(meta_path, payload.meta)
 		if not bool(result.ok):
-			_rewind_error("回溯底稿写入失败（%s）。" % str(result.step))
+			_rewind_error("跨世底稿写入失败（%s）。" % str(result.step))
+			return false
+	if replace_old and FileAccess.file_exists(save_path + SaveFile.BAK):
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + SaveFile.BAK)) != OK:
+			_rewind_error("新局已写入，但旧卷备份清理失败。")
 			return false
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
-		_rewind_error("回溯已写入，但无法移除完成记录。")
+		_rewind_error("存档已写入，但无法移除完成记录。")
 		return false
 	# A successful recovery always refreshes the archive, including when a
 	# startup failure is retried from the title with no life loaded.
 	meta = Data.normalize(payload.meta)
-	if not run.is_empty():
+	if apply_to_screen and (not run.is_empty() or (replace_old and screen != "title")):
 		_clear_placement()
 		run = Data.normalize(data.run)
 		snapshots = Data.normalize(data.snapshots)
 		_recovering_backup = false
-		_sync_life_memory()
 		go(_screen_for_phase())
 		changed.emit()
+	if replace_old or not run.is_empty():
+		_sync_life_memory()
 	save_notice = ""
 	return true
 
@@ -518,9 +565,7 @@ func end_run(bonus := -1) -> Dictionary:
 	# losing the life or rewarding it twice.
 	var candidate_run := run.duplicate(true)
 	var candidate_meta := meta.duplicate(true)
-	var gain := Ledger.end_run(candidate_run, candidate_meta, bonus)
-	if gain.get("settled", false) and candidate_run.phase == "ending":
-		candidate_meta.endings = int(candidate_meta.endings) + 1
+	var gain := _settle_life(candidate_run, candidate_meta, bonus)
 	if not no_save:
 		var result := SaveFile.write(meta_path, candidate_meta)
 		if not bool(result.ok):
@@ -536,6 +581,13 @@ func end_run(bonus := -1) -> Dictionary:
 		save_notice = ""
 	if not no_save: _sync_life_memory()
 	return last_gain
+
+
+func _settle_life(life: Dictionary, archive: Dictionary, bonus: int) -> Dictionary:
+	var gain := Ledger.end_run(life, archive, bonus)
+	if gain.get("settled", false) and life.phase == "ending":
+		archive.endings = int(archive.endings) + 1
+	return gain
 
 
 ## 带着记忆回到三日之前（同一身份重开）。
@@ -722,7 +774,7 @@ func suggested_save_name() -> String:
 func import_save_from(path: String) -> Dictionary:
 	if _rewind_pending():
 		_ensure_rewind_resolved()
-		return {"ok": false, "note": "请先处理未完成的回溯，再导入存档。", "info": {}}
+		return {"ok": false, "note": "请先处理未完成的存档事务，再导入存档。", "info": {}}
 	if no_save:
 		return {"ok": false, "note": "当前禁止写盘，不能导入存档。", "info": {}}
 	if not FileAccess.file_exists(path):
@@ -912,7 +964,7 @@ func export_playtest(feedback: Dictionary = {}) -> Dictionary:
 		return {"ok": false, "dir": "", "files": [], "note": invalid}
 	if _rewind_pending():
 		_ensure_rewind_resolved()
-		return {"ok": false, "dir": "", "files": [], "note": "请先处理未完成的回溯，再导出试玩报告。"}
+		return {"ok": false, "dir": "", "files": [], "note": "请先处理未完成的存档事务，再导出试玩报告。"}
 	var created := _create_report_dir(_stamp_text())
 	if not bool(created.ok):
 		return {"ok": false, "dir": "", "files": [], "note": str(created.note)}

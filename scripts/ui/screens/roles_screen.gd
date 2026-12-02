@@ -27,7 +27,8 @@ func build() -> void:
 
 
 func _card(id: String, r: Dictionary) -> Control:
-	var unlocked: bool = Game.role_unlocked(id)
+	var archive := Game.opening_meta()
+	var unlocked: bool = Game.role_unlocked(id, archive)
 	var v := UI.vbox(8)
 	v.add_child(UI.heading(r.name, 28, UI.INK if unlocked else UI.INK_FAINT))
 	v.add_child(UI.para(r.bio, 17))
@@ -42,8 +43,8 @@ func _card(id: String, r: Dictionary) -> Control:
 	v.add_child(UI.para(r.trait_desc, 16))
 	v.add_child(UI.para("随身：" + Data.describe_items(r.items), 16, UI.INK_FAINT))
 	# 身份解法要先懂主线和取证、旧世经验要先有过一世：第一世写了也看不懂，走过一世再露出来
-	if not State.first_life(Game.meta):
-		var identity := Identity.preview(id, Game.meta)
+	if not State.first_life(archive):
+		var identity := Identity.preview(id, archive)
 		v.add_child(UI.para("身份解法：" + str(identity.get("headline", "")), 15, UI.DAI))
 		var source_count: int = identity.get("inheritance", []).size()
 		v.add_child(UI.para("前世经验：%d 条可带入；开局后在劫余录查看来源与代价。" % source_count if source_count > 0 else "前世经验：还没有用得上的，本职的法子照样能用。", 15, UI.INK_SOFT))

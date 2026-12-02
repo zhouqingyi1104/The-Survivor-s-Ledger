@@ -1364,6 +1364,26 @@ func _manual(body: VBoxContainer) -> void:
 	body.add_child(UI.scroll(content, 520))
 
 
+## 快速和自选开局共用此最终确认。
+func confirm_new_life(on_confirm: Callable) -> void:
+	UI.open_modal("confirm_new", "另起一卷？", func(body: VBoxContainer):
+		var st := Game.save_status()
+		if st.future or (not st.main and not st.backup):
+			body.add_child(UI.para("这一卷来自更新版本或已损坏，不能安全合卷。请先手动留存并移走存档目录中的 save.json 和 save.json.bak，再回来新开。", 18))
+			body.add_child(UI.para("存档目录：%s" % ProjectSettings.globalize_path(Game.save_path.get_base_dir()), 15))
+			body.add_child(UI.button("知道了", func(): UI.close_modal("confirm_new")))
+			return
+		body.add_child(UI.para("合上旧卷后不能续写或翻回昨日。这一轮的道心照常结算，随后开始新的一卷。", 18))
+		var row := UI.hbox()
+		row.add_child(UI.spacer())
+		row.add_child(UI.button("再想想", func(): UI.close_modal("confirm_new")))
+		row.add_child(UI.seal_button("合上旧卷", func():
+			UI.close_modal("confirm_new")
+			on_confirm.call()))
+		body.add_child(row)
+	, true, 520)
+
+
 ## 存档备份：把这一局导出成 .jyz，或从 .jyz 导入一局。
 ## 导入前会自动把手上这一卷另存到 user://backups/，所以这里不再加一层"确定要覆盖吗"。
 func save_pack() -> void:

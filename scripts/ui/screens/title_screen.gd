@@ -10,8 +10,6 @@ const SEAL := Color("#9c453b")
 const GOLD := Color("#d8b26a")
 
 var _vig
-## 点的是「新开一卷」（快速）还是「自选开局」：有旧卷要先确认合卷，确认完照这个走
-var _quick_new := true
 
 
 func build() -> void:
@@ -265,45 +263,23 @@ func _quick_role_name() -> String:
 	return str(Data.table("roles").get(Game.quick_role(), {}).get("name", ""))
 
 
-## quick：「新开一卷」直接开局；否则「自选开局」去选身份。还有旧卷时两条路都先确认合卷。
+## 自选只进入筹备。快速、自选都在实际开始新局时确认是否合上旧卷。
 func _new_game(quick: bool) -> void:
-	_quick_new = quick
+	if not quick:
+		Game.choose_custom_life()
+		return
 	if Game.has_save():
-		UI.open_modal("confirm_new", "另起一卷？", _build_confirm, true, 520)
-	else:
-		_begin_new()
-
-
-func _begin_new() -> void:
-	if not _quick_new:
-		Game.go("roles")
+		Dialogs.confirm_new_life(_discard_and_new)
 		return
 	var err := Game.quick_start()
 	if err != "":
 		Game.toast.emit(err)
 
 
-func _build_confirm(body: VBoxContainer) -> void:
-	var st: Dictionary = Game.save_status()
-	if st.future or (not st.main and not st.backup):
-		body.add_child(UI.para("这一卷来自更新版本或已损坏，不能安全合卷。请先手动留存并移走存档目录中的 save.json 和 save.json.bak，再回来新开。", 18))
-		body.add_child(UI.para("存档目录：%s" % ProjectSettings.globalize_path("user://"), 15))
-		body.add_child(UI.button("知道了", func(): UI.close_modal("confirm_new")))
-		return
-	body.add_child(UI.para("还有一卷没写完。新开一卷会把它合上（这一轮的道心照常结算）。", 18))
-	var row := UI.hbox()
-	row.add_child(UI.spacer())
-	row.add_child(UI.button("再想想", func(): UI.close_modal("confirm_new")))
-	row.add_child(UI.seal_button("合上旧卷", _discard_and_new))
-	body.add_child(row)
-
-
 func _discard_and_new() -> void:
-	UI.close_modal("confirm_new")
-	# 读不出的卷不能让后续新局覆盖；结算失败也留在原局。
-	if not Game.continue_game(): return
-	if not Game.close_book(): return
-	_begin_new()
+	if Game.screen != "title": return
+	var err := Game.quick_start(true)
+	if err != "": Game.toast.emit(err)
 
 
 ## 试玩报告：把这些事实打包，玩家拿去发过来，我们就能复现那一局。
