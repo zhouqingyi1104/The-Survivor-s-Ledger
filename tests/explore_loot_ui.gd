@@ -154,6 +154,18 @@ func _ready() -> void:
 	await click(main._screen._resume_button)
 	check(Game.speed == 1 and not main._screen._resume_button.is_visible_in_tree(), "Field clock did not resume")
 	Game.speed = 0 # Measure action costs without ambient time elapsing.
+	var found_ordinary := false
+	for i in Game.run.explore.spots.size():
+		if Explore.site_options(Game.run, i).size() != 1: continue
+		found_ordinary = true
+		main._screen.player.position = main._screen.world._spots[i].pos
+		await frames()
+		var hint: String = main._screen._hint_label.text
+		var risk := Explore.exposure_range(Game.run, Game.run.explore.point)
+		check(hint.contains("%d 分钟" % Post.ACTIONS.search[1]) and hint.contains("精力 −%d" % Post.ACTIONS.search[2])
+			and hint.contains("+%d–%d" % [risk.x, risk.y]), "Ordinary field search omitted its costs")
+		break
+	check(found_ordinary, "Fixture must include an ordinary spot for the search cost check")
 	main._screen.player.position = main._screen.world._spots[0].pos
 	await frames()
 	check(main._screen._near == 0, "Physical spot not reachable")

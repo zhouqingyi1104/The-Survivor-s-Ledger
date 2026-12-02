@@ -181,11 +181,18 @@ func _update_hint() -> void:
 			_hint_label.text = "[%s] %s · %s" % [ek, "回看证物" if s.done else "与%s一起调查" % s.person, s.name]
 		elif s.done and not s.has("mainline") and not s.has("neighbor"):
 			_hint_label.text = "[%s] 查看 · %s（可整理背囊）" % [ek, s.name]
+		elif s.has("mainline") or s.has("neighbor"):
+			_hint_label.text = "%s · 已经查过了" % s.name if s.done else "[%s] 调查 · %s" % [ek, s.name]
+		elif Explore.site_options(Game.run, _near).size() > 1:
+			_hint_label.text = "[%s] 查看特色行动 · %s" % [ek, s.name]
+		elif Expedition.target_locked(Game.run, _near):
+			_hint_label.text = "%s · 先解开通路机关" % s.name
 		else:
-			var verb := "调查" if s.has("mainline") or s.has("neighbor") else "查看选择"
-			if not s.has("mainline") and not s.has("neighbor"):
-				verb = "特色行动" if Explore.site_options(Game.run, _near).size() > 1 else "翻找"
-			_hint_label.text = "[%s] %s · %s" % [ek, verb, s.name] if not s.done else "%s · 已经查过了" % s.name
+			var risk := Explore.exposure_range(Game.run, str(ex.point))
+			var remaining := Explore.EXPOSURE_MAX - int(ex.exposure)
+			_hint_label.text = "[%s] 开始翻找 · %s\n%d 分钟 · 精力 −%d · 阳气外泄 +%d–%d%s" % [
+				ek, s.name, Post.ACTIONS.search[1], Post.ACTIONS.search[2], mini(remaining, risk.x),
+				mini(remaining, risk.y), "（可能被发现）" if risk.y >= remaining else ""]
 	_hint.reset_size()
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 70)
 
