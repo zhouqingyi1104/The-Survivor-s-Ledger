@@ -119,6 +119,9 @@ func run() -> void:
 	check(entry("纸鹤往来") != null, "「人」页缺「纸鹤往来」")
 	check(entry("邻人与商情") != null, "「人」页缺「邻人与商情」")
 	check(entry("尸劫来历") == null, "翻到「人」页后今世页的入口还看得见")
+	if not await click_text(journal(), "邻人与商情 · 目标与行动"): return
+	if not await click_text(main._modals.npc_autonomy, "合上"): return
+	check(entry("邻人与商情") != null and entry("尸劫来历") == null, "关闭人物详情后未返回人页")
 
 	# 翻到「前世」
 	tab("past").pressed.emit()

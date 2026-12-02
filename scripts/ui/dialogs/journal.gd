@@ -18,6 +18,9 @@ const Notebook = preload("res://scripts/core/story_notebook.gd")
 
 
 static func open() -> void:
+	if UI.has_modal("journal"):
+		return
+	_journal_tab = "now"
 	UI.open_modal("journal", "劫余录", _journal, true, 900)
 
 
@@ -44,7 +47,6 @@ static var _journal_content: VBoxContainer
 
 
 static func _journal(body: VBoxContainer) -> void:
-	_journal_tab = "now"
 	var content := UI.vbox(8)
 	var tabs := UI.hbox(6)
 	tabs.name = "JournalTabs"
@@ -61,6 +63,7 @@ static func _journal(body: VBoxContainer) -> void:
 	_paint_journal_tabs(tabs, pages)
 	var scroll := UI.scroll(content, mini(480, maxi(220, int(UI.host.get_viewport().get_visible_rect().size.y) - 190)))
 	scroll.name = "JournalDetailsScroll"
+	scroll.set_meta("preserve_scroll", true)
 	body.add_child(scroll)
 	_journal_scroll = scroll
 	_journal_content = content
@@ -99,6 +102,7 @@ static func _paint_journal_tabs(tabs: HBoxContainer, pages: Dictionary) -> void:
 				pages[k].visible = (k == id)
 			_paint_journal_tabs(tabs, pages)
 		var b: Button = UI.seal_button(str(pair[1]), cb) if id == _journal_tab else UI.button(str(pair[1]), cb)
+		b.name = "JournalTab_" + id
 		b.set_meta("journal_tab", id)
 		tabs.add_child(b)
 	for k in pages:
@@ -185,9 +189,12 @@ static func _fill_journal_people(page: VBoxContainer) -> void:
 	var run := Game.run
 	page.add_child(UI.para(Neighbor.summary(run), 17))
 	var entries := UI.grid(2, 8, 6)
-	entries.add_child(UI.expand(UI.button("邻里事务 · 目标与选择记录", Dialogs.neighbor)))
-	entries.add_child(UI.expand(UI.button("纸鹤往来 · 交易与欠账", Dialogs.social_trade)))
-	entries.add_child(UI.expand(UI.button("邻人与商情 · 目标与行动", Dialogs.npc_autonomy)))
+	for pair in [["邻里事务 · 目标与选择记录", Dialogs.neighbor], ["纸鹤往来 · 交易与欠账", Dialogs.social_trade],
+			["邻人与商情 · 目标与行动", Dialogs.npc_autonomy]]:
+		var destination: Callable = pair[1]
+		var button := UI.button(pair[0], destination)
+		button.name = "Journal_" + str(destination.get_method())
+		entries.add_child(UI.expand(button))
 	page.add_child(entries)
 
 
