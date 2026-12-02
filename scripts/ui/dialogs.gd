@@ -704,7 +704,7 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 	selection.provision = picker.get_item_metadata(picker.selected)
 	picker.item_selected.connect(func(idx): selection.provision = picker.get_item_metadata(idx))
 	supplies.add_child(picker)
-	supplies.add_child(UI.label("出发时从家中取一份，途中可吃喝用药。", 15, UI.INK_SOFT))
+	supplies.add_child(UI.label("出发时从家中取一份，到遗迹后点「翻背囊」取用。", 15, UI.INK_SOFT))
 	body.add_child(supplies)
 	var v := UI.vbox(8)
 	var visible := Explore.visible_points(run)
