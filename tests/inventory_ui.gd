@@ -233,6 +233,17 @@ func test_gallery() -> void:
 	finished += 1
 
 func test_use_refresh() -> void:
+	await fixture(stock_all())
+	Game.run.home.water = 3
+	Game.run.attrs.water = 20
+	Game.refresh()
+	await frames()
+	var drink := modal().find_child("Use_water", true, false) as Button
+	await reveal(drink)
+	var before := scroll().scroll_vertical
+	await click(drink)
+	check(before > 0 and scroll().scroll_vertical == before and Game.run.home.water == 2,
+		"长列表中喝水后应保持原滚动位置，并只扣一份清水")
 	await fixture({"flatbread": 2, "water": 1, "salve": 2, "wood": 3, "rice": 4, "nails": 2})
 	Game.run.attrs.food = 20
 	Game.run.attrs.water = 20

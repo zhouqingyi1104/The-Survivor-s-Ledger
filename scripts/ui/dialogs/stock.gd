@@ -47,6 +47,7 @@ static func _build(body: VBoxContainer) -> void:
 			UI.clear(body)
 			_build(body))
 		var chosen: bool = cat == _filter
+		tab.name = "Category_" + cat
 		tab.add_theme_stylebox_override("normal", UI._box(Color("#8d4035") if chosen else Color("#e6d8bf"), Color("#9a7962"), 1, 0, 12, 5))
 		tab.add_theme_stylebox_override("hover", UI._box(Color("#a25446"), Color("#843e33"), 1, 0, 12, 5))
 		tab.add_theme_color_override("font_color", Color("#f2e6cd") if chosen else Color("#44352d"))
@@ -70,7 +71,10 @@ static func _build(body: VBoxContainer) -> void:
 	paper_style.content_margin_bottom = 12
 	paper.add_theme_stylebox_override("panel", paper_style)
 	paper.add_child(ledger)
-	body.add_child(UI.scroll(paper, mini(470, maxi(180, int(UI.host.get_viewport().get_visible_rect().size.y) - 230))))
+	var scroll := UI.scroll(paper, mini(470, maxi(180, int(UI.host.get_viewport().get_visible_rect().size.y) - 230)))
+	scroll.name = "StockScroll"
+	scroll.set_meta("preserve_scroll", true)
+	body.add_child(scroll)
 
 
 ## 在深色弹窗主题下也保持纸上的墨色，不继承夜色主题的浅色文字与阴影。
@@ -104,6 +108,7 @@ static func item_card(run: Dictionary, id: String) -> Control:
 	if not fx.is_empty():
 		var verb := "喝" if id == "water" else ("吃" if it.has("eat") else "用")
 		var action := UI.button(verb, func(): use_item(id))
+		action.name = "Use_" + id
 		action.add_theme_stylebox_override("normal", UI._box(Color("#e3d1b6"), Color("#9a7962"), 1, 1, 8, 3))
 		action.add_theme_stylebox_override("hover", UI._box(Color("#f0e2cc"), Color("#98483a"), 1, 1, 8, 3))
 		action.add_theme_stylebox_override("pressed", UI._box(Color("#d3b99c"), Color("#843e33"), 1, 1, 8, 3))
