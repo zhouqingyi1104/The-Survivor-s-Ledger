@@ -1,19 +1,27 @@
 extends SceneTree
 
+const Assets := preload("res://scripts/world/assets.gd")
 const MODEL_ROOT := "res://assets/third_party/polyhaven/models/"
 var failures := 0
 
 
 func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	# This asset-only test has no title screen to own the autoload's music playback.
+	root.get_node(^"Sfx").queue_free()
+	await process_frame
+	var parent := Node3D.new()
 	var materials := 0
 	for folder in ResourceLoader.list_directory(MODEL_ROOT):
 		if not folder.ends_with("/"):
 			continue
 		var path := MODEL_ROOT + folder + folder.trim_suffix("/") + ".gltf"
-		var scene := ResourceLoader.load(path) as PackedScene
-		if not _check(scene != null, path):
+		var instance := Assets.prop(parent, folder.trim_suffix("/"), Vector3.ZERO, 0, 1, false)
+		if not _check(instance != null, path):
 			continue
-		var instance := scene.instantiate()
 		var seen := {}
 		for node in instance.find_children("*", "MeshInstance3D", true, false):
 			var mesh_instance := node as MeshInstance3D
@@ -26,12 +34,15 @@ func _initialize() -> void:
 				_check_surface(mat, path)
 		_check(not seen.is_empty(), path + " has no surfaces")
 		instance.free()
+	parent.free()
 	_check(materials >= 15, "missing scanned models")
 	print("[scanned_model_materials] materials=%d failures=%d" % [materials, failures])
 	quit(1 if failures else 0)
 
 
 func _check_surface(mat: BaseMaterial3D, path: String) -> void:
+	_check(mat.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC,
+		path + " lacks oblique mipmap filtering")
 	for texture in [mat.albedo_texture, mat.normal_texture, mat.roughness_texture]:
 		if _check(texture != null, path + " missing texture"):
 			var settings := ConfigFile.new()
@@ -42,6 +53,14 @@ func _check_surface(mat: BaseMaterial3D, path: String) -> void:
 		return
 	var packed := mat.roughness_texture.resource_path.get_file().contains("_arm_")
 	_check(mat.ao_enabled == packed, path + " incorrect occlusion source")
+	if mat.normal_texture != null:
+		var settings := ConfigFile.new()
+		settings.load(mat.roughness_texture.resource_path + ".import")
+		# glTF reads green. Standalone grayscale maps must update every RGB channel.
+		var mode := 3 if packed else 6
+		_check(settings.get_value("params", "roughness/mode") == mode
+			and settings.get_value("params", "roughness/src_normal") == mat.normal_texture.resource_path,
+			path + " mismatched roughness mipmap source or channel")
 	if packed:
 		_check(mat.ao_texture == mat.roughness_texture and mat.ao_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_RED,
 			path + " lost packed red-channel occlusion")

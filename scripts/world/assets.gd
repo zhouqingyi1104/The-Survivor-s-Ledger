@@ -53,14 +53,9 @@ static func pbr_unique(id: String, size := 2.0, tint := Color.WHITE) -> BaseMate
 
 ## Poly Haven 模型：放到 parent 下，可选加一个按包围盒算的碰撞体。
 static func prop(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, scale := 1.0, collide := true) -> Node3D:
-	var ps := _scene(PH_MODELS % [id, id])
-	if ps == null:
+	var n := _place_model(parent, PH_MODELS % [id, id], pos, rot_y, scale)
+	if n == null:
 		return null
-	var n: Node3D = ps.instantiate()
-	n.position = pos
-	n.rotation_degrees.y = rot_y
-	n.scale = Vector3.ONE * scale
-	parent.add_child(n)
 	for mi in n.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if collide:
@@ -69,7 +64,11 @@ static func prop(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, scale :
 
 
 static func building(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, scale := 1.0) -> Node3D:
-	var ps := _scene(BUILDINGS % id)
+	return _place_model(parent, BUILDINGS % id, pos, rot_y, scale)
+
+
+static func _place_model(parent: Node3D, path: String, pos: Vector3, rot_y: float, scale: float) -> Node3D:
+	var ps := _scene(path)
 	if ps == null:
 		return null
 	var n: Node3D = ps.instantiate()
@@ -77,6 +76,14 @@ static func building(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, sca
 	n.rotation_degrees.y = rot_y
 	n.scale = Vector3.ONE * scale
 	parent.add_child(n)
+	# 斜视桌面、屋瓦时保留远端纹理；只调整已有三线性采样的导入材质。
+	for piece: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		if piece.mesh == null:
+			continue
+		for surface in piece.mesh.get_surface_count():
+			var mat := piece.get_active_material(surface) as BaseMaterial3D
+			if mat != null and mat.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return n
 
 
