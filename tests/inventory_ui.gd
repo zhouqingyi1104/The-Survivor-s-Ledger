@@ -251,6 +251,7 @@ func test_use_refresh() -> void:
 	Game.refresh()
 	await frames()
 	await click(button("食"))
+	check(button("食").has_focus(), "切换存货类别后应保留焦点")
 	await click(button("吃"))
 	check(int(Game.run.home.get("flatbread", 0)) == 1 and int(Game.run.attrs.food) > 20, "点击未消耗炊饼并恢复饱食")
 	check("炊饼" in labels() and "×1" in labels() and illustrations().has("flatbread"), "吃后数量或插画未刷新")

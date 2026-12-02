@@ -111,8 +111,10 @@ func run() -> void:
 	check(entry("轮回调查") == null, "「前世」页的入口漏进了今世页")
 
 	# 翻到「人」
+	tab("people").grab_focus()
 	tab("people").pressed.emit()
 	await frames(3)
+	check(tab("people").has_focus(true), "键盘切页后应停在所选页签")
 	var people_entries := visible_entries()
 	check(people_entries.size() == 3, "「人」页可见入口应为 3 个，实际 %d 个：%s" % [people_entries.size(), str(people_entries)])
 	check(entry("邻里事务") != null, "「人」页缺「邻里事务」")

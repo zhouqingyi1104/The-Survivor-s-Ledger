@@ -11,6 +11,7 @@ extends RefCounted
 ## Dialogs 里留了两个同名的一行转发。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 const Brief = preload("res://scripts/core/brief.gd")
 const Director = preload("res://scripts/core/director.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -97,10 +98,10 @@ static func _paint_journal_tabs(tabs: HBoxContainer, pages: Dictionary) -> void:
 	for pair in JOURNAL_TABS:
 		var id := str(pair[0])
 		var cb := func() -> void:
+			var bookmark := MenuFocus.remember(tabs)
 			_journal_tab = id
-			for k in pages:
-				pages[k].visible = (k == id)
 			_paint_journal_tabs(tabs, pages)
+			if not bookmark.is_empty(): MenuFocus.restore(tabs, bookmark)
 		var b: Button = UI.seal_button(str(pair[1]), cb) if id == _journal_tab else UI.button(str(pair[1]), cb)
 		b.name = "JournalTab_" + id
 		b.set_meta("journal_tab", id)

@@ -6,6 +6,7 @@ extends RefCounted
 ## 存在 Dialogs 实例上等价（都是整个进程一份）。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
+const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
@@ -43,9 +44,11 @@ static func _build(body: VBoxContainer) -> void:
 	tabs.add_theme_constant_override("h_separation", 6)
 	for cat in categories:
 		var tab := UI.button(cat, func():
+			var bookmark := MenuFocus.remember(body)
 			_filter = cat
 			UI.clear(body)
-			_build(body))
+			_build(body)
+			if not bookmark.is_empty(): MenuFocus.restore(body, bookmark))
 		var chosen: bool = cat == _filter
 		tab.name = "Category_" + cat
 		tab.add_theme_stylebox_override("normal", UI._box(Color("#8d4035") if chosen else Color("#e6d8bf"), Color("#9a7962"), 1, 0, 12, 5))
