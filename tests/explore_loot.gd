@@ -24,6 +24,7 @@ func fixture() -> Dictionary:
 	return run
 
 func _ready() -> void:
+	_check_provisions()
 	var run := fixture()
 	check(Post.act_explore(run, "rice_ruin") == "", "departure failed")
 	run.explore["expedition"] = {"clues": [true, true], "unlocked": true, "attempts": 1}
@@ -123,3 +124,47 @@ func _ready() -> void:
 	check(cabinet.explore.is_empty(), "resolved cabinet could not return")
 	print("explore loot: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(1 if failures else 0)
+
+
+func _check_provisions() -> void:
+	var run := fixture()
+	run.home = {"water": 1, "rice": 1}
+	var initial := run.duplicate(true)
+	for options in [["rice_ruin", "salve"], ["missing", "water"], ["rice_ruin", "rice"]]:
+		check(Post.act_explore(run, options[0], options[1]) != "" and run == initial, "invalid departure changed stock, time or itinerary")
+	check(Post.act_explore(run, "rice_ruin", "water") == "" and run.home == {"rice": 1} and run.explore.bag == {"water": 1}, "provision did not move from home into weighted bag")
+	var underway := run.duplicate(true)
+	check(Post.act_explore(run, "school", "water") != "" and run == underway, "second departure replaced active bag")
+	# Old and new saves share the same bag. No departure-only marker is required to eat found supplies.
+	var loaded: Dictionary = Data.normalize(JSON.parse_string(JSON.stringify(run)))
+	loaded.attrs.water = 25
+	loaded.explore.bag["flatbread"] = 1
+	check(Post.use_field_item(loaded, "water") == "" and loaded.attrs.water == 55 and loaded.today.ate.back() == "water", "reload lost carried water or drink effect")
+	loaded.home["water"] = 2
+	var after_use := loaded.duplicate(true)
+	check(Post.use_field_item(loaded, "water") != "" and loaded == after_use, "second use produced an effect")
+	check(Post.use_item(loaded, "water") != "" and loaded == after_use, "field use could reach home store")
+	check(Post.use_field_item(loaded, "rice") != "" and loaded == after_use, "absent field item was used")
+	for flag in ["caught", "curfew_due"]:
+		loaded.explore[flag] = true
+		var frozen := loaded.duplicate(true)
+		check(Post.use_field_item(loaded, "flatbread") != "" and loaded == frozen, flag + " still allowed eating")
+		loaded.explore[flag] = false
+	loaded.pending_event = "n_cabinet"
+	var pending := loaded.duplicate(true)
+	check(Post.use_field_item(loaded, "flatbread") != "" and loaded == pending, "pending event still allowed eating")
+	loaded.pending_event = ""
+	run.busy = {"kind": "travel"}
+	var traveling := run.duplicate(true)
+	check(Post.use_field_item(run, "water") != "" and run == traveling, "could drink during interrupted travel")
+	run.busy = {}
+	Post.finish_explore(run)
+	check(Inv.count(run.home, "water") == 1 and run.explore.is_empty(), "unused provision was lost or duplicated on return")
+	var returned := run.duplicate(true)
+	check(Post.use_field_item(run, "water") != "" and run == returned, "stale bag action consumed returned water")
+	loaded.role = "herbalist"
+	loaded.attrs.hp = 20
+	loaded.explore.bag["salve"] = 1
+	check(Post.use_field_item(loaded, "salve") == "" and loaded.attrs.hp == 65, "field medicine lost herbalist effect")
+	var food_before := State.attr(loaded, "food")
+	check(Post.use_field_item(loaded, "flatbread") == "" and State.attr(loaded, "food") == minf(100, food_before + 18), "found food could not be eaten")

@@ -8,6 +8,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Director = preload("res://scripts/core/director.gd")
+const HomeWorld = preload("res://scripts/world/home_world.gd")
 var main: Control
 var checks := 0
 var failures := 0
@@ -71,6 +72,60 @@ func choose_ordinary() -> void:
 			return
 	check(false, "Ordinary search button missing")
 
+
+func depart_with_food() -> void:
+	var bread := Inv.count(Game.run.home, "flatbread")
+	Game.go("post")
+	await frames(10)
+	main._screen.player.position = HomeWorld.SPOTS.gate.stand
+	await frames()
+	await interact()
+	var leave: Button
+	for action in main._screen._menu.find_children("*", "Button", true, false):
+		if action.text.begins_with("出门搜寻"): leave = action
+	await click(leave)
+	if not check(main.has_modal("explore_pick"), "gate did not open destinations"): return
+	var map: Control = main._modals.explore_pick
+	var picker: OptionButton = map.find_children("*", "OptionButton", true, false)[0]
+	await click(picker)
+	var popup := picker.get_popup()
+	if not check(popup.visible, "gate provisions menu did not open"): return
+	var index := -1
+	for i in picker.item_count:
+		if picker.get_item_metadata(i) == "flatbread": index = i
+	if not check(index > 0, "no bread in departure menu"): return
+	popup.set_focused_item(index)
+	for pressed: bool in [true, false]:
+		var confirm := InputEventKey.new()
+		confirm.keycode = KEY_ENTER
+		confirm.physical_keycode = KEY_ENTER
+		confirm.pressed = pressed
+		Input.parse_input_event(confirm)
+		await frames()
+	if not check(picker.selected == index and not popup.visible and Inv.count(Game.run.home, "flatbread") == bread, "choosing provisions should only preview"): return
+	var depart: Button
+	for action in map.find_children("*", "Button", true, false):
+		if action.get_meta("explore_depart", "") == "rice_ruin": depart = action
+	await click(depart)
+	if not check(Game.screen == "explore" and Inv.count(Game.run.home, "flatbread") == bread - 1 and Game.run.explore.bag == {"flatbread": 1}, "departing failed to pack exactly one bread"): return
+	var bag: Button
+	for action in main._screen.hud.find_children("*", "Button", true, false):
+		if action.text == "翻背囊": bag = action
+	await click(bag)
+	if not check(main.has_modal("field_bag"), "field bag did not open"): return
+	var use: Button
+	for action in main._modals.field_bag.find_children("*", "Button", true, false):
+		if action.get_meta("field_use", "") == "flatbread": use = action
+	var food := State.attr(Game.run, "food")
+	RenderingServer.force_draw()
+	var path := OS.get_environment("TEMP").path_join("ledger-field-provisions.png")
+	check(get_viewport().get_texture().get_image().save_png(path) == OK, "field provisions screenshot failed")
+	await click(use)
+	check(Game.run.explore.bag.is_empty() and State.attr(Game.run, "food") == minf(100, food + 18) and Inv.count(Game.run.home, "flatbread") == bread - 1, "eating in the ruins used the wrong stock or effect")
+	main.close_modal("field_bag")
+	await frames()
+
+
 func _ready() -> void:
 	Game.no_save = true
 	Game.save_path = "user://explore-loot-ui-%d.json" % OS.get_process_id()
@@ -87,10 +142,13 @@ func _ready() -> void:
 	Game.run.t = 1440 + 120
 	Neighbor.state(Game.run).stage = "closed"
 	Director.state(Game.run).enabled = false
-	check(Post.act_explore(Game.run, "rice_ruin") == "", "Cannot enter ruins")
+	Inv.add(Game.run.home, "flatbread", 1)
+	Game.run.attrs.food = 40
+	await depart_with_food()
+	if failures > 0: return
 	# 本套件验证解锁后的容器取放；机关流程由 expedition_ui 覆盖。
 	Game.run.explore["expedition"] = {"clues": [true, true], "unlocked": true, "attempts": 1}
-	Game.go("explore")
+	Game.refresh()
 	await frames(10)
 	main._screen.player.position = main._screen.world._spots[0].pos
 	await frames()

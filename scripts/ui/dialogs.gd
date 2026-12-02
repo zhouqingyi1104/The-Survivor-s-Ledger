@@ -679,14 +679,33 @@ func _agenda_go(idx: int) -> void:
 # ---------- 外出 ----------
 
 func explore_pick() -> void:
-	UI.open_modal("explore_pick", "出门去哪？", _explore_pick, true, 900)
+	UI.open_modal("explore_pick", "出门去哪？", _explore_pick.bind({"provision": ""}), true, 900)
 
 
-func _explore_pick(body: VBoxContainer) -> void:
+func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 	var run := _run()
 	body.add_child(UI.para("去程、返程各 60 分钟；翻找会增加阳气外泄，满 100 会被尸群发现。各地特别行动的代价以现场提示为准；21:00 后处理完当前事务即强制返程。", 16))
 	var available := maxi(0, Post.CURFEW_AT - Post.day_minute(run) - int(Post.ACTIONS.travel[1]))
 	body.add_child(UI.para("预计完整探索含行走、机关和翻找，不含往返；实际随路线与事件变化。现在出发，抵达后距 21:00 约 %d 分钟；返程另需 60 分钟。" % available, 15, UI.GOLD))
+	var supplies := UI.hbox(8)
+	supplies.add_child(UI.label("随身行粮", 17))
+	var picker := OptionButton.new()
+	picker.set_meta("field_provisions", true)
+	picker.add_item("空手出门")
+	picker.set_item_metadata(0, "")
+	for id: String in run.home:
+		var item := Data.item(id)
+		if not item.has("eat") and not item.has("use"): continue
+		if Inv.count(run.home, id) < 1 or float(item.weight) > Explore.carry(run): continue
+		picker.add_item("%s ×1 · %.1f 斤" % [item.name, item.weight])
+		var idx := picker.item_count - 1
+		picker.set_item_metadata(idx, id)
+		if selection.provision == id: picker.select(idx)
+	selection.provision = picker.get_item_metadata(picker.selected)
+	picker.item_selected.connect(func(idx): selection.provision = picker.get_item_metadata(idx))
+	supplies.add_child(picker)
+	supplies.add_child(UI.label("出发时从家中取一份，途中可吃喝用药。", 15, UI.INK_SOFT))
+	body.add_child(supplies)
 	var v := UI.vbox(8)
 	var visible := Explore.visible_points(run)
 	if not "taoist_temple" in visible: visible.append("taoist_temple")
@@ -732,15 +751,14 @@ func _explore_pick(body: VBoxContainer) -> void:
 			block = Post.can_act(run, 10)
 		if block == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
 			block = "天快黑了"
-		_action(h, "出发", func(): _go_explore(pid), block)
+		_action(h, "出发", func(): _go_explore(pid, str(selection.provision)), block)
 		h.get_child(h.get_child_count() - 1).set_meta("explore_depart", pid)
 		v.add_child(h)
-	body.add_child(UI.scroll(v, 460))
+	body.add_child(UI.scroll(v, 416))
 
 
-func _go_explore(pid: String) -> void:
-	UI.close_modal("explore_pick")
-	_act(func(): return Post.act_explore(Game.run, pid))
+func _go_explore(pid: String, provision: String) -> void:
+	_start("explore_pick", func(): return Post.act_explore(Game.run, pid, provision))
 
 
 # ---------- 事件 ----------

@@ -663,6 +663,49 @@ func finish() -> void:
 
 # ---------- HUD ----------
 
+func _open_bag() -> void:
+	if _feature_blocked(): return
+	UI.open_modal("field_bag", "随身背囊", _bag_panel, true, 650)
+
+
+func _bag_panel(body: VBoxContainer) -> void:
+	var run: Dictionary = Game.run
+	if run.get("explore", {}).is_empty(): return
+	var bag: Dictionary = run.explore.bag
+	body.add_child(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(bag), int(Explore.carry(run))], 18))
+	var stats := "饱腹 %d　饮水 %d　气血 %d/%d　心神 %d　精力 %d" % [
+		State.attr(run, "food"), State.attr(run, "water"), State.attr(run, "hp"), State.attr_max(run, "hp"),
+		State.attr(run, "mood"), State.attr(run, "energy")]
+	body.add_child(UI.para(stats + ("　已染尸瘟" if run.plague else ""), 16))
+	if bag.is_empty():
+		body.add_child(UI.para("背囊是空的。搜到吃食或药物，先装进背囊就能取用。", 16))
+		return
+	var rows := UI.vbox(5)
+	var block := Post.field_item_block(run)
+	for id: String in bag:
+		var item := Data.item(id)
+		var fx: Dictionary = item.get("eat", item.get("use", {}))
+		var row := UI.hbox(8)
+		row.add_child(UI.icon(id, 30))
+		row.add_child(UI.label("%s ×%d" % [Data.item_name(id), Inv.count(bag, id)], 17))
+		row.add_child(UI.spacer())
+		if not fx.is_empty():
+			var effect := Dialogs.fx_text(fx)
+			if item.cat == "药" and State.is_role(run, "herbalist"): effect += "（识药 ×1.5）"
+			row.add_child(UI.label(effect, 15, UI.INK_SOFT))
+			var verb := "喝" if id == "water" else ("吃" if item.has("eat") else "用")
+			var use := UI.button(verb + "一份", _use_bag_item.bind(id), block != "", block)
+			use.set_meta("field_use", id)
+			row.add_child(use)
+		rows.add_child(row)
+	body.add_child(UI.scroll(rows, minf(260.0, bag.size() * 50.0)))
+
+
+func _use_bag_item(id: String) -> void:
+	var result = Game.act(func(): return Post.use_field_item(Game.run, id))
+	if typeof(result) == TYPE_STRING and result == "": Sfx.use_item(id)
+
+
 func build_hud() -> void:
 	var run: Dictionary = Game.run
 	var ex: Dictionary = run.explore
@@ -700,7 +743,11 @@ func build_hud() -> void:
 		v.add_child(journal)
 	v.add_child(UI.stat_row("气血", State.attr(run, "hp"), State.attr_max(run, "hp"), UI.CINNABAR, 44))
 	v.add_child(UI.stat_row("精力", State.attr(run, "energy"), 100, UI.INK_SOFT, 44))
-	v.add_child(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(ex.bag), int(Explore.carry(run))], 16))
+	var bag_row := UI.hbox(8)
+	bag_row.add_child(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(ex.bag), int(Explore.carry(run))], 16))
+	var bag_block := Post.field_item_block(run)
+	bag_row.add_child(UI.button("翻背囊", _open_bag, bag_block != "", bag_block))
+	v.add_child(bag_row)
 	var ordinary := 0
 	var searched := 0
 	var site_target := ""

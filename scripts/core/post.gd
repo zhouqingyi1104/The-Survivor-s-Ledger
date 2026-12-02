@@ -1751,7 +1751,7 @@ static func draw_water(run: Dictionary) -> String:
 # ---------- 外出 ----------
 
 ## 出门：赶路一个时辰。天黑以后不敢出门。
-static func act_explore(run: Dictionary, pid: String) -> String:
+static func act_explore(run: Dictionary, pid: String, provision := "") -> String:
 	var err := can_act(run, 10)
 	if err != "":
 		return err
@@ -1760,7 +1760,16 @@ static func act_explore(run: Dictionary, pid: String) -> String:
 		return err
 	if day_minute(run) + 60 >= CURFEW_AT:
 		return "天快黑了，这时候出门是送死。"
+	if provision != "":
+		var item := Data.item(provision)
+		if not item.has("eat") and not item.has("use"): return "只能带一份能当场吃喝或取用的物资。"
+		if Inv.count(run.home, provision) < 1: return "家中已经没有%s了。" % item.name
+		if float(item.weight) > Explore.carry(run): return "这份行粮超出背囊负重。"
 	Explore.begin(run, pid)
+	if provision != "":
+		Inv.add(run.home, provision, -1)
+		Inv.add(run.explore.bag, provision, 1)
+		State.note(run, "从家中带上%s ×1 作行粮。" % Data.item_name(provision))
 	State.add_attr(run, "energy", -float(ACTIONS.travel[2]))
 	run.today.actions.append("explore")
 	Ledger.check_wish(run, "action", "explore")
@@ -1971,21 +1980,41 @@ static func finish_explore(run: Dictionary) -> Dictionary:
 static func use_item(run: Dictionary, id: String) -> String:
 	if run.phase != "post":
 		return "现在不能用。"
+	if not run.explore.is_empty():
+		return "人在外头，只能取用随身背囊里的物资。"
 	if Floors.current(run) == "guest_zhou":
 		return "先回自家院里取用存货。"
-	if Inv.count(run.home, id) <= 0:
+	return _consume_item(run, run.home, id)
+
+
+static func field_item_block(run: Dictionary) -> String:
+	var ex: Dictionary = run.get("explore", {})
+	if ex.is_empty() or ex.get("caught", false) or ex.get("curfew_due", false): return "现在顾不上翻背囊。"
+	if blocked(run) or is_busy(run) or run.sleeping or not run.fight.is_empty(): return "先处理眼前的事，再翻背囊。"
+	return ""
+
+
+static func use_field_item(run: Dictionary, id: String) -> String:
+	var err := field_item_block(run)
+	if err != "": return err
+	return _consume_item(run, run.explore.bag, id)
+
+
+static func _consume_item(run: Dictionary, store: Dictionary, id: String) -> String:
+	if Inv.count(store, id) <= 0:
 		return "没有了。"
 	var it := Data.item(id)
 	var fx: Dictionary = it.get("eat", it.get("use", {}))
 	if fx.is_empty():
 		return "这东西不能吃也不能用。"
 	var mul := 1.5 if it.cat == "药" and State.is_role(run, "herbalist") else 1.0
-	Inv.add(run.home, id, -1)
+	Inv.add(store, id, -1)
 	for k in ["food", "water", "hp", "mood", "energy"]:
 		if fx.has(k):
 			var v := float(fx[k])
 			State.add_attr(run, k, v * mul if v > 0 else v)
-	var text := "%s了%s。" % ["吃" if it.has("eat") else "用", it.name]
+	var verb := "喝" if id == "water" else ("吃" if it.has("eat") else "用")
+	var text := "%s了%s。" % [verb, it.name]
 	if fx.has("cure") and run.plague:
 		if Rng.chance(run, minf(1.0, float(fx.cure) * mul)):
 			run.plague = false
@@ -1995,5 +2024,8 @@ static func use_item(run: Dictionary, id: String) -> String:
 	if it.has("eat"):
 		run.today.ate.append(id)
 		Ledger.check_wish(run, "eat", id)
+	if not run.explore.is_empty():
+		text = "从背囊里" + text
+		run.explore.notes.append(text)
 	State.note(run, text)
 	return ""
