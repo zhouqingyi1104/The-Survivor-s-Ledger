@@ -1,5 +1,11 @@
 # 独立 Windows 程序（2026-11-05）
 
+## 玩家包的源码检查
+
+默认 Windows Desktop release 仅从 `assets/`、`data/`、`scenes/`、`scripts/` 收集游戏资源。构建器在替换旧包前读取实际 PCK 目录，检查项目入口、脚本重映射和压缩脚本标记。发现明文脚本、开发目录或不受支持的打包格式会终止构建。独立复核可运行 `tools/assert_release_pack.ps1 -PackPath <PCK路径>`。
+
+Godot 的压缩脚本仍保留可分析的程序逻辑。当前使用官方预编译模板；启用 Godot 的 PCK 加密需要使用同一密钥自编译导出模板。[Godot PCK 加密说明](https://docs.godotengine.org/en/stable/engine_details/development/compiling/compiling_with_script_encryption_key.html)
+
 状态：首版已实现，候选包定向验收完成。承接优化路线图 C2；2026-11-05 用户已明确批准下载并启用官方同版本模板。最终提交包的来源与验收结果另随包记录，不将候选对象或本地结果当作 CI/正式发行/玩家验收。
 
 ## 玩家得到什么

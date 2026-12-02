@@ -143,6 +143,10 @@ try {
 	if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Item -LiteralPath $exe).Length -eq 0) {
 		throw "导出没有生成非空程序：$exe；原输出未替换。"
 	}
+	$playerRelease = $Mode -eq 'release' -and $Preset -ceq 'Windows Desktop'
+	if ($playerRelease) {
+		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck
+	}
 	$modeText = if ($Mode -eq "portable") {
 		"这是便携试玩包，使用开发引擎作为运行时，体积较大。"
 	} else {

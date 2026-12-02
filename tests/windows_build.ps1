@@ -69,10 +69,13 @@ function Check-NoExport {
     Check (-not ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('--export-'))) 'invalid dependency reached exporter'
 }
 try {
-    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1')) {
+    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1')) {
         Copy-Item -LiteralPath (Join-Path $repo "tools/$name") -Destination (Join-Path $fixture "tools/$name")
     }
     Copy-Item -LiteralPath (Join-Path $repo 'export_presets.cfg') -Destination (Join-Path $fixture 'export_presets.cfg')
+    . (Join-Path $repo 'tests/fixtures/release_pack.ps1')
+    $fixturePck = Join-Path $fixture 'release-fixture.pck'
+    New-ReleasePackFixture -Path $fixturePck
     [IO.File]::WriteAllText((Join-Path $fixture 'assets/fonts/LICENSES.txt'), 'OFL LICENSE FIXTURE')
     $fakeSource = @'
 using System;
@@ -91,7 +94,10 @@ class FakeGodot {
    if (File.ReadAllText(Path.Combine(templateDir, "icudt_godot.dat")) != "MOCK_ICU") return 12;
    File.AppendAllText(Environment.GetEnvironmentVariable("LEDGER_BUILD_TEST_LOG"), "VERIFIED_TEMPLATE=" + templateDir + Environment.NewLine);
   }
-  if (scenario != "missing_pck") File.WriteAllText(release ? Path.ChangeExtension(target, ".pck") : target, "NEW_PCK");
+  if (scenario != "missing_pck") {
+   if (release && scenario != "invalid_pack") File.Copy(Path.Combine(args[Array.IndexOf(args, "--path") + 1], "release-fixture.pck"), Path.ChangeExtension(target, ".pck"));
+   else File.WriteAllText(release ? Path.ChangeExtension(target, ".pck") : target, "NEW_PCK");
+  }
   if (release && scenario != "missing_exe") File.WriteAllText(target, "NEW_RELEASE_EXE");
   if (release) File.WriteAllText(Path.Combine(Path.GetDirectoryName(target), "accesskit.x86_64.dll"), "NEW_ACCESSKIT");
   return 0;
@@ -125,6 +131,8 @@ class FakeGodot {
                 Check-Old
                 Check ((Build 'missing_pck' 'release') -ne 0) 'nonembedded release missing pck accepted'
                 Check-Old
+                Check ((Build 'invalid_pack' 'release') -ne 0) 'unrecognized release pack published'
+                Check-Old
             }
             'portable' {
                 Check ((Build 'ok' 'portable' 'Windows Desktop' (Join-Path $fixture 'missing-templates')) -eq 0) "portable export failed: $script:lastOutput"
@@ -147,7 +155,7 @@ class FakeGodot {
             'release' {
                 Check ((Build 'ok' 'release') -eq 0) "release fixture export failed: $script:lastOutput"
                 Check ([IO.File]::ReadAllText((Join-Path $script:out '劫余录.exe')) -eq 'NEW_RELEASE_EXE') 'release exe incorrect'
-                Check ([IO.File]::ReadAllText((Join-Path $script:out '劫余录.pck')) -eq 'NEW_PCK') 'release pck incorrect'
+                Check ((Get-FileHash -LiteralPath (Join-Path $script:out '劫余录.pck')).Hash -eq (Get-FileHash -LiteralPath $fixturePck).Hash) 'release pck incorrect'
                 Check ([IO.File]::ReadAllText((Join-Path $script:out 'accesskit.x86_64.dll')) -eq 'NEW_ACCESSKIT') 'release sidecar lost'
                 Check ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('VERIFIED_TEMPLATE=')) 'release did not receive isolated verified template'
                 $packageManifest = Get-Content -LiteralPath (Join-Path $script:out 'package-provenance.json') -Raw -Encoding UTF8 | ConvertFrom-Json
