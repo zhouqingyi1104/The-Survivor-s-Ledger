@@ -18,7 +18,9 @@ static func mesh(file: String, part: String) -> Mesh:
 				var mat := shaped.surface_get_material(surface) as BaseMaterial3D
 				if mat:
 					mat.vertex_color_use_as_albedo = true
-					if mat.resource_name == "Sable short coat":
+					if item.name == &"PlaitedRainHat" and mat.resource_name == "Split bamboo":
+						mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+					elif mat.resource_name == "Sable short coat":
 						mat.albedo_texture = preload("res://assets/models/folk/guard_hair.png")
 						mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 					elif mat.resource_name in ["Oiled hide", "Folded leather", "Worn collar"]:
