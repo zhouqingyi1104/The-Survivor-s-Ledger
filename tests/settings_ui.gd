@@ -160,13 +160,13 @@ func check_courtyard_hints(journal: String, inventory: String, wait_key: String)
 	check(wait_button.tooltip_text.ends_with("快捷键 %s。" % wait_key), "等一刻提示不对：" + wait_button.tooltip_text)
 
 
-func exercise_courtyard_keys(journal: int, inventory: int, wait_key: int) -> void:
+func exercise_courtyard_keys(journal: int, inventory: int, wait_key: int, cancel_key: int) -> void:
 	await push_key(journal)
 	check(main.has_modal("journal"), "按显示的劫余录键没有开卷")
-	await push_key(KEY_ESCAPE)
+	await push_key(cancel_key)
 	await push_key(inventory)
 	check(main.has_modal("inventory"), "按显示的存货键没有打开存货")
-	await push_key(KEY_ESCAPE)
+	await push_key(cancel_key)
 	var before := int(Game.run.t)
 	await push_key(wait_key)
 	check(int(Game.run.t) > before, "按 %s 后时间停在 %d，当前事件为 %s" % [OS.get_keycode_string(wait_key), before, Game.run.pending_event])
@@ -210,6 +210,8 @@ func check_courtyard_hotkeys() -> void:
 		await click(rebind_button(pair[0]))
 		await push_key(pair[1])
 	await push_key(KEY_ESCAPE)
+	check(main.has_modal("settings"), "已把取消键改为 M，旧 Esc 仍关闭了设置")
+	await push_key(KEY_M)
 	check_courtyard_hints("Y", "H", "U")
 	var before := int(Game.run.t)
 	for old_key in [KEY_J, KEY_I, KEY_Q]:
@@ -225,14 +227,14 @@ func check_courtyard_hotkeys() -> void:
 			break
 	await click(journal_seal)
 	check(main.has_modal("journal"), "战时点击劫余录印章没有开卷")
-	await push_key(KEY_ESCAPE)
+	await push_key(KEY_M)
 	var foe: Dictionary = Game.run.fight.foes[0]
 	foe.x = main._screen.player.global_position.x
 	foe.z = main._screen.player.global_position.z
 	await push_key(KEY_Y)
 	check(main.modal_count() == 0 and int(foe.hp) == 1, "战时按劫余录键应当挥刀")
 	Game.run.fight = {}
-	await exercise_courtyard_keys(KEY_Y, KEY_H, KEY_U)
+	await exercise_courtyard_keys(KEY_Y, KEY_H, KEY_U, KEY_M)
 	await courtyard()
 	Game.run.pday = 2
 	Game.run.t = Post.DAY + 120
@@ -249,7 +251,7 @@ func check_courtyard_hotkeys() -> void:
 	await exercise_move_and_pause(KEY_R, KEY_ESCAPE, KEY_SPACE)
 	await start_fight_and_guard(KEY_K)
 	Game.run.fight = {}
-	await exercise_courtyard_keys(KEY_J, KEY_I, KEY_Q)
+	await exercise_courtyard_keys(KEY_J, KEY_I, KEY_Q, KEY_ESCAPE)
 
 
 # ---------- 工具 ----------
