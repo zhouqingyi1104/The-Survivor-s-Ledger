@@ -10,7 +10,7 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机的 `build/field-provisions-materials/Windows-0.13.14/` 为 0.13.14 开发版。保留目录内的文件，双击「劫余录.exe」即可离线游玩。灾后在院门选「出门搜寻」，可带一份行粮，到遗迹打开「翻背囊」取用。[玩法与路线图](docs/10-roadmap.md) · [材质前后对照](docs/screenshots/63-material-pass.webp) |
+| Windows 试玩包 | 本机 0.13.15 开发版位于 `build/field-depth-release/Windows-0.13.15/`，双击目录中的「劫余录.exe」即可离线游玩。灾前到米行，灾后从院门去米行或县学，可体验新的外出选择。[玩家指南](docs/player-guide.md) · [桥市前后对照](docs/screenshots/64-bridge-market.webp) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 

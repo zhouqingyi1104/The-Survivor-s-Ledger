@@ -6,7 +6,7 @@
 |---|---|
 | 如何开始一局、回院、过夜和保存进度 | [玩家指南](player-guide.md) |
 | 哪些玩法已经实现，哪些仍待验收 | [10 · 内容路线图](10-roadmap.md) |
-| 接下来做什么，为什么要先收真人反馈 | [37 · 优化路线图](37-optimization-roadmap.md) |
+| 当前玩法、美术改进与试玩验收顺序 | [37 · 优化路线图](37-optimization-roadmap.md) |
 | 本次目录清理、项目进度与未验收项 | [62 · 2026-11-20 项目审核报告](62-project-audit.md) |
 | Steam 商店页、抢先体验问答与 Windows 上传配置 | [Steam 首发录入单](steam/README.md) |
 
