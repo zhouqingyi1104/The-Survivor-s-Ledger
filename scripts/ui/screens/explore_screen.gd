@@ -330,10 +330,15 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 		contents.add_child(UI.para("距 21:00 还有 %d 分钟；返程另需 %d 分钟。时间不足或途中遇事可能中断行动。" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT))
 		contents.add_child(UI.para("本次到访此处只能选择一种处理方式，完成后不可改选；取消不消耗时间。", 15, UI.GOLD))
 		for choice in stage.get("choices", []):
-			var button := UI.button(str(choice.text), _choose_journey.bind(id, str(choice.id)))
+			var reason := Post.field_rest_block(Game.run) if choice.id == "rest" else ""
+			var button := UI.button(str(choice.text), _choose_journey.bind(id, str(choice.id)), reason != "", reason)
 			button.set_meta("journey_choice", str(choice.id))
 			contents.add_child(button)
 			contents.add_child(UI.para(str(choice.description), 15))
+			if choice.id == "rest":
+				var arrival := Post.clock(Game.run) + int(choice.minutes) + int(Post.ACTIONS.travel[1])
+				var forecast := "现在精力 %d/100。歇完立即返程，预计 %02d:%02d 到家%s。" % [State.attr(Game.run, "energy"), arrival / 60, arrival % 60, "，已过宵禁" if arrival > Post.DAWN + Post.CURFEW_AT else ""]
+				contents.add_child(UI.para(reason if reason != "" else forecast, 15, UI.GOLD))
 	else:
 		contents.add_child(UI.para("此处已完成，本次到访不能改选处理方式。", 15, UI.INK_SOFT))
 		for choice in stage.get("choices", []):

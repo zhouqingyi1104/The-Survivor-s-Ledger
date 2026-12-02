@@ -147,6 +147,15 @@
       "success_regex": "(?m)^\\[prep_errands_ui\\] checks=[1-9][0-9]* failures=0\\r?$"
     },
     {
+      "id": "field_rest",
+      "entry": "tests/field_rest.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 150,
+      "success_regex": "(?m)^Field rest: [1-9][0-9]* checks, PASS\\r?$"
+    },
+    {
       "id": "field_time",
       "entry": "tests/field_time.gd",
       "kind": "script",

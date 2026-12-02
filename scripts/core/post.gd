@@ -1890,6 +1890,12 @@ static func expedition_inspect(run: Dictionary, idx: int) -> Dictionary:
 	return {"text": str(profile.clues[idx].text)}
 
 
+static func field_rest_block(run: Dictionary) -> String:
+	if State.attr(run, "energy") >= State.attr_max(run, "energy"): return "精力已满。"
+	if CURFEW_AT - day_minute(run) <= SiteJourney.REST_MINUTES: return "宵禁前歇不满 %d 分钟，该收拾回去了。" % SiteJourney.REST_MINUTES
+	return ""
+
+
 ## 现场行动被事件、宵禁或死亡打断时不提交任何成果。
 static func site_journey_action(run: Dictionary, stage_id: String, choice_id: String) -> Dictionary:
 	var err := _expedition_available(run)
@@ -1900,6 +1906,9 @@ static func site_journey_action(run: Dictionary, stage_id: String, choice_id: St
 	if selected.is_empty(): return {"blocked": "没有这个现场行动。"}
 	var s := SiteJourney.state(run)
 	if s.completed.has(stage_id): return {"blocked": "这处已处理过。"}
+	if choice_id == "rest":
+		err = field_rest_block(run)
+		if err != "": return {"blocked": err}
 	err = _expedition_spend(run, int(selected.minutes))
 	if err != "": return {"blocked": err, "text": err}
 	var result := SiteJourney.settle(run, stage_id, selected)

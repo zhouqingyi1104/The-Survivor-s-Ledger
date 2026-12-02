@@ -13,7 +13,7 @@
   },
   "school": {
     "name": "县学", "danger": 1, "restock": 5, "fall_day": 18,
-    "desc": "讲堂空荡荡的，书架倒了一地。",
+    "desc": "讲堂书架倒了一地，斋舍里还留着一张背风的铺位。",
     "spots": ["讲堂", "藏书阁", "教谕书房", "斋舍"],
     "loot": [["book_farm", 8, 1, 1], ["book_cook", 8, 1, 1], ["book_guard", 8, 1, 1], ["book_build", 8, 1, 1], ["book_daoist", 10, 1, 1], ["talisman_paper", 15, 1, 2], ["wood", 25, 1, 1], ["firewood", 20, 1, 2]]
   },

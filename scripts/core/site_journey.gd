@@ -5,6 +5,9 @@ const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 const Trails = preload("res://scripts/core/supply_trails.gd")
 
+const REST_MINUTES := 30
+const REST_ENERGY := 12
+
 # title, situation, careful action, item, careful effect
 const CONTENT := {
 	"rice_ruin": [
@@ -18,7 +21,7 @@ const CONTENT := {
 	"school": [
 		["寻找散页", "讲堂的书页被风吹进桌底。", "按页整理并捡起纸张", "talisman_paper", "loot"],
 		["扶正书架", "歪倒的书架挡住一段通路，也可以绕行；木榫随时会响。", "稳住木榫再移开书架", "wood", "quiet"],
-		["检查斋舍", "斋舍床铺下压着教习的旧笔记。", "翻检铺盖并保存残卷", "book_farm", "loot"]],
+		["斋舍铺位", "窗纸还整着，褥子摸上去是干的。枕缝里露出教习的旧笔记，想抽出来得把铺盖拆散。", "翻检铺盖并保存残卷", "book_farm", "loot"]],
 	"pharmacy_ruin": [
 		["核对处方", "诊台留有水渍处方，药名有的模糊不清。", "核对清楚可辨药材", "mugwort", "loot"],
 		["安置药碾", "炮制间药碾附近散落的碎瓷容易碰响。", "垫布包住碎瓷，减少翻找声", "cinnabar", "quiet"],
@@ -79,6 +82,9 @@ static func profile(pid: String) -> Dictionary:
 		stages.append({"id": "s%d" % i, "title": row[0], "text": row[1], "obstacle": obstacle, "choices": [
 			{"id": "careful", "text": row[2], "minutes": minutes, "description": "%d 分钟；%s%s。完成后不可改选。" % [minutes, gain, clear_text], "item": row[3], "effect": effect},
 			{"id": "quick", "text": "快速翻取%s" % item, "minutes": minutes - 10, "description": "%d 分钟；发现%s留在现场，阳气外泄最多增加 12，满值会引来尸群%s。完成后不可改选。" % [minutes - 10, item, remain_text], "item": row[3], "effect": "quick"}]})
+		if pid == "school" and i == 2:
+			stages.back().choices.append({"id": "rest", "text": "放下背囊，靠窗歇脚", "minutes": REST_MINUTES, "effect": "rest",
+				"description": "歇满 %d 分钟回补 %d 点精力（上限 100）。这趟就把笔记留在枕下。" % [REST_MINUTES, REST_ENERGY]})
 	return {"grade": grade, "estimated": estimated, "stages": stages}
 
 
@@ -106,7 +112,11 @@ static func settle(run: Dictionary, stage_id: String, c: Dictionary) -> Dictiona
 	s.completed[stage_id] = str(c.id)
 	var effect := str(c.effect)
 	var message := ""
-	if effect == "quiet":
+	if effect == "rest":
+		State.add_attr(run, "energy", REST_ENERGY)
+		message = "在斋舍歇了半晌，精力回到 %d。起身时把笔记塞回枕下。" % State.attr(run, "energy")
+		State.note(run, message)
+	elif effect == "quiet":
 		ex["journey_quiet"] = true
 		message = "已处理现场声响：本趟普通翻找外泄最多减少 16。"
 	elif effect == "relief":
