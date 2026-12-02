@@ -10,7 +10,7 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机的 `build/yard-gate-yield/windows/` 为百日剧情「街坊同行」0.13.13。队首被打退或门突然关上时，后排会收步侧让，门道空出来后再依次跟进。保留目录内的文件，双击「劫余录.exe」即可离线玩。试玩报告可核对构建提交。 |
+| Windows 试玩包 | 本机的 `build/field-provisions-materials/Windows-0.13.14/` 为 0.13.14 开发版。保留目录内的文件，双击「劫余录.exe」即可离线游玩。灾后在院门选「出门搜寻」，可带一份行粮，到遗迹打开「翻背囊」取用。[玩法与路线图](docs/10-roadmap.md) · [材质前后对照](docs/screenshots/63-material-pass.webp) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 
