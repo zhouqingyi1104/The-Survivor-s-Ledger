@@ -22,6 +22,88 @@ ATLAS_COLUMNS = 4
 ATLAS_ROWS = math.ceil(len(TILES) / ATLAS_COLUMNS)
 
 
+def food_tiles(maps, size, grain, broad):
+    """Paint rice at kernel scale and three individual cured cuts inside their existing cells."""
+    def paste(tile, color, height, roughness):
+        gy, gx = np.gradient(height)
+        n = np.stack((-gx, gy, np.ones_like(height)), axis=-1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        orm = np.stack((np.ones_like(height), roughness, np.zeros_like(height)), axis=-1)
+        index = TILES.index(tile)
+        corner = (size*(index % ATLAS_COLUMNS), size*(index // ATLAS_COLUMNS))
+        for sheet, values in zip(maps, [color, (n*.5+.5)*255, orm*255]):
+            sheet.paste(Image.fromarray(np.uint8(np.clip(values, 0, 255))), corner)
+
+    # The baked layer covers the entire mound even after the loose silhouette
+    # grains become subpixel. Paint overlapping rounded kernels at 3x, then filter.
+    rng = np.random.default_rng(702)
+    ss = 3
+    rice = Image.new("RGB", (size*ss, size*ss), (176,160,136))
+    relief = Image.new("L", rice.size, 72)
+    ink, level = ImageDraw.Draw(rice), ImageDraw.Draw(relief)
+    outline = [(-1,0),(-.78,-.71),(-.26,-1),(.47,-.91),(.85,-.50),
+               (1,.08),(.70,.77),(.05,1),(-.67,.80)]
+    for px,py,theta,length,radius,tone in rng.random((6900,6)):
+        px,py = px*(size+4)-2, py*(size+4)-2
+        angle = theta*math.pi + .86*math.sin(py*.038+px*.017)
+        dx,dz = math.cos(angle), math.sin(angle)
+        a,b = 2.70+1.02*length, .83+.45*radius
+        points = [(round(ss*(px+dx*a*u-dz*b*v)), round(ss*(py+dz*a*u+dx*b*v))) for u,v in outline]
+        tint = tuple(int(c + 22*tone) for c in (202,191,166))
+        ink.polygon(points, fill=tint)
+        level.polygon(points, fill=int(105+43*tone))
+        # A shallow chalky belly inside the hull, below the sharp silhouette.
+        belly = [(round(ss*(px+dx*a*u-dz*b*v*.62)), round(ss*(py+dz*a*u+dx*b*v*.62)))
+                 for u,v in [(-.63,0),(-.10,.30),(.43,.40),(.62,.22),(.25,0),(-.16,-.11)]]
+        ink.polygon(belly, fill=tuple(min(255,c+8) for c in tint))
+    rice = np.asarray(rice.resize((size,size), Image.Resampling.LANCZOS)).astype(float)
+    ridges = np.asarray(relief.resize((size,size), Image.Resampling.LANCZOS)).astype(float)/255
+    paste("rice", rice, ridges*.32, .86+.055*ridges)
+
+    # The three UV strips belong to rib, belly and cheek, respectively. Fat seams
+    # branch along muscle bundles and widen into a subcutaneous cap on one edge.
+    y,x = np.mgrid[:size,:size] / size
+    u = (3*x) % 1
+    cut = np.minimum((3*x).astype(int), 2)
+    t = 1-y
+    # Drying darkens the rim; connective tissue sweeps and bifurcates between
+    # individual muscle groups instead of tracing parallel lines on every cut.
+    fiber_field = Image.fromarray(rng.integers(0,255,(32,144),dtype="uint8")).resize(
+        (size,size),Image.Resampling.BICUBIC)
+    fine = np.asarray(fiber_field)/255 - .5
+    fibers = np.sin(TAU*(u*39+.88*np.sin(5*t+3*u)+1.22*broad))
+    muscle = .56*np.cos(TAU*(u*3.8+.72*t+.32*np.sin(t*8))) + broad
+    cap_edge = np.choose(cut,[.83+.09*np.sin(5*t+.7), .70+.11*np.sin(7*t),
+                              .90+.08*np.cos(5*t+.2)])
+    cap = np.clip((u-cap_edge+.035*grain)*22, 0, 1)
+    rib_seam = np.exp(-((u-(.13+.61*t+.12*np.sin(8*t))+.02*grain)/.026)**2)
+    rib_fork = np.exp(-((u-(.77-.40*t+.07*np.sin(10*t))+.018*grain)/.018)**2)*np.clip((.77-t)*3,0,1)
+    belly_wide = np.exp(-((u-(.13+.25*np.sin(4*t-.45)+.15*t)+.028*grain)/(.055+.033*t))**2)
+    belly_join = np.exp(-((u-(.53+.12*np.sin(7*t)+.20*t)+.026*grain)/(.016+.036*t))**2)
+    cheek_vein = np.exp(-((u-(.10+.75*t+.04*np.sin(9*t))+.014*grain)/(.008+.010*t))**2)
+    fork = np.exp(-((u-(.67-.57*t)+.022*grain)/.012)**2)*np.clip((.60-t)*3,0,1)
+    seams = np.choose(cut,[np.maximum(rib_seam,rib_fork),np.maximum(belly_wide,belly_join),
+                           np.maximum(cheek_vein,fork)*.66])
+    fat = np.maximum(cap, seams)
+    dry_edge = np.clip((np.abs(u-.5)*2-.73)*3.2,0,1)*.30 + .17*np.clip((t-.76)*4,0,1)
+    lean = np.stack((132+25*muscle+9*fibers+22*fine, 62+15*muscle+5*fibers+12*fine,
+                     52+11*muscle+3*fibers+11*fine),axis=-1) * (1-dry_edge[...,None])
+    lean *= np.where(cut==2,.88,1)[...,None]
+    cream = np.stack((212+19*broad+9*fine, 180+20*broad+8*fine, 138+21*broad+9*fine),axis=-1)
+    color = lean*(1-fat[...,None]) + cream*fat[...,None]
+    skin = np.clip((u-.94-.025*np.sin(6*t))*25,0,1)
+    color = color*(1-skin[...,None]) + np.array([104,62,40])*skin[...,None]
+    bone = np.hypot((u-.42-.030*broad)/.14,(t-.79-.012*broad)/.073)
+    ivory = np.clip((1-bone)*12,0,1)*(cut==0)
+    marrow = np.clip((.75-bone)*10,0,1)*np.clip(.5+1.1*grain,0,1)
+    bone_color = np.array([198,169,137]) - marrow[...,None]*np.array([95,94,76])
+    color = color*(1-ivory[...,None]) + bone_color*ivory[...,None]
+    paste("cut_meat",color, .21*fat+.13*muscle+.08*fibers+.15*fine, .79-.10*fat+.06*skin+.04*broad)
+    wrinkle = np.cos(TAU*(x*14 + .36*np.sin(8*y)+.52*broad))
+    rind = np.array([107,66,46])*(1+.20*broad+.045*wrinkle)[...,None]
+    paste("smoked_rind",rind,.43*broad+.15*wrinkle,.82+.065*broad)
+
+
 def atlas():
     size = 256
     y, x = np.mgrid[:size, :size] / size
@@ -131,12 +213,7 @@ def atlas():
         line = .16*j - span*(.58+.13*y) - .20*span**2 + .018*np.sin(6*x+j)
         branches = np.maximum(branches, np.exp(-((y-line)/.014)**2) * np.exp(-span*2.5))
     tint_tile("leaf", (219,222,163), .70*midrib + .34*branches + .12*y)
-    # Fat partitions taper into the cut. The skin turns around its outer edge.
-    lean_edge = .68 + .07*np.sin(6*y+.7) + .055*broad
-    fat = np.clip((x-lean_edge)*18,0,1)
-    marble = np.exp(-((x-.18-.70*y+.08*np.sin(6*y)+.02*grain)/(.018+.026*y))**2)
-    tint_tile("cut_meat", (208,171,125), .83*fat+.69*marble)
-    tint_tile("cut_meat", (117,71,42), np.clip((x-.92-.03*np.sin(8*y))*35,0,1))
+    food_tiles(maps, size, grain, broad)
     # The hanging slip is twice as tall as its square atlas cell. Set real type at
     # the physical aspect ratio before packing it into the cell.
     origin = (2 * size, 3 * size)
@@ -188,7 +265,7 @@ class Model:
         self.attrs = [[],[],[],[]]
         self.indices = []
 
-    def surface(self, grid, tile, tint=WHITE, flip=False, loop=False, planar_uv=None):
+    def surface(self, grid, tile, tint=WHITE, flip=False, loop=False, planar_uv=None, uv_window=None):
         grid = np.asarray(grid)
         rows, cols = grid.shape[:2]
         start = len(self.attrs[0])
@@ -200,6 +277,8 @@ class Model:
                 c,d = grid[max(0,j-1),i], grid[min(rows-1,j+1),i]
                 norm = unit(np.cross(b-a,d-c))
                 uv = planar_uv(grid[j,i]) if planar_uv else [i/(cols-1), 1-j/(rows-1)]
+                if uv_window is not None:
+                    uv = np.array(uv)*uv_window[2:] + uv_window[:2]
                 tex = np.array(uv)*.968+.016
                 color = tint(j/(rows-1),i/(cols-1)) if callable(tint) else tint
                 for out, val in zip(self.attrs, (grid[j,i], -norm if flip else norm,
@@ -393,29 +472,48 @@ def brazier():
 
 
 def meat():
-    m=Model()
-    # A short rib end, belly strip and cheek hang from separate loops. The rind
-    # and fat follow the cut face rather than a second cylinder running beside it.
-    for i, (x, length, width, lean) in enumerate([(-.32,.35,.084,-.15), (0,.48,.067,.12), (.32,.31,.096,-.06)]):
-        m.tube([(x-.018,1.49,0),(x+.012,1.50,0),(x+.018,1.43,.016),
-                (x,1.38,.022),(x-.020,1.43,.016),(x-.018,1.49,0)], .0065, "hemp")
-        profile = [(0,.35),(.12,.80),(.29,1),(.52,.90),(.79,.75),(1,.44)]
-        rows = []
-        for t, spread in profile:
-            mid = x + lean*length*t + .015*math.sin(t*5+i)
-            h = 1.39-length*t
-            w = width*spread
-            depth = .025 + .012*math.sin(t*math.pi)
-            rows.append([vec([mid + a*w, h + .014*a*math.sin(t*4+i),
-                              depth*(1 - .16*a*a) + .011*math.sin(4*t+i)]) for a in (-1,-.57,.46,.70,1)])
-        m.surface(rows,"cut_meat",swatch("eadaca"))
-        back = [[v-[0,0,.047] for v in row] for row in rows]
-        m.surface(back,"smoked_rind",flip=True)
+    m = Model()
+    # A short curved rib, long belly strip and fuller cheek sag from the same
+    # real rack. Each cut narrows where its twine bites and turns under its weight.
+    cuts = [(-.32,.35,.084,.075,-.09,.46, [.28,.62,.92,1,.92,.82,.64,.40]),
+            (0,.48,.076,.066,.11,-.42, [.31,.67,.88,.95,1,.92,.88,.63]),
+            (.32,.31,.096,.094,-.06,.75, [.26,.57,.86,1,.98,.77,.49,.22])]
+    t_rows = np.linspace(0,1,17)
+    lanes = np.linspace(-1,1,11)
+    for i,(anchor,length,width,thick,lean,twist,widths) in enumerate(cuts):
+        # The loop passes around the sides and across the top of the timber.
+        m.tube([(anchor,1.366,.020),(anchor-.014,1.431,.042),(anchor-.017,1.494,.043),
+                (anchor-.010,1.509,.022),(anchor+.009,1.509,-.027),
+                (anchor+.018,1.492,-.044),(anchor+.013,1.440,-.043),
+                (anchor+.004,1.375,-.014),(anchor,1.366,.020)],.0031,"hemp",swatch("b49973"),6)
+        face,back=[],[]
+        for t in t_rows:
+            breadth = width*np.interp(t,np.linspace(0,1,len(widths)),widths)
+            depth = thick*(.25+.75*math.sin(math.pi*(.04+.86*t))**.72)
+            center = vec([anchor + lean*length*t + .012*math.sin(6*t+i)*t,
+                          1.387-length*t, .011+.028*math.sin(t*3.4+i)*t])
+            yaw = [-.14,.27,-.28][i]+twist*(t-.08)
+            across = vec([math.cos(yaw),0,-math.sin(yaw)])
+            toward = vec([math.sin(yaw),0,math.cos(yaw)])
+            front_line,rear_line=[],[]
+            for u in lanes:
+                crown = max(0,1-u*u)**.65
+                sweep = .010*u*math.sin(4*t+i) + (.013*u*u+.009*u+.005*math.cos(5*u+i))*(t**4)
+                mid = center+across*(breadth*u)+[0,sweep,0]
+                front_line.append(mid+toward*depth*(.17+.36*crown+.04*math.sin(7*t+2*u)))
+                rear_line.append(mid-toward*depth*(.15+.43*crown))
+            face.append(front_line)
+            back.append(rear_line)
+        # Inset each variant inside its own vertical third of the cut-face cell.
+        window = ((i+.035)/3, .02, .93/3, .96)
+        m.surface(face,"cut_meat",swatch("f2e9d9"),flip=True,uv_window=window)
+        m.surface(back,"smoked_rind")
         for edge in (0,-1):
-            m.surface([[row[edge],rear[edge]] for row,rear in zip(rows,back)],
-                      "smoked_rind",flip=edge==0)
-        for end in (0,-1):
-            m.surface([rows[end],back[end]],"cut_meat",swatch("c8ad93"),flip=end==0)
+            m.surface([[row[edge],rear[edge]] for row,rear in zip(face,back)],
+                      "smoked_rind",flip=edge==-1)
+        for edge in (0,-1):
+            m.surface([face[edge],back[edge]],"cut_meat",swatch("d7c1a9"),
+                      flip=edge==-1,uv_window=window)
     return m
 
 
@@ -507,21 +605,54 @@ def produce():
 
 
 def grain():
-    m=Model()
-    m.loft([(.001,.001,.29),(.281,.247,.287),(.244,.208,.319),(.179,.157,.343),(.094,.084,.358),(.001,.001,.363)],
-           "rice",swatch("e9deca"),36)
-    rng=np.random.default_rng(702)
-    for _ in range(225):
-        a=rng.uniform(0,TAU)
-        r=math.sqrt(rng.random())
-        x,z=.26*r*math.cos(a),.22*r*math.sin(a)
-        h=float(np.interp(.26*r,[0,.094,.179,.244,.282],[.366,.361,.346,.322,.290]))+.0018
-        tilt=rng.uniform(0,TAU)
-        d=vec([math.cos(tilt),0,math.sin(tilt)])*.008
-        w=vec([-math.sin(tilt),0,math.cos(tilt)])*.0035
-        p=vec([x,h,z])
-        m.surface([[p-d-w*.25,p-d+w*.25],[p-w+[0,.003,0],p+w+[0,.003,0]],
-                   [p+d-w*.25,p+d+w*.25]],"rice",swatch("f8edda"))
+    m = Model()
+    rx, rz = .281, .247
+    def height(x,z):
+        radius = min(1.,np.hypot(x/rx,z/rz))
+        # Slightly off-centre crown, with the shallow trail of a scoop across it.
+        crown = (1-radius**1.7)*(.075+.008*x/rx-.005*z/rz)
+        furrow = .005*np.exp(-((z+.045+.18*x)/.042)**2)*(1-radius)
+        return .288 + crown - furrow
+    surface = []
+    for r in np.linspace(.001,1,13):
+        row=[]
+        for a in np.linspace(0,TAU,57):
+            x,z = rx*r*math.cos(a), rz*r*math.sin(a)
+            row.append([x,height(x,z),z])
+        surface.append(row)
+    # Four patches give the half-metre basket enough texels per kernel without
+    # increasing the shared atlas. Keep the normal and colour maps registered.
+    for quarter in range(4):
+        quadrants = [row[14*quarter:14*(quarter+1)+1] for row in surface]
+        m.surface(quadrants,"rice",swatch("f4eddd"),
+                  planar_uv=lambda p: [abs(p[0])/rx, abs(p[2])/rz])
+    rim = np.asarray(surface[-1])
+    bottom = rim.copy()
+    bottom[:,1] = .286
+    m.surface([rim,bottom],"rice",loop=True)
+    middle = np.array([0,.286,0])
+    m.surface([middle+.001*(bottom-middle),bottom],"rice",flip=True,loop=True)
+    # Actual kernels on the crown and rim sit in the same height field as the
+    # textured bulk. Their rounded shoulders give the silhouette its fine relief.
+    rng = np.random.default_rng(702)
+    for i in range(295):
+        a = rng.uniform(0,TAU)
+        r = rng.uniform(.88,.997) if i < 130 else math.sqrt(rng.random())*.99
+        x,z = rx*r*math.cos(a), rz*r*math.sin(a)
+        yaw = rng.uniform(0,TAU)
+        half_len,half_w = rng.uniform(.0028,.0042),rng.uniform(.0011,.00165)
+        direction = vec([math.cos(yaw),0,math.sin(yaw)])
+        width = vec([-direction[2],0,direction[0]])
+        grid=[]
+        for t,bulge in [(-1,.18),(-.55,.91),(.18,1),(.74,.75),(1,.17)]:
+            row=[]
+            for theta in np.linspace(0,math.pi,5):
+                at = vec([x,0,z]) + t*half_len*direction - math.cos(theta)*bulge*half_w*width
+                at[1] = height(at[0],at[2]) - .00034 + math.sin(theta)*bulge*half_w*.87
+                row.append(at)
+            grid.append(row)
+        tint = rng.uniform(.90,1)
+        m.surface(grid,"rice",np.array([tint,tint*.99,tint*.96]),uv_window=(.50,.50,.003,.003))
     return m
 
 
