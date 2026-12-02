@@ -76,8 +76,8 @@ static func tiles(parent: Node3D, length: float, half_depth: float, rise: float,
 		for i in runs:
 			var index := side * runs + i
 			mm.set_instance_transform(index, Transform3D(turn, turn * Vector3(i * width - length / 2.0, 0, -half_depth)))
-			var shade := 0.62 + 0.035 * posmod(i * 11 + side * 3, 5)
-			mm.set_instance_color(index, Color(shade * 0.90, shade * 0.95, shade))
+			var shade := 0.66 + 0.014 * (hash(Vector2i(i, side)) % 6)
+			mm.set_instance_color(index, Color(shade * 0.96, shade, shade))
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = mm
 	batch.material_override = material

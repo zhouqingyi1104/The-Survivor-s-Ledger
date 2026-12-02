@@ -64,7 +64,7 @@ static func make(parent: Node3D, snow_extent := 24.0, residential := false) -> D
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
 	if residential:
-		sun.shadow_blur = 1.45
+		sun.shadow_blur = 0.85
 		sun.directional_shadow_blend_splits = true
 	parent.add_child(sun)
 

@@ -3,6 +3,7 @@ extends Node3D
 ## 运行：godot --path . res://tests/city_shots.tscn -- --out=<目录>
 
 const CityWorld = preload("res://scripts/world/city_world.gd")
+const State = preload("res://scripts/core/state.gd")
 
 const VIEWS := [
 	["grocery", Vector3(-19, 5, 12), Vector3(-19, 2, -5)],
@@ -24,17 +25,17 @@ func _ready() -> void:
 	var city: Node3D = CityWorld.new()
 	add_child(city)
 	city.setup_walker("scholar")
-	var run := {"loc": "rice_shop", "hour": 9, "day": 1}
-	for id in CityWorld.PLACES:
-		city._labels[id].text = id
-	city._place_walker("rice_shop")
+	var run := State.new_run("scholar", State.new_meta(), 20261202)
+	run.loc = "rice_shop"
+	run.hour = 6
+	city.sky.snow.use_fixed_seed = true
+	city.sky.snow.seed = 20261202
+	city.sync(run)
 	var cam := Camera3D.new()
 	cam.fov = 50.0
 	cam.far = 300.0
 	add_child(cam)
 	cam.current = true
-	var t := clampf((9 - 3) / 6.0, 0.0, 1.0)
-	CityWorld.SkyKit.blend(city.sky, "dawn", "noon", t * 2.0, 220)
 	DirAccess.make_dir_recursive_absolute(out)
 	for v in VIEWS:
 		cam.global_position = v[1]
@@ -43,6 +44,9 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
-		img.save_png(out.path_join("%s.png" % v[0]))
+		if img.save_png(out.path_join("%s.png" % v[0])) != OK:
+			push_error("写图失败：" + str(v[0]))
+			get_tree().quit(1)
+			return
 		print("saved ", v[0])
 	get_tree().quit()

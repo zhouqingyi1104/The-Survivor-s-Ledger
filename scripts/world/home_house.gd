@@ -187,6 +187,10 @@ static func _mapped(id: String) -> BaseMaterial3D:
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		m.normal_scale = 0.55
+		if id == "grey_roof_tiles":
+			# 瓦沟的起伏已有几何；只从扫描取陶胎的孔隙，免得背光时像金属波纹板。
+			m.normal_scale = 0.22
+			m.metallic_specular = 0.23
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_finishes[id] = m
 	return _finishes[id]
@@ -546,12 +550,12 @@ static func _slope(parent: Node3D, start: Vector3, width: float, run_z: float, p
 	mm.mesh = _clay_tile(tile_w, tile_d)
 	mm.instance_count = rows * cols
 	var index := 0
-	var slates := [Color("#9baec1"), Color("#a7b8c4"), Color("#b1bdc8"), Color("#a5b4bf")]
+	var slates := [Color("#a5aeae"), Color("#acb4b3"), Color("#a7afad"), Color("#afb5b1")]
 	for j in rows:
 		for i in cols:
 			var center := Vector3((i + 0.5) * tile_w - width * 0.5, 0.108, (j + 0.5) * tile_d)
 			mm.set_instance_transform(index, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-4.5)), center))
-			mm.set_instance_color(index, slates[(i * 7 + j * 3 + i * j) % slates.size()])
+			mm.set_instance_color(index, slates[hash(Vector2i(i, j)) % slates.size()])
 			index += 1
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = mm

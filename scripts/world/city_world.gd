@@ -116,8 +116,10 @@ func _ground() -> void:
 	for x in [-12.0, -5.0, 6.0, 14.0]:
 		Props.plum_tree(self, Vector3(x, 0, RIVER_Z + 4.6))
 	for k in 4:
-		var ridge := K.node(self, Vector3(-79 + k * 49.0, -2.0, -63.0 - (k%2) * 9.0))
-		Craft.ridge(ridge, 80.0, 26.0, 27.0 + (k%3) * 5.0, 3 + k, k%2 == 0)
+		var foothill := K.node(self, Vector3(-79 + k * 49.0, -2.0, -63.0 - (k % 2) * 9.0))
+		Craft.ridge(foothill, 84.0, 36.0, 13.0 + (k % 3) * 2.0, 3 + k)
+		var summit := K.node(self, Vector3(-96 + k * 62.0, -3.0, -101.0 - (k % 2) * 11.0))
+		Craft.ridge(summit, 117.0, 49.0, 34.0 + (k % 3) * 5.0, 12 + k, true)
 
 
 

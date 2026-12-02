@@ -29,9 +29,10 @@ void fragment() {
 	if (flagstone) {
 		// Hewn faces keep their mineral veins. Passing feet polish the crest of the stone.
 		float polish = 1.0 - smoothstep(0.25, 1.25, abs(yard_pos.x));
-		ALBEDO = mix(vec3(value), scan, 0.09) * vec3(1.31, 1.48, 1.50) * COLOR.rgb * (1.0 - 0.31 * wet);
-		ROUGHNESS = clamp(0.39 + 0.46 * arm.g - 0.13 * polish - 0.28 * wet, 0.23, 0.95);
-		strength = 0.34;
+		vec3 mineral = mix(vec3(value), scan, 0.15);
+		ALBEDO = mix(vec3(0.19), mineral, 0.63) * vec3(1.31, 1.43, 1.44) * COLOR.rgb * (1.0 - 0.31 * wet);
+		ROUGHNESS = clamp(0.53 + 0.33 * arm.g - 0.13 * polish - 0.24 * wet, 0.30, 0.94);
+		strength = mix(0.23, 0.13, polish);
 	} else {
 		// Frost remains in the lee of the trees and walls. The ground under the winch stays damp.
 		float drift = max(1.0 - length((yard_pos - vec2(-7.5, 5.5)) / vec2(3.4, 2.1)),

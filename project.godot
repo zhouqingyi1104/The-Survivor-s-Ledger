@@ -145,5 +145,6 @@ locale/fallback="zh_CN"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.937, 0.902, 0.824, 1)

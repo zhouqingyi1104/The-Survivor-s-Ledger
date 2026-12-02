@@ -5,7 +5,7 @@ const Assets = preload("res://scripts/world/assets.gd")
 const House = preload("res://scripts/world/home_house.gd")
 
 static var _ashlar: BaseMaterial3D
-static var _ridge_finish: StandardMaterial3D
+static var _ridge_finish: ShaderMaterial
 static var _exposed_brick: BaseMaterial3D
 
 static func stone() -> BaseMaterial3D:
@@ -305,37 +305,45 @@ static func ruined_bay(parent: Node3D, at: Vector3, along_z: bool, width: float,
 static func ridge(parent: Node3D, width: float, depth: float, height: float, variant: int, snowy := false) -> void:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols := 24
+	const COLS := 48
+	const ROWS := 12
+	var erosion := FastNoiseLite.new()
+	erosion.seed = 1983 + variant * 137
+	erosion.frequency = 0.073
+	erosion.fractal_octaves = 2
 	var mesh_rows: Array[PackedVector3Array] = []
-	for row in 6:
+	for row in ROWS + 1:
 		var points := PackedVector3Array()
-		for i in cols + 1:
-			var t := float(i) / cols
+		var across := float(row) / ROWS
+		for i in COLS + 1:
+			var t := float(i) / COLS
+			var x := (t - 0.5) * width
 			var envelope := pow(maxf(0.0, sin(PI * t)), 0.61)
 			var profile := 0.51 + 0.17 * sin(t * 11.4 + variant * 2.0) + 0.10 * sin(t * 24.0 + variant * 1.2) + 0.06 * sin(t * 39.0)
-			var cross_height: float = [0.0, 0.29, 0.60, 1.0, 0.55, 0.03][row]
-			var ridge_z: float = (float(row) / 5.0 - 0.5) * depth + sin(t * 13.0 + row * 0.81 + variant) * depth * 0.055
-			points.append(Vector3((t - 0.5) * width, height * envelope * profile * cross_height, ridge_z))
+			var crest := 0.55 + 0.10 * sin(8.3 * t + variant)
+			var cross_height := across / crest if across < crest else (1.0 - across) / (1.0 - crest)
+			var z := (across - 0.5) * depth + sin(t * 13.0 + across * 4.0 + variant) * depth * 0.055
+			# 冲沟从山梁向两侧山脚延伸。相邻采样点共享沟形，远处不铺散点细节。
+			var spur := erosion.get_noise_2d(x + z * 0.43, z * 0.48)
+			var relief := profile * pow(maxf(0, cross_height), 0.84) * (1.0 + 0.42 * spur)
+			points.append(Vector3(x, height * envelope * relief, z))
 		mesh_rows.append(points)
-	for row in 5:
-		for i in cols:
+	for row in ROWS:
+		for i in COLS:
 			for offset: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i.ONE, Vector2i.ZERO, Vector2i.ONE, Vector2i(0, 1)]:
 				var p := mesh_rows[row + offset.y][i + offset.x]
 				var haze := clampf(p.y / height, 0, 1)
-				var tone := Color("#7b8487").lerp(Color("#5f7177"), haze)
-				if snowy:
-					tone = tone.lerp(Color("#c3ced0"), smoothstep(0.43, 0.71, haze) * 0.60)
-				s.set_color(tone)
+				# Alpha 记录这道山梁上能存下雪的高度，实际积雪还要看坡度。
+				s.set_color(Color(1, 1, 1, smoothstep(0.19, 0.55, haze) if snowy else 0.0))
 				s.add_vertex(p)
 	s.generate_normals()
 	s.index()
 	var mi := MeshInstance3D.new()
 	mi.mesh = s.commit()
 	if _ridge_finish == null:
-		_ridge_finish = StandardMaterial3D.new()
-		_ridge_finish.vertex_color_use_as_albedo = true
-		_ridge_finish.vertex_color_is_srgb = true
-		_ridge_finish.roughness = 1.0
+		_ridge_finish = ShaderMaterial.new()
+		_ridge_finish.shader = preload("res://scripts/world/winter_ridge.gdshader")
+		_ridge_finish.set_shader_parameter("rock_face", preload("res://assets/third_party/polyhaven/textures/rock_face_03/rock_face_03_diff.jpg"))
 	mi.material_override = _ridge_finish
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
