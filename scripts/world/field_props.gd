@@ -13,6 +13,7 @@ static var _rubble_meshes := {}
 static var _broken_stone: BaseMaterial3D
 static var _spread_mesh: ArrayMesh
 static var _page_prints := {}
+static var _mortar_mesh: ArrayMesh
 
 
 ## 断面保留两三块宽面和不等宽的残棱，底面坐在地板上。
@@ -279,6 +280,38 @@ static func medicine_tray(parent: Node3D) -> void:
 	Assets.prop(parent, "ceramic_vase_02", Vector3(-0.03, 0.127, -0.075), -20, 0.72, false)
 	var slip := open_book(parent, Vector3(0.35, 0.127, 0.055), true, 4)
 	slip.scale = Vector3.ONE * 0.86
+
+
+## 回春堂四个工作台：碾药的石臼、门诊的方书、储药的陶瓶各守一处。
+static func dispensary_counter(parent: Node3D, room: int) -> void:
+	var frame := K.node(parent)
+	for x in [-0.90, 0.90]:
+		for z in [-0.18, 0.18]:
+			K.box(frame, Vector3(0.071, 0.84, 0.071), K.WOOD, Vector3(x, 0.42, z))
+		K.box(frame, Vector3(0.065, 0.085, 0.39), K.WOOD, Vector3(x, 0.25, 0))
+	for z in [-0.17, 0.17]:
+		K.box(frame, Vector3(1.82, 0.13, 0.045), K.WOOD, Vector3(0, 0.78, z))
+		K.box(frame, Vector3(1.82, 0.06, 0.040), K.WOOD, Vector3(0, 0.26, z))
+	for row in 3:
+		K.box(frame, Vector3(1.87, 0.031, 0.13), K.WOOD, Vector3(0, 0.292, (row - 1) * 0.134))
+		K.box(frame, Vector3(2.03, 0.055, 0.15), K.WOOD_LIGHT, Vector3(0, 0.865, (row - 1) * 0.153))
+	House.finish_joinery(frame)
+	var top := 0.893
+	if room in [0, 8]:
+		if _mortar_mesh == null:
+			_mortar_mesh = Props._turned_vessel(PackedVector2Array([
+				Vector2(0.087, 0), Vector2(0.095, 0.018), Vector2(0.090, 0.034),
+				Vector2(0.13, 0.066), Vector2(0.167, 0.142), Vector2(0.161, 0.154),
+				Vector2(0.141, 0.155), Vector2(0.125, 0.105), Vector2(0.081, 0.062), Vector2(0.001, 0.052)]))
+		var bowl := K.node(parent, Vector3(-0.46, top, 0.012), Vector3(0, 18 if room == 8 else -26, 0))
+		var stone := K.mat(Color("#737165"), 0.88)
+		K._mesh(bowl, _mortar_mesh, stone, Vector3.ZERO)
+		K.capsule(bowl, 0.034, 0.32, stone, Vector3(0.063, 0.186, 0), Vector3(0, 0, -37))
+	else:
+		open_book(parent, Vector3(-0.46, top, 0), true, -8 if room == 1 else 7)
+	Assets.prop(parent, "ceramic_vase_02", Vector3(0.39, top, -0.03), 12, 0.56, false)
+	if room in [5, 8]:
+		Assets.prop(parent, "ceramic_pot", Vector3(0.64, 0.310, 0.006), -12, 0.66, false)
 
 
 static func _tabletop(parent: Node3D, offering: bool) -> float:

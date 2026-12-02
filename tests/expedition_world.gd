@@ -115,6 +115,19 @@ func _ready() -> void:
 		var target = goal(after,"spot",0)
 		check(target != null, site + ": unlocked target inaccessible")
 		if target != null: walk(after,start,target,site + " locked target")
+		if site == "pharmacy_ruin":
+			var drawer: Node3D = world._spots[0].cabinet._drawer
+			var closed := drawer.position
+			ex.caught = true
+			world.sync(run)
+			check(drawer.position == closed, "被尸群追上不会提前翻开药斗")
+			ex.caught = false
+			ex.spots[0].done = true
+			world.sync(run)
+			check(drawer.position.z > closed.z + 0.20, "翻过的药柜显示抽出的药斗")
+			var opened := drawer.position
+			world.sync(run)
+			check(drawer.position == opened, "重复同步不会继续拉长药斗")
 		if DisplayServer.get_name() != "headless":
 			ex.expedition.unlocked = false
 			world.sync(run)

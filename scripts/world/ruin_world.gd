@@ -8,6 +8,7 @@ const YardMaterials = preload("res://scripts/world/yard_materials.gd")
 const K = preload("res://scripts/world/kit.gd")
 const Props = preload("res://scripts/world/props.gd")
 const FieldProps = preload("res://scripts/world/field_props.gd")
+const ApothecaryCabinet = preload("res://scripts/world/apothecary_cabinet.gd")
 const CaseScene = preload("res://scripts/world/side_case_scene.gd")
 const SkyKit = preload("res://scripts/world/sky.gd")
 const Figure = preload("res://scripts/world/character.gd")
@@ -274,12 +275,7 @@ func _expedition_layout() -> void:
 		elif point in ["granary","rice_ruin"] and i in [1, 4, 7, cells.size() - 1]:
 			Props.rice_sacks(self, center + Vector3(-2.15, 0, -2.45), 3)
 		elif point == "pharmacy_ruin" and i in [0, 1, 5, 8]:
-			for j in 4: K.box(self, Vector3(0.50, 0.36, 0.27), K.WOOD_LIGHT, center + Vector3(-2.3 + j * 0.50, 1.42, -2.8))
-			for j in 4:
-				K.box(self, Vector3(0.12, 0.07, 0.038), K.PAPER, center + Vector3(-2.3 + j * 0.50, 1.47, -2.645))
-				K.cyl(self, 0.028, 0.036, 0.034, K.GOLD, center + Vector3(-2.3 + j * 0.50, 1.35, -2.641), Vector3(90, 0, 0), 8)
-			K.box(self, Vector3(2.17, 1.07, 0.39), K.WOOD, center + Vector3(-1.56, 0.58, -2.81))
-			K.box(self, Vector3(2.22, 0.11, 0.45), K.WOOD_LIGHT, center + Vector3(-1.56, 1.18, -2.78))
+			FieldProps.dispensary_counter(K.node(self, center + Vector3(-1.56, FLOOR_HEIGHT, -2.60)), i)
 		elif point == "school" and i in [1, 2, 3, 6, 8]:
 			K.box(self, Vector3(2.1,0.15,0.6), K.WOOD_LIGHT, center + Vector3(0,0.7,-2.6))
 			for x in [-0.88, 0.88]:
@@ -427,10 +423,17 @@ func _spot_prop(k: int, spot: Dictionary) -> void:
 	var n := K.node(self, pos)
 	var spot_name := str(spot.name)
 	var scene: CaseScene
+	var cabinet: ApothecaryCabinet
 	if spot.has("side_case"):
 		scene = CaseScene.new()
 		n.add_child(scene)
 		scene.setup(spot)
+	elif point == "pharmacy_ruin" and spot_name == Explore.SITE_SPOTS.pharmacy_ruin:
+		cabinet = ApothecaryCabinet.new()
+		n.add_child(cabinet)
+		cabinet.position = Vector3(0, FLOOR_HEIGHT, -0.30)
+		cabinet.build()
+		K.collider(n, Vector3(1.4, 1.52, 0.6), Vector3(0, 0.82, -0.3))
 	else:
 		FieldProps.spot(n, spot_name)
 	K.collider(n, Vector3(1.2, 1.0, 1.0), Vector3(0, 0.5, 0))
@@ -450,7 +453,7 @@ func _spot_prop(k: int, spot: Dictionary) -> void:
 	if scene != null:
 		label.position.y = 2.85
 		label.font_size = 46
-	_spots.append({"pos": pos, "glow": glow, "label": label, "name": spot_name, "case_scene": scene})
+	_spots.append({"pos": pos, "glow": glow, "label": label, "name": spot_name, "case_scene": scene, "cabinet": cabinet})
 
 
 func sync(run: Dictionary) -> void:
@@ -473,6 +476,8 @@ func sync(run: Dictionary) -> void:
 		_gate_body.set_collision_layer_value(1, not _unlocked)
 	for k in mini(_spots.size(), ex.spots.size()):
 		var done: bool = ex.spots[k].done or ex.caught
+		if _spots[k].cabinet != null:
+			_spots[k].cabinet.set_searched(ex.spots[k].done)
 		var scene: CaseScene = _spots[k].case_scene
 		if scene != null:
 			var busy: Dictionary = run.get("busy", {})
