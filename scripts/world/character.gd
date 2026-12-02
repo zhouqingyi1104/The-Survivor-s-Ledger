@@ -306,10 +306,16 @@ func _dress() -> void:
 				m.visible = false
 				continue
 			if m.name == "Clothes":
-				m.mesh = Gear.mesh("coat_" + str(_look.body), "TailoredCoat")
+				var cut := "street_cut_" if not hero and kind != "jiangshi" else "coat_"
+				m.mesh = Gear.mesh(cut + str(_look.body), "TailoredCoat")
 		for s in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(s)
 			var mname := mat.resource_name if mat != null else ""
+			if not hero and kind != "jiangshi" and not _rig.own_dress:
+				var finish := preload("res://scripts/world/streetfolk_finish.gd").material(mat, m.name, kind, _look)
+				if finish != null:
+					m.set_surface_override_material(s, finish)
+					continue
 			match mname:
 				"Robe":
 					m.set_surface_override_material(s, _silk(_look.robe) if fairy else _cloth(_look.robe))
@@ -340,7 +346,7 @@ func _dress() -> void:
 						m.set_surface_override_material(s, skin)
 
 
-## 保留原画衣饰、花边和镂空。经纬只叠加在织物层，皮肤和眼睛仍使用作者的贴图。
+## 保留原画的衣饰镂空和发片轮廓；月装沿原角色的 UV 调整肤色、发束和褶裥。
 static func _finish_imported(base: StandardMaterial3D, label: String, extent: float, moon: bool) -> StandardMaterial3D:
 	var fiber := "_CLOTH" in label or label.begins_with("MC ") and "filigree" not in label
 	if not fiber and "_SKIN" not in label and "_HAIR" not in label:
@@ -349,11 +355,11 @@ static func _finish_imported(base: StandardMaterial3D, label: String, extent: fl
 	if not _surface_finishes.has(key):
 		var mat := base.duplicate() as StandardMaterial3D
 		if "Tops" in label and "_CLOTH" in label:
-			var prefix := Gear.DIR + ("moon" if moon else "base") + "_tailoring"
+			var prefix := Gear.DIR + ("moon_gathered_dress" if moon else "base_tailoring")
 			mat.albedo_texture = load(prefix + ".png")
 			mat.normal_enabled = true
-			mat.normal_texture = preload("res://assets/models/folk/moon_tailoring_normal.png")
-			mat.normal_scale = 0.46
+			mat.normal_texture = load(Gear.DIR + ("moon_gathered_dress_normal.png" if moon else "moon_tailoring_normal.png"))
+			mat.normal_scale = 0.76 if moon else 0.46
 			mat.roughness_texture = load(prefix + "_rough.png")
 			mat.roughness = 1.0
 			mat.albedo_color = mat.albedo_color * Color("#eee9e3")
@@ -381,6 +387,24 @@ static func _finish_imported(base: StandardMaterial3D, label: String, extent: fl
 			mat.uv2_scale = Vector3.ONE * (5.0 / maxf(extent, 0.4))
 			mat.roughness = 0.64 if "silk" in label or "ribbon" in label else 0.86
 			mat.albedo_color = mat.albedo_color * Color("#eaded1")
+		elif moon and "_HAIR" in label:
+			var atlas := Gear.DIR + ("moon_locks_1" if "HairBack" in label else "moon_locks_2")
+			mat.albedo_texture = load(atlas + ".png")
+			mat.normal_enabled = true
+			mat.normal_texture = load(atlas + "_normal.png")
+			mat.normal_scale = 0.66
+			mat.roughness = 0.62
+			mat.metallic_specular = 0.36
+			mat.anisotropy_enabled = true
+			mat.anisotropy = 0.37
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		elif moon and "Face_00_SKIN" in label:
+			mat.albedo_texture = load(Gear.DIR + "moon_visage.png")
+			mat.albedo_color = Color("#f9e7df")
+			mat.roughness_texture = load(Gear.DIR + "moon_visage_rough.png")
+			mat.roughness = 1.0
+			mat.metallic_specular = 0.31
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		elif "_HAIR" in label:
 			mat.roughness = 0.70
 			mat.anisotropy_enabled = true

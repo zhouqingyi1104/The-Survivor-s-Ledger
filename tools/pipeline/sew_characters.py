@@ -115,11 +115,17 @@ def keep_sewn_vertices(shell):
     shell.uv = [shell.uv[i] for i in used]
     shell.tint = [shell.tint[i] for i in used]
 
-def make_garment(body):
+def make_garment(body, street=False):
     female=body.startswith('female')
     long=body.endswith('long')
     dx=.94 if female else 1.
     dy=.947 if female else 1.
+    if street:
+        source, data = read_glb(ROOT/'assets/models/characters'/f'{body}.glb')
+        skin = source['skins'][0]
+        names = [source['nodes'][node]['name'] for node in skin['joints']]
+        rest = unpack(source, data, skin['inverseBindMatrices']).reshape(-1,4,4)
+        right_wrist = np.linalg.inv(rest[names.index('hand_l')].T)[:3,3] / [dx,dy,dx]
     main,shade,leather,edge=(Surface(uv_per_metre=1.6) for _ in range(4))
     # A single garment from neck to hem: shoulder fall, bloused waist, wider lower skirt.
     low=.19 if long else .73
@@ -130,6 +136,9 @@ def make_garment(body):
                (1.105,.189,.138),(1.18,.203,.145),(1.30,.223,.158),
                (1.40,.232,.156),(1.455,.226,.142),(1.50,.207,.121),
                (1.528,.152,.109),(1.55,.086,.082),(1.565,.078,.076)]
+    if street:
+        collar_width = 0.012 if not female else 0.0
+        body_rows[-2:] = [(1.545,.118+collar_width,.101),(1.548,.105+collar_width,.097)]
     def folds(a,k):
         y = body_rows[k][0]
         # The cloth hangs from the sash. The folded front overlap gathers more
@@ -145,8 +154,13 @@ def make_garment(body):
     upright(main,[(0,y,cz,rx,rz) for (y,rx,rz),cz in zip(body_rows,spine_z)],cloth,64,folds)
     armholes = open_armholes(main, body_rows, 64)
     # Solid collar closes the original gap between exposed neck and the torso mesh.
-    upright(edge,[(0,1.538,-.048,.099,.093),(0,1.568,-.048,.089,.084),
-                  (0,1.583,-.048,.081,.078),(0,1.583,-.048,.070,.068)],gray(.48),36)
+    if street:
+        upright(edge,[(0,1.548,-.044,.105+collar_width,.097),(0,1.552,-.044,.106+collar_width,.097),
+                      (0,1.579,-.044,.103+collar_width,.096),(0,1.587,-.044,.098+collar_width,.092),
+                      (0,1.588,-.044,.070,.067)],gray(.58),64)
+    else:
+        upright(edge,[(0,1.538,-.048,.099,.093),(0,1.568,-.048,.089,.084),
+                      (0,1.583,-.048,.081,.078),(0,1.583,-.048,.070,.068)],gray(.48),36)
     # Cross collar turns from the nape to the waist and continues into the side seam.
     # Compute its depth on the same elliptical section as the shell.
     def front(x,y):
@@ -156,6 +170,11 @@ def make_garment(body):
         return [x,y,cz+rz*np.sqrt(max(.05,1-(x/ry)**2))+.013]
     for path,thick in [([(-.061,1.566),(-.055,1.513),(-.026,1.431),(.008,1.367),(.063,1.295),(.112,1.232),(.150,1.16),(.162,1.093)],.033),
                        ([(.053,1.558),(.054,1.506),(.042,1.449),(.010,1.391),(-.004,1.367)],.026)]:
+        if street:
+            dense = []
+            for a,b in zip(path,path[1:]):
+                dense.extend(np.linspace(a,b,max(2,round(np.linalg.norm(np.subtract(b,a))/.009)), endpoint=False))
+            path = dense + [path[-1]]
         panel(edge,[front(x-thick/2,y) for x,y in path],[front(x+thick/2,y) for x,y in path],.15,gray(.52))
         welt=[np.array(front(x-thick*.37,y))+[0,0,.0022] for x,y in path]
         edge.tube(welt,[.0025]*len(welt),gray(.88),8)
@@ -173,7 +192,13 @@ def make_garment(body):
                 (.532,1.437,.110,.110),(.617,1.445,.103,.099),(.692,1.444,.100,.094),
                 (.714,1.444,.099,.094),(.714,1.444,.085,.082),(.701,1.444,.061,.061),(.681,1.445,.036,.038),(.680,1.445,.001,.001)]
         def cuff(rows):
-            return [([side*x,y,-.047],[0,ry,0],[0,0,rz]) for x,y,ry,rz in rows]
+            def center(x,y):
+                if not street: return [side*x,y,-.047]
+                follow = .62*ease(.43,.65,x)
+                return [side*x,y+(right_wrist[1]-1.455)*follow,-.047+(right_wrist[2]+.047)*follow]
+            return [(center(x,y),[0,ry,0],[0,0,rz]) for x,y,ry,rz in rows]
+        if street:
+            sleeve = sleeve[:9] + [(.655,1.445,.102,.097)]
         start = len(main.pts)
         first_face = len(main.faces)
         main.rings(cuff(sleeve),lambda a,k:gray(.82+.15*(.5+.5*np.sin(5*a+k*.18))),32,
@@ -182,13 +207,23 @@ def make_garment(body):
         # The three buried rows used to cross the chest as the arms dropped.
         del main.faces[first_face:first_face + 3 * 2 * 32]
         set_sleeve(main, armholes[side], start + 3 * 33, 32, side)
-        edge.rings(cuff([(.659,1.445,.103,.101),(.667,1.445,.105,.102),(.708,1.444,.104,.099),
-                         (.717,1.444,.101,.096)]),gray(.53),32)
-        # A dark facing turns the open end of each sleeve back into the wrist.
-        # Its inside is visible from the front when the jiangshi raises both arms.
-        edge.rings(cuff([(.703,1.444,.097,.093),(.711,1.444,.094,.091),
-                         (.697,1.444,.043,.042),(.736,1.443,.034,.036),(.753,1.443,.030,.031)]),
-                   gray(.29),32)
+        if street:
+            # One continuous turned cuff. The last body ring and first facing
+            # ring have identical vertices and weights, including their folds.
+            rows = [sleeve[-1],(.661,1.445,.104,.099),(.705,1.444,.102,.097),
+                    (.715,1.444,.099,.094),(.715,1.444,.094,.089),(.700,1.444,.085,.080)]
+            lining = cuff(rows)
+            for delta,ry,rz in [(-.026,.047,.048),(-.005,.036,.038),(.015,.030,.033),(.024,.024,.027),(.024,.001,.001)]:
+                wx,wy,wz = right_wrist
+                lining.append(([side*(wx+delta),wy,wz],[0,ry,0],[0,0,rz]))
+            edge.rings(lining,lambda a,k:gray(.61 if k < 4 else .32),32,
+                       lambda a,k:1+.032*np.sin(6*a+(k+len(sleeve)-1)*.21))
+        else:
+            edge.rings(cuff([(.659,1.445,.103,.101),(.667,1.445,.105,.102),(.708,1.444,.104,.099),
+                             (.717,1.444,.101,.096)]),gray(.53),32)
+            edge.rings(cuff([(.703,1.444,.097,.093),(.711,1.444,.094,.091),
+                             (.697,1.444,.043,.042),(.736,1.443,.034,.036),(.753,1.443,.030,.031)]),
+                       gray(.29),32)
         # Trousers taper into cloth shoes; the cuff covers the shin as the ankle flexes.
         rows=[(.073,.113,-.072,.071,.073),(.114,.114,-.070,.075,.078),(.154,.116,-.07,.071,.075),
               (.21,.117,-.065,.083,.081),(.355,.129,-.070,.087,.09),(.48,.122,-.04,.088,.089),
@@ -240,6 +275,20 @@ def make_garment(body):
                 ws=1/(dist+.00015)
                 accum=np.bincount(joints[ids].ravel(),weights=(weights[ids]*ws[:,None]).ravel(),minlength=len(joint_names))
                 x, y = abs(v[0]) / dx, v[1] / dy
+                if street and x > .54 and 1.23 < y < 1.63:
+                    # The sleeve rotates with the forearm. Finger animation must
+                    # never drag the open hem through the fixed outer cloth.
+                    lower = joint_names.index('lowerarm_l' if v[0]>0 else 'lowerarm_r')
+                    influence = ease(.54,.65,x)
+                    total = accum.sum()
+                    accum *= 1-influence
+                    accum[lower] += total*influence
+                    if points is edge.pts:
+                        radial = np.linalg.norm(v[[1,2]]/[dy,dx] - right_wrist[[1,2]])
+                        hand = joint_names.index('hand_l' if v[0]>0 else 'hand_r')
+                        wrist_weight = (1-ease(.035,.080,radial))*ease(.62,.66,x)
+                        accum *= 1-wrist_weight
+                        accum[hand] += total*wrist_weight
                 if points is main.pts and .115 < x < .318 and y > 1.26:
                     # Nearest skin changes from chest to upper arm across the
                     # underside of one cloth ring. Distribute the shoulder bend
@@ -276,7 +325,7 @@ def make_garment(body):
     keep_sewn_vertices(main)
     attrs=[(writer.material(n),s) for n,s in [('Robe',main),('Pants',shade),('Shoes',leather),('Binding',edge)]]
     writer.add('TailoredCoat',attrs,fit)
-    writer.save(OUT/f'coat_{body}.glb')
+    writer.save(OUT/f'{"street_cut" if street else "coat"}_{body}.glb')
 
 def weave():
     # A tile spans a piece of the garment. Long slubs and uneven dye uptake
@@ -300,5 +349,6 @@ def weave():
 
 if __name__=='__main__':
     for sex in ['male','female']:
-        for cut in ['long','short']:make_garment(sex+'_'+cut)
+        for cut in ['long','short']:
+            make_garment(sex+'_'+cut)
     weave()
