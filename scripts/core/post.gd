@@ -326,7 +326,7 @@ static func _checkpoint(run: Dictionary, m: int) -> String:
 				run.sleeping = false
 				_interrupt_furnish(run)
 				if str(run.busy.get("kind", "")) != "travel":
-					run.busy = {}
+					_cancel_work(run)
 				return "wave"
 		RAID_AT:
 			# 尸潮还在街上，溃兵不会这时候来
@@ -398,7 +398,7 @@ static func _dawn(run: Dictionary) -> void:
 	NeighborHome.interrupt(run, "天亮")
 	_interrupt_furnish(run, "天亮")
 	if str(run.busy.get("kind", "")) != "travel":
-		run.busy = {}
+		_cancel_work(run)
 	run.dawn_due = true
 	# 同院的人天亮各干一件事（先收口粮），动静放进天亮报告
 	var help := Companion.dawn(run)
@@ -1062,6 +1062,12 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 	run.busy = {"kind": kind, "label": a[0], "start": run.t, "end": int(run.t) + int(a[1]), "data": data}
 
 
+static func _cancel_work(run: Dictionary) -> void:
+	if run.busy.get("kind") == "garden" and run.busy.get("data", {}).get("watered", false):
+		Inv.add(run.home, "water", 1)
+	run.busy = {}
+
+
 ## 做事做到一半的进度（0..1）。
 static func busy_progress(run: Dictionary) -> float:
 	if run.busy.is_empty():
@@ -1140,7 +1146,12 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.note(run, "%s出锅，得 %d 份。" % [Data.item_name(dish), n])
 		"garden":
 			if Floors.current(run) == str(data.get("floor", "courtyard")):
-				_tend_garden(run, str(data.get("floor", "courtyard")))
+				# 旧存档在完工时取水；新开工的这一瓢已从存货中取出。
+				var watered: bool = data.get("watered", false)
+				if not data.has("watered") and Inv.count(run.home, "water") > 0:
+					Inv.add(run.home, "water", -1)
+					watered = true
+				_tend_garden(run, str(data.get("floor", "courtyard")), watered)
 		"build":
 			var d: Dictionary = Data.table("devices").devices[data.device]
 			var dur := int(d.dur) + (1 if State.prof_level(run, "build") >= 2 else 0)
@@ -1387,21 +1398,30 @@ static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
 	return plot.crop != "" and int(run.t) - int(plot.watered_t) > DAY
 
 
-static func act_garden(run: Dictionary) -> String:
-	var err := can_act(run)
+static func garden_block(run: Dictionary) -> String:
+	var err := can_act(run, int(ACTIONS.garden[2]))
 	if err != "":
 		return err
 	var planted := false
 	for plot in run.plots:
-		if plot_on_floor(run, plot) and plot.crop != "":
-			planted = true
+		if not plot_on_floor(run, plot) or plot.crop == "": continue
+		planted = true
+		if crop_ripe(plot) or Inv.count(run.home, "water") > 0: return ""
 	if not planted:
 		return "菜畦里什么也没种。"
-	_start(run, "garden", {"floor": Floors.current(run)})
+	return "没有成熟作物，家里也没有清水。先去井边打水。"
+
+
+static func act_garden(run: Dictionary) -> String:
+	var err := garden_block(run)
+	if err != "": return err
+	var watered := Inv.count(run.home, "water") > 0
+	if watered: Inv.add(run.home, "water", -1)
+	_start(run, "garden", {"floor": Floors.current(run), "watered": watered})
 	return ""
 
 
-static func _tend_garden(run: Dictionary, floor_id := "courtyard") -> void:
+static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> void:
 	var harvest := {}
 	for plot in run.plots:
 		if not plot_on_floor(run, plot, floor_id) or not crop_ripe(plot):
@@ -1417,9 +1437,7 @@ static func _tend_garden(run: Dictionary, floor_id := "courtyard") -> void:
 		plot.days = 0.0
 		if not c.get("regrow", false):
 			plot.crop = ""
-	var watered := Inv.count(run.home, "water") > 0
 	if watered:
-		Inv.add(run.home, "water", -1)
 		for plot in run.plots:
 			if plot_on_floor(run, plot, floor_id):
 				plot.watered_t = run.t
@@ -1427,7 +1445,9 @@ static func _tend_garden(run: Dictionary, floor_id := "courtyard") -> void:
 	var text := "打理完菜畦"
 	if not harvest.is_empty():
 		text += "，收了%s" % Data.describe_items(harvest)
-	text += "。" if watered else "，可惜没有水浇。"
+	if not watered and harvest.is_empty():
+		text += "，没有水浇，也没有成熟作物"
+	text += "。"
 	State.note(run, text)
 
 
@@ -1563,7 +1583,7 @@ static func _interrupt_room_work(run: Dictionary) -> void:
 	if kind == "furnish":
 		_interrupt_furnish(run)
 		return
-	run.busy = {}
+	_cancel_work(run)
 	State.note(run, "夜袭打断了%s，先返回院里。" % label)
 	# 这些系统另存工作令牌，清 busy 后立即走各自的中断对账。
 	match kind:

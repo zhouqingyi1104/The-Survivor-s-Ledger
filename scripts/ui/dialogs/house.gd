@@ -89,7 +89,8 @@ static func garden() -> void:
 static func _garden(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	var crops: Dictionary = Data.table("crops")
-	body.add_child(UI.para("下种随手就行。一天之内浇过水的作物才长；打理一次要四十五分钟、一瓢清水，熟了的顺手收。", 16))
+	var water := Inv.count(run.home, "water")
+	body.add_child(UI.para("下种随手就行。一天之内浇过水的作物才长。浇水先取一瓢，成熟作物一起收；没水时也能只收成。家中清水 %d 瓢。" % water, 16))
 	for k in run.plots.size():
 		var plot: Dictionary = run.plots[k]
 		if not Post.plot_on_floor(run, plot):
@@ -119,8 +120,14 @@ static func _garden(body: VBoxContainer) -> void:
 			h.add_child(UI.tag("缺水" if dry else "已浇水", UI.CINNABAR if dry else UI.DAI))
 		body.add_child(h)
 	body.add_child(UI.sep())
-	var block := Post.can_act(run)
-	body.add_child(UI.seal_button("浇水收成（四十五分钟）", func(): Kit.start("garden", func(): return Post.act_garden(Game.run)), block != "", block))
+	var block := Post.garden_block(run)
+	if block != "": body.add_child(UI.para(block, 16, UI.CINNABAR))
+	body.add_child(UI.seal_button(garden_caption(run), func(): Kit.start("garden", func(): return Post.act_garden(Game.run)), block != "", block))
+
+
+static func garden_caption(run: Dictionary) -> String:
+	var act := "浇水收成" if Inv.count(run.home, "water") > 0 else "只收成熟作物"
+	return "%s（%d 分钟 · 精力 %d）" % [act, Post.ACTIONS.garden[1], Post.ACTIONS.garden[2]]
 
 
 # ---------- 营造 ----------

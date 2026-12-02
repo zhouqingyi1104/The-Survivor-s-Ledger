@@ -970,10 +970,7 @@ func actions_for(id: String) -> Array:
 				return _fix_menu("stove")
 			return [["生火做饭…", Dialogs.cook, Post.can_act(run, 0)]]
 		"garden":
-			var tend := can
-			if tend == "" and run.plots.all(func(p): return not Post.plot_on_floor(run, p) or p.crop == ""):
-				tend = "还没种东西"
-			return [["浇水 · 收成（45 分钟）", _act(func(): return Post.act_garden(Game.run)), tend], ["播种 / 查看菜畦…", Dialogs.garden, ""]]
+			return [[Dialogs.House.garden_caption(run), _act(func(): return Post.act_garden(Game.run)), Post.garden_block(run)], ["播种 / 查看菜畦…", Dialogs.garden, ""]]
 		"well":
 			return [["打水（15 分钟）", _act(func(): return Post.draw_water(Game.run)), Post.water_block(run)]]
 		"bed":
@@ -1213,7 +1210,7 @@ func agenda_do(idx: int) -> void:
 		"cook":
 			do_at("stove", Dialogs.cook)
 		"garden":
-			perform("garden", "浇水")
+			perform("garden", Dialogs.House.garden_caption(Game.run))
 		"repair", "craft":
 			do_at("bench", Dialogs.build)
 		"read":

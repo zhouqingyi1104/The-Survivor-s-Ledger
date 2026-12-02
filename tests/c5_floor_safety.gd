@@ -32,6 +32,21 @@ func _ready() -> void:
 	var before := run.duplicate(true)
 	check(Post.sleep(run) != "" and Post.act_rest(run) != "" and Post.plant(run, 0, "cabbage") != "" and Post.plant(run, 2, "cabbage") != "" and run == before, "remote sleep and planting rejected atomically")
 	check(Post.plant(run, 1, "cabbage") == "" and run.plots[1].crop == "cabbage" and int(run.home.seed_cabbage) == 2, "local planter planting succeeds")
+	var dry := run.duplicate(true)
+	dry.home.erase("water")
+	var unchanged := dry.duplicate(true)
+	check(Post.garden_block(dry).contains("打水") and Post.act_garden(dry) != "" and dry == unchanged, "unripe dry plot must not charge time or energy")
+	dry.plots[1].days = 4.0
+	check(Post.act_garden(dry) == "" and Post.advance(dry, 45) == "" and int(dry.home.cabbage) >= 2 and not dry.home.has("water"), "ripe dry plot can be harvested without water")
+	var earlier := run.duplicate(true)
+	earlier.busy = {"kind": "garden", "label": "打理菜畦", "start": earlier.t, "end": int(earlier.t) + 45, "data": {"floor": "cellar"}}
+	check(Post.advance(earlier, 45) == "" and int(earlier.home.water) == 4 and earlier.plots[1].watered_t == earlier.t, "pre-reservation saves use one water on completion")
+	var interrupted := run.duplicate(true)
+	Post.act_garden(interrupted)
+	check(int(interrupted.home.water) == 4, "new jobs reserve a single water")
+	Post.start_fight(interrupted, 1, false)
+	Post.start_fight(interrupted, 1, false)
+	check(interrupted.busy.is_empty() and int(interrupted.home.water) == 5, "interrupted cellar gardening returns the reserved water exactly once")
 	run.plots[0].crop = "cabbage"
 	run.plots[0].days = 4.0
 	run.plots[1].days = 4.0
