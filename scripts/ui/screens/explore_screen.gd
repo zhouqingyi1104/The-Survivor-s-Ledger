@@ -326,6 +326,7 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 	var contents := UI.vbox(6)
 	contents.add_child(UI.para(str(stage.text), 17))
 	_supply_trail_controls(contents, id)
+	if Post.rain_beam_here(Game.run, id): _rain_beam_controls(contents, id)
 	if not completed.has(id):
 		contents.add_child(UI.para("距 21:00 还有 %d 分钟；返程另需 %d 分钟。时间不足或途中遇事可能中断行动。" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT))
 		contents.add_child(UI.para("本次到访此处只能选择一种处理方式，完成后不可改选；取消不消耗时间。", 15, UI.GOLD))
@@ -379,6 +380,30 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 			contents.add_child(UI.para("这次处理没有留存现场物资。", 15))
 	body.add_child(UI.scroll(contents, mini(380, maxi(160, int(get_viewport().get_visible_rect().size.y) - 300))))
 	body.add_child(UI.button("先离开", func(): UI.close_modal("site_journey")))
+
+
+func _rain_beam_controls(contents: VBoxContainer, stage: String) -> void:
+	var ex: Dictionary = Game.run.explore
+	if not ex.has("rain_grain_cache"):
+		contents.add_child(UI.para("你打的绳结还在干梁上。两袋粮共 20 斤，放下后可逐袋背走，离场留下的便丢了。取粮后仍可照常翻找。", 16, UI.GOLD))
+		var lower := UI.button("解绳放下梁粮 · %d 分钟" % Post.RAIN_BEAM_MINUTES, _choose_journey.bind(stage, "lower_beam"))
+		lower.set_meta("rain_grain", "lower")
+		contents.add_child(lower)
+		return
+	if ex.rain_grain_cache.is_empty():
+		contents.add_child(UI.para("梁粮已经收尽，绳头垂在雨里。", 15))
+		return
+	contents.add_child(UI.para("梁粮搁在脚边，背囊 %.1f / %.1f 斤。没背走的粮离场便丢失。" % [Inv.weight(ex.bag), Explore.carry(Game.run)], 16, UI.GOLD))
+	for item: String in ex.rain_grain_cache:
+		var full := SiteJourney.Trails.room_left(Game.run, item) < 1
+		var button := UI.button("背走一斗%s（10 斤）" % Data.item_name(item), _take_beam_grain.bind(stage, item), full, "背囊放不下" if full else "")
+		button.set_meta("rain_grain", item)
+		contents.add_child(button)
+
+
+func _take_beam_grain(stage: String, item: String) -> void:
+	var amount: int = Game.act(func(): return Post.take_rain_grain(Game.run, stage, item))
+	Game.toast.emit("背上一斗%s。" % Data.item_name(item) if amount == 1 else "现在装不下这袋粮。")
 
 
 func _supply_trail_controls(contents: VBoxContainer, stage: String) -> void:
@@ -438,6 +463,7 @@ func _choose_journey(id: String, choice: String) -> void:
 	UI.close_modal("site_journey")
 	if _feature_blocked(): return
 	var result: Dictionary = Game.act(func():
+		if choice == "lower_beam": return Post.lower_rain_grain(Game.run, id)
 		if choice in ["keep", "mark", "open"]: return Post.supply_trail_action(Game.run, id, choice)
 		return Post.site_journey_action(Game.run, id, choice))
 	var message := str(result.get("blocked", result.get("text", "")))

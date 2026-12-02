@@ -7,6 +7,7 @@ signal arrived(place: String)
 
 const K = preload("res://scripts/world/kit.gd")
 const MarketFittings = preload("res://scripts/world/market_fittings.gd")
+const GrainHoist = preload("res://scripts/world/grain_hoist.gd")
 const Craft = preload("res://scripts/world/building_craft.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 const YardMaterials = preload("res://scripts/world/yard_materials.gd")
@@ -57,6 +58,7 @@ var walking := false
 var _crowds := {}
 var _labels := {}
 var _boards := {}
+var _rice_hoist: GrainHoist
 var _path: Array = []
 
 
@@ -298,6 +300,9 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 			Props.rice_sacks(root, Vector3(-1.8, 0, front), 9)
 			MarketFittings.rice_counter(root, Vector3(1.67, 0, front - 0.08))
 			MarketFittings.rice_store(root, d)
+			_rice_hoist = GrainHoist.new()
+			_rice_hoist.position = Vector3(-1.77, 0.12, d * 0.5 - 0.72)
+			root.add_child(_rice_hoist)
 		"market":
 			for k in 3:
 				var stall := K.node(root, Vector3(-2.05 + k * 2.0, 0, front))
@@ -350,6 +355,8 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 # ---------- 按局面重画 ----------
 
 func sync(run: Dictionary) -> void:
+	var grain := str(run.get("flags", {}).get("rain_grain", ""))
+	_rice_hoist.show_grain(grain == "beam", {"rice": 1, "millet": 1} if grain == "" else {})
 	for id in PLACES:
 		_sync_place(run, id)
 	if not walking:

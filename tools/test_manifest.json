@@ -111,6 +111,15 @@
       "success_regex": "(?m)^\\[apothecary_story_ui\\] checks=[1-9][0-9]* failures=0\\r?$"
     },
     {
+      "id": "rice_rain",
+      "entry": "tests/rice_rain.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 150,
+      "success_regex": "(?m)^\\[rice_rain\\] checks=[1-9][0-9]* failures=0\\r?$"
+    },
+    {
       "id": "rice_story",
       "entry": "tests/rice_story.gd",
       "kind": "script",

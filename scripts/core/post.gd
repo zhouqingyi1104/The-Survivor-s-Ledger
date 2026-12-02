@@ -47,6 +47,9 @@ const CURFEW_AT := 900      # 21:00
 const WAVE_AT := 960        # 22:00
 const RAID_AT := 1060       # 23:40（原本 23:00，让位给第三轮夜战）
 
+const RAIN_BEAM_GRAIN := {"rice": 1, "millet": 1}
+const RAIN_BEAM_MINUTES := 15
+
 ## 每小时的变化
 const RATE := {
 	"food": 2.0, "water": 2.2, "mood": 0.5, "energy": 1.2,
@@ -1933,6 +1936,36 @@ static func site_journey_take(run: Dictionary, stage_id: String, item: String, a
 static func site_journey_put_back(run: Dictionary, stage_id: String, item: String, amount: int) -> int:
 	if blocked(run) or is_busy(run): return 0
 	return SiteJourney.transfer(run, stage_id, item, amount, false)
+
+
+static func rain_beam_here(run: Dictionary, stage: String) -> bool:
+	var ex: Dictionary = run.get("explore", {})
+	return run.get("phase") == "post" and stage == "s2" and ex.get("point") == "rice_ruin" \
+		and int(run.pday) < int(Data.table("map_points").rice_ruin.fall_day) and not ex.get("only_investigate", false) \
+		and (run.get("flags", {}).get("rain_grain") == "beam" or ex.has("rain_grain_cache"))
+
+
+static func lower_rain_grain(run: Dictionary, stage: String) -> Dictionary:
+	if not rain_beam_here(run, stage) or run.flags.get("rain_grain") != "beam": return {"blocked": "梁上已经没有你的粮了。"}
+	var err := _expedition_available(run)
+	if err != "": return {"blocked": err}
+	err = _expedition_spend(run, RAIN_BEAM_MINUTES)
+	if err != "": return {"blocked": err}
+	run.flags.rain_grain = "lowered"
+	run.explore["rain_grain_cache"] = RAIN_BEAM_GRAIN.duplicate()
+	var msg := "你解开亲手打的绳结，把一斗米、一斗杂粮放在脚边。"
+	run.explore.notes.append(msg)
+	State.note(run, msg)
+	return {"text": msg}
+
+
+static func take_rain_grain(run: Dictionary, stage: String, item: String) -> int:
+	if not rain_beam_here(run, stage) or _expedition_available(run) != "": return 0
+	var cache: Dictionary = run.explore.get("rain_grain_cache", {})
+	if not item in RAIN_BEAM_GRAIN or Inv.count(cache, item) < 1 or SiteJourney.Trails.room_left(run, item) < 1: return 0
+	Inv.add(cache, item, -1)
+	Inv.add(run.explore.bag, item, 1)
+	return 1
 
 
 static func supply_trail_action(run: Dictionary, stage: String, action: String) -> Dictionary:

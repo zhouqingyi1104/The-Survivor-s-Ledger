@@ -15,6 +15,7 @@ const Pre = preload("res://scripts/core/pre.gd")
 const PrepWork = preload("res://scripts/ui/dialogs/prep_work.gd")
 const TradeMarks = preload("res://scripts/ui/travel_marks.gd")
 const RiceStory = preload("res://scripts/ui/dialogs/rice_story.gd")
+const RiceRain = preload("res://scripts/ui/dialogs/rice_rain.gd")
 const ApothecaryStory = preload("res://scripts/ui/dialogs/apothecary_story.gd")
 const Chronicle = preload("res://scripts/ui/dialogs/chronicle.gd")
 const Casebook = preload("res://scripts/ui/dialogs/side_cases.gd")
@@ -725,6 +726,8 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 			head.add_child(UI.tag("未到访", UI.DAI))
 		info.add_child(head)
 		info.add_child(UI.para(p.desc, 15))
+		if pid == "rice_ruin" and run.get("flags", {}).get("rain_grain") == "beam" and int(run.pday) < int(p.fall_day):
+			info.add_child(UI.para("你吊的两袋粮在后院「查验漏雨」处，共 20 斤。", 15, UI.GOLD))
 		var trail_note := SiteJourney.Trails.map_note(run, pid)
 		if trail_note != "": info.add_child(UI.para(trail_note, 16, UI.GOLD))
 		var case_file := Casebook.Cases.at_site(run, pid)
@@ -1276,6 +1279,7 @@ func _shop(body: VBoxContainer) -> void:
 	body.add_child(UI.sep())
 	if id == "rice_shop":
 		PrepWork.add_row(body, id)
+		RiceRain.shop_entry(body)
 		body.add_child(UI.sep())
 	elif id == "bookshop":
 		RiceStory.add_book_entry(body)

@@ -160,6 +160,32 @@ static func do_prep_work(run: Dictionary, place: String) -> String:
 	return ""
 
 
+static func rain_grain_block(run: Dictionary, choice: String) -> String:
+	if not choice in ["front", "beam"]: return "掌柜没交代这桩活。"
+	if run.get("phase") != "pre" or run.get("loc") != "rice_shop": return "得趁备荒时到米行去。"
+	if run.get("flags", {}).has("rain_grain"): return "这批粮已经安置好了。"
+	if status(run, "rice_shop") == "关门": return "米行已经关门了。"
+	if hours_left(run) < 1: return "宵禁前已经凑不出一个时辰了。"
+	if choice == "front" and cart_weight(run) + Inv.weight({"flatbread": 2}) > capacity(run):
+		return "工钱是两张炊饼，车上得空出 2 斤。"
+	return ""
+
+
+static func move_rain_grain(run: Dictionary, choice: String) -> String:
+	var reason := rain_grain_block(run, choice)
+	if reason != "": return reason
+	var flags: Dictionary = run.get("flags", {})
+	flags["rain_grain"] = choice
+	run.flags = flags
+	run.hour = int(run.hour) + 1
+	if choice == "front":
+		Inv.add(run.cart, "flatbread", 2)
+		State.note(run, "赶在雨前搬完了门口的粮。掌柜把两张炊饼放上了你的车。")
+	else:
+		State.note(run, "后院干梁吊着你的一斗米、一斗杂粮。若出事，去废弃米行「查验漏雨」处解绳取粮。")
+	return ""
+
+
 static func travel_block(run: Dictionary, dest: String) -> String:
 	if run.phase != "pre":
 		return "现在不能出门。"

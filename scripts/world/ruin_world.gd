@@ -9,6 +9,7 @@ const K = preload("res://scripts/world/kit.gd")
 const Props = preload("res://scripts/world/props.gd")
 const FieldProps = preload("res://scripts/world/field_props.gd")
 const ApothecaryCabinet = preload("res://scripts/world/apothecary_cabinet.gd")
+const GrainHoist = preload("res://scripts/world/grain_hoist.gd")
 const CaseScene = preload("res://scripts/world/side_case_scene.gd")
 const SkyKit = preload("res://scripts/world/sky.gd")
 const Figure = preload("res://scripts/world/character.gd")
@@ -65,6 +66,7 @@ var feature_positions: Dictionary = {}
 var journey_positions: Dictionary = {}
 var _journey_nodes: Dictionary = {}
 var _journey_enabled := false
+var _rice_hoist: GrainHoist
 # These are optional shortcuts; each has another route to both sides.
 const JOURNEY_OBSTACLES := {
 	"rice_ruin": {"stage":"s1", "from":Vector2i(0,-1), "to":Vector2i(-1,-1), "label":"堵路粮袋"},
@@ -392,7 +394,12 @@ func _journey_props() -> void:
 		var id := str(stage.id)
 		var at: Vector3 = journey_positions[id]
 		var n := K.node(self, at)
-		FieldProps.station(n, point, id)
+		if point == "rice_ruin" and id == "s2":
+			_rice_hoist = GrainHoist.new()
+			_rice_hoist.position = Vector3(0, FLOOR_HEIGHT, -0.46)
+			n.add_child(_rice_hoist)
+		else:
+			FieldProps.station(n, point, id)
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.536
 		ring.outer_radius = 0.563
@@ -464,6 +471,8 @@ func sync(run: Dictionary) -> void:
 	_journey_enabled = not bool(ex.get("only_investigate", false))
 	_feature_markers.visible = _journey_enabled or not ex.spots.any(func(spot: Dictionary) -> bool: return spot.has("side_case"))
 	var journey: Dictionary = SiteJourney.state(run)
+	if _rice_hoist != null:
+		_rice_hoist.show_grain(run.get("flags", {}).get("rain_grain") == "beam", ex.get("rain_grain_cache", {}))
 	for id in journey_obstacles:
 		var cleared := str(journey.get("completed", {}).get(id, "")) == "careful"
 		journey_obstacles[id].visual.visible = not cleared
