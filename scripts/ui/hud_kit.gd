@@ -5,11 +5,11 @@ extends RefCounted
 const UI = preload("res://scripts/ui/ui_kit.gd")
 
 const BG := Color(0.075, 0.068, 0.06, 0.84)
-const BG_SOFT := Color(0.075, 0.068, 0.06, 0.62)
+const BG_SOFT := Color(0.075, 0.068, 0.06, 0.84)
 const BORDER := Color(0.72, 0.54, 0.23, 0.55)
 const TEXT := Color("#f1e9d8")
 const SUB := Color("#b9ae9c")
-const FAINT := Color("#80776a")
+const FAINT := Color("#c7bba7")
 const GOLD := Color("#d7aa4f")
 const RED := Color("#d0574b")
 const GREEN := Color("#7fb069")
@@ -77,14 +77,14 @@ static func button(t: String, cb: Callable, disabled := false, tip := "", size :
 	b.text = t
 	b.disabled = disabled
 	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.add_theme_font_override("font", body_font())
 	b.add_theme_font_size_override("font_size", size)
 	b.add_theme_stylebox_override("normal", box(Color(0.12, 0.11, 0.1, 0.9), BORDER, 5, 12, 6))
 	b.add_theme_stylebox_override("hover", box(Color(0.25, 0.2, 0.12, 0.95), GOLD, 5, 12, 6))
 	b.add_theme_stylebox_override("pressed", box(Color(0.32, 0.24, 0.12, 0.95), GOLD, 5, 12, 6))
 	b.add_theme_stylebox_override("disabled", box(Color(0.1, 0.1, 0.1, 0.7), Color(0.4, 0.4, 0.4, 0.4), 5, 12, 6))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", UI.focus_ring(GOLD))
 	b.add_theme_color_override("font_color", TEXT)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_pressed_color", GOLD)
@@ -132,12 +132,12 @@ static func seal(glyph: String, cb: Callable, tip := "", d := 44.0) -> Button:
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	b.custom_minimum_size = Vector2(d, d)
 	b.flat = true
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.tooltip_text = tip
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", UI.focus_ring(GOLD))
 	b.mouse_entered.connect(b.queue_redraw)
 	b.mouse_exited.connect(b.queue_redraw)
 	b.pressed.connect(cb)

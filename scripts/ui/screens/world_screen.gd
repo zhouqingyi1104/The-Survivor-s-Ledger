@@ -4,6 +4,7 @@ extends Control
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
+const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 
 ## main.gd 看到这个就把水墨底图藏起来，露出 3D 画面。
 var uses_world := true
@@ -39,9 +40,12 @@ func _refresh_deferred() -> void:
 func refresh() -> void:
 	UI.use_dark(false)
 	sync_world()
+	var bookmark := MenuFocus.remember(hud)
 	UI.clear(hud)
 	build_hud()
 	after_build()
+	if not bookmark.is_empty():
+		MenuFocus.restore(hud, bookmark)
 
 
 ## 子类重写：建 3D 世界（只调一次）。

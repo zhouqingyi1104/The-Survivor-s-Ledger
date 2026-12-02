@@ -72,16 +72,24 @@ func _card(d: Dictionary) -> Control:
 	# MarginContainer，且事件先被卡里的控件吃掉、根本到不了根——四张卡全都点不动。
 	UI.ignore_mouse(v)
 	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	p.gui_input.connect(_on_card_input.bind(id))
+	p.focus_mode = Control.FOCUS_ALL
+	p.name = "Difficulty_" + id
+	p.accessibility_name = str(d.name)
+	p.focus_entered.connect(p.queue_redraw)
+	p.focus_exited.connect(p.queue_redraw)
+	var ring := UI.focus_ring(UI.DAI)
+	p.draw.connect(func():
+		if p.has_focus(true):
+			p.draw_style_box(ring, Rect2(Vector2.ZERO, p.size)))
+	p.gui_input.connect(_on_card_input.bind(id, p))
 	p.set_meta("difficulty_pick", id)
 	return p
 
 
-func _on_card_input(event: InputEvent, id: String) -> void:
-	if not event is InputEventMouseButton:
-		return
+func _on_card_input(event: InputEvent, id: String, card: Control) -> void:
 	var mb := event as InputEventMouseButton
-	if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+	if (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT) or event.is_action_pressed("ui_accept"):
+		card.accept_event()
 		_pick(id)
 
 
@@ -93,8 +101,7 @@ func _pick(id: String) -> void:
 ## 选中后重画。必须先 clear：build() 只往 self 追加，不清就会每点一次叠一层
 ## （和 challenge_screen 的 _redraw 一个套路）。
 func _redraw() -> void:
-	UI.clear(self)
-	build()
+	_rebuild()
 
 
 func _start() -> void:

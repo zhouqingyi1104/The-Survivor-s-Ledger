@@ -1,6 +1,102 @@
 extends Node
 ## Exercise viewport mouse routing rather than emitting Button.pressed directly.
 
+var failures := 0
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.pressed = down
+		event.keycode = code
+		event.physical_keycode = code
+		get_viewport().push_input(event)
+		await get_tree().process_frame
+
+
+func tab_to(matches: Callable) -> bool:
+	for i in 50:
+		var owner := get_viewport().gui_get_focus_owner()
+		if owner != null and matches.call(owner): return true
+		await key(KEY_TAB)
+	return false
+
+
+func activate(text: String) -> bool:
+	var found := await tab_to(func(c): return c is Button and c.text.begins_with(text))
+	check(found, "Tab 无法选到 " + text)
+	if found: await key(KEY_ENTER)
+	return found
+
+
+func world_shortcuts(main: Control) -> void:
+	preload("res://scripts/dev/demo.gd").setup("post")
+	Game.hold_screen = false
+	Game.go("post")
+	for i in 6: await get_tree().process_frame
+	await key(KEY_TAB)
+	check(main.has_modal("inventory"), "宅院默认 Tab 行囊快捷键被焦点导航吞掉")
+	await key(KEY_ESCAPE)
+	for node in main._screen.find_children("*", "Button", true, false):
+		if node.text != main._screen.SPEED_LABELS[1]: continue
+		var point: Vector2 = node.get_global_rect().get_center()
+		for down in [true, false]:
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.position = point
+			event.pressed = down
+			get_viewport().push_input(event)
+			await get_tree().process_frame
+		check(Game.speed == 1, "鼠标未将速度设为正常")
+		await key(KEY_SPACE)
+		check(Game.speed == 0, "点击速度按钮后空格被残留焦点抢占")
+		return
+	check(false, "未找到宅院速度按钮")
+
+
+func keyboard_journey(main: Control) -> void:
+	Game.go("title")
+	if not await activate("自选开局"): return
+	if not await activate("就是他了"): return
+	var card_found := await tab_to(func(c): return c.get_meta("difficulty_pick", "") == "mild")
+	check(card_found, "键盘无法选择特定难度")
+	if not card_found: return
+	await key(KEY_ENTER)
+	check(main._screen._picked == "mild", "Enter 未选定暖冬")
+	if not await activate("就这个"): return
+	var visited := await tab_to(func(c): return c.has_meta("challenge_choice"))
+	check(visited, "无法从键盘到达挑战勾选项")
+	if visited:
+		var choice: String = get_viewport().gui_get_focus_owner().get_meta("challenge_choice")
+		await key(KEY_ENTER)
+		var current := get_viewport().gui_get_focus_owner()
+		check(current != null and current.get_meta("challenge_choice", "") == choice, "勾选后焦点没有回到该选项")
+	if not await activate("按所选开局"): return
+	check(Game.screen == "pre" and Game.run.difficulty == "mild", "纯键盘自选开局没有进入指定难度的城镇")
+	for ending in ["dead", "ending"]:
+		Game.hold_screen = false
+		preload("res://scripts/dev/demo.gd").setup(ending)
+		Game.hold_screen = false
+		Game.go(ending)
+		for i in 3: await get_tree().process_frame
+		var actions: Array = main._screen.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree() and not b.disabled)
+		var seen := []
+		for i in actions.size() + 2:
+			var owner := get_viewport().gui_get_focus_owner()
+			if owner in actions and not owner in seen: seen.append(owner)
+			await key(KEY_TAB)
+		check(seen.size() == actions.size() and actions.size() > 2, "结算页可用按钮未能全部键盘聚焦：" + ending)
+		if not await activate("导出试玩报告"): return
+		check(main.has_modal("playtest_feedback"), "结算页 Enter 未打开反馈")
+		await key(KEY_ESCAPE)
+
+
 func _ready() -> void:
 	Game.no_save = true
 	Game.save_path = "user://title_input_missing_save.json"
@@ -30,7 +126,10 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var passed: bool = Game.screen == "roles"
 	print("Title mouse click: ", "PASS" if passed else "FAIL")
+	await keyboard_journey(main)
+	await world_shortcuts(main)
+	print("键盘开局与结算：%d 处失败" % failures)
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_tree().quit(0 if passed else 1)
+	get_tree().quit(0 if passed and failures == 0 else 1)

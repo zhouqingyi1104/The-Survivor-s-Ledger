@@ -3,6 +3,7 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Demo = preload("res://scripts/dev/demo.gd")
+const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 
 const SCREENS := {
 	"title": "res://scripts/ui/screens/title_screen.gd",
@@ -37,10 +38,12 @@ class ToastEntry extends RefCounted:
 ## 弹窗：Game 一有变化就重画内容，所以弹窗里的按钮按下去，界面马上跟着变。
 class Modal extends Control:
 	const UI = preload("res://scripts/ui/ui_kit.gd")
+	const Focus = preload("res://scripts/ui/menu_focus.gd")
 	var key := ""
 	var closable := true
 	var build_fn: Callable
 	var body: VBoxContainer
+	var opener: Dictionary
 	## 3D 场景上的弹窗用夜色（和 HUD 一致），2D 页面上的用宣纸
 	var dark := false
 	var _dirty := false
@@ -58,10 +61,23 @@ class Modal extends Control:
 		_dirty = false
 		if not is_inside_tree():
 			return
+		var bookmark := Focus.remember(body)
+		var offsets := {}
+		for scroll: ScrollContainer in body.find_children("*", "ScrollContainer", true, false):
+			if scroll.has_meta("preserve_scroll"):
+				offsets[scroll.name] = scroll.scroll_vertical
 		UI.clear(body)
 		UI.use_dark(dark)
 		build_fn.call(body)
 		UI.use_dark(false)
+		if not is_inside_tree():
+			return
+		if not bookmark.is_empty() and not Focus.restore(body, bookmark):
+			Focus.restore(self)
+		if not offsets.is_empty():
+			for scroll: ScrollContainer in body.find_children("*", "ScrollContainer", true, false):
+				if scroll.has_meta("preserve_scroll") and offsets.has(scroll.name):
+					scroll.set_deferred("scroll_vertical", offsets[scroll.name])
 
 
 ## 靛布书衣：四眼线订留在书脊上，页口和包角随匣子九宫缩放。
@@ -137,6 +153,7 @@ func _ready() -> void:
 	add_child(_toasts)
 	Game.screen_changed.connect(_show)
 	Game.toast.connect(show_toast)
+	get_viewport().gui_focus_changed.connect(_reveal_focus)
 	_show(Game.screen)
 	_run_demo_if_asked()
 
@@ -151,32 +168,76 @@ func _show(target: String) -> void:
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
 	_holder.add_child(_screen)
+	if _modals.is_empty() and not ("uses_world" in _screen):
+		MenuFocus.restore(_screen)
 
 
 # ---------- 弹窗 ----------
 
+func _reveal_focus(control: Control) -> void:
+	var parent := control.get_parent()
+	while parent != null:
+		if parent is ScrollContainer:
+			parent.ensure_control_visible(control)
+		parent = parent.get_parent()
+
+
+func _focus_scope() -> Control:
+	if _modal_layer.get_child_count() > 0:
+		return _modal_layer.get_child(-1) as Control
+	return _screen
+
+
 func _input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
-	if key_event == null or not key_event.pressed or (key_event.keycode != KEY_ESCAPE and key_event.physical_keycode != KEY_ESCAPE):
+	if key_event == null or not key_event.pressed or _screen == null:
 		return
 	# 改键时的 Esc 先交给捕获器，取消改键而不关闭设置。
 	if is_instance_valid(Dialogs._capture) and Dialogs._capture.active:
 		return
-	if _modal_layer.get_child_count() == 0:
+	var top := _focus_scope()
+	var owner := get_viewport().gui_get_focus_owner()
+	if top != _screen and event.is_action("cancel"):
+		# 可打印的自定义取消键在文本框里仍能用于输入。
+		if (owner is TextEdit or owner is LineEdit) and key_event.unicode >= 32:
+			return
+		# 始终只处理最上层；强制选择的弹窗也要挡住底层与游戏快捷键。
+		get_viewport().set_input_as_handled()
+		if not key_event.echo and top.closable:
+			close_modal(top.key)
 		return
-	# 始终只处理最上层；强制选择的弹窗也要挡住底层与游戏快捷键。
-	get_viewport().set_input_as_handled()
-	if key_event.echo:
+	var backward := event.is_action_pressed("ui_focus_prev", true, true)
+	if backward or event.is_action_pressed("ui_focus_next", true, true):
+		# 宅院的 Tab 默认开行囊；进入菜单之后才用它遍历菜单。
+		if top == _screen and Game.screen == "post" and event.is_action("inventory", true):
+			_screen._unhandled_input(event)
+		else:
+			MenuFocus.cycle(top, owner, backward)
+		get_viewport().set_input_as_handled()
 		return
-	var top := _modal_layer.get_child(_modal_layer.get_child_count() - 1) as Modal
-	if top != null and top.closable:
-		close_modal(top.key)
+	# 玩家在世界里按空格暂停或翻找，方向键走动；Enter 仍能使用已聚焦的 HUD。
+	if top == _screen and Game.screen in ["post", "explore"] and owner != null:
+		var field_accept := "speed_pause" if Game.screen == "post" else "confirm"
+		if event.is_action(field_accept) and event.is_action("ui_accept"):
+			owner.release_focus()
+		for movement in ["move_left", "move_right", "move_up", "move_down"]:
+			if event.is_action(movement):
+				owner.release_focus()
+				break
+
+
+func _unhandled_key_input(_event: InputEvent) -> void:
+	if not _modals.is_empty():
+		get_viewport().set_input_as_handled()
 
 
 func open_modal(key: String, title: String, build: Callable, closable := true, width := 760.0) -> void:
 	if _modals.has(key):
 		return
 	var m := Modal.new()
+	var previous := _focus_scope()
+	m.opener = MenuFocus.remember(previous)
+	previous.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	m.key = key
 	m.closable = closable
 	m.build_fn = build
@@ -231,17 +292,28 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 	_modals[key] = m
 	build.call(m.body)
 	UI.use_dark(false)
+	if _focus_scope() == m:
+		MenuFocus.restore(m)
 	Sfx.play("ui_open", -10.0, 0.03)
 
 
 func close_modal(key: String) -> void:
 	if not _modals.has(key):
 		return
-	var m: Control = _modals[key]
+	var m: Modal = _modals[key]
+	var was_top := _focus_scope() == m
+	if not was_top:
+		var next_layer := _modal_layer.get_child(m.get_index() + 1) as Modal
+		next_layer.opener = m.opener
 	_modals.erase(key)
 	Sfx.play("ui_close", -12.0, 0.03)
 	_modal_layer.remove_child(m)
 	m.queue_free()
+	if was_top:
+		var scope := _focus_scope()
+		scope.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		if not m.opener.is_empty() or scope != _screen or not ("uses_world" in _screen):
+			MenuFocus.restore(scope, m.opener)
 
 
 func has_modal(key: String) -> bool:

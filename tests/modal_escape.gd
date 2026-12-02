@@ -42,6 +42,87 @@ func empty_body(_body: VBoxContainer) -> void:
 	pass
 
 
+func tap(code: Key, shift := false) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.shift_pressed = shift
+		event.pressed = down
+		get_viewport().push_input(event)
+		await frames(1)
+
+
+func long_list(body: VBoxContainer) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.name = "StockList"
+	scroll.set_meta("preserve_scroll", true)
+	scroll.custom_minimum_size.y = 140
+	body.add_child(scroll)
+	var rows := VBoxContainer.new()
+	scroll.add_child(rows)
+	for index in 36:
+		var b := Button.new()
+		b.text = "第 %d 件" % index
+		b.name = "Use_Item%d" % index
+		rows.add_child(b)
+
+
+func keyboard_layers() -> void:
+	var opener: Button
+	for candidate in main._screen.find_children("*", "Button", true, false):
+		if candidate.text == "玩法说明":
+			opener = candidate
+	opener.grab_focus()
+	await tap(KEY_ENTER)
+	check(main.has_modal("manual"), "Enter 未打开玩法说明")
+	for key in [KEY_TAB, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP]:
+		await tap(key)
+		check(main._modals.manual.is_ancestor_of(get_viewport().gui_get_focus_owner()), "说明窗口中的导航漏向底层")
+	await tap(KEY_TAB, true)
+	var inside := get_viewport().gui_get_focus_owner()
+	check(main._modals.manual.is_ancestor_of(inside), "反向 Tab 离开顶层")
+	main.open_modal("locked", "必须选择", empty_body, false)
+	await tap(KEY_ENTER)
+	check(main.has_modal("manual") and main.has_modal("locked"), "无可选项的强制弹窗让底层按键生效")
+	main.close_modal("locked")
+	check(get_viewport().gui_get_focus_owner() == inside, "关闭第二层没有还原第一层焦点")
+	await tap(KEY_ESCAPE)
+	check(get_viewport().gui_get_focus_owner() == opener, "关闭弹窗没有回到触发按钮")
+	await tap(KEY_ENTER)
+	main.open_modal("detail", "详情", empty_body)
+	main.close_modal("manual")
+	main.close_modal("detail")
+	check(get_viewport().gui_get_focus_owner() == opener, "先关闭中间层后未回到原始入口")
+	var previous := InputCfg.keys_of("cancel")
+	InputCfg.apply("cancel", [KEY_Z])
+	Dialogs.settings(false)
+	await tap(KEY_ESCAPE)
+	check(main.has_modal("settings"), "改绑取消后，旧键仍然关闭弹窗")
+	await tap(KEY_Z)
+	check(not main.has_modal("settings"), "改绑后的取消键未关闭弹窗")
+	InputCfg.apply("cancel", previous)
+	main.open_modal("stock_probe", "仓库", long_list)
+	await frames()
+	var panel: Control = main._modals.stock_probe
+	var item := panel.find_child("Use_Item25", true, false) as Button
+	item.grab_focus()
+	await frames()
+	var offset: int = panel.find_child("StockList", true, false).scroll_vertical
+	check(offset > 0, "焦点移到长列表时未滚动")
+	Game.refresh()
+	await frames(8)
+	var fresh := panel.find_child("Use_Item25", true, false) as Button
+	check(get_viewport().gui_get_focus_owner() == fresh, "仓库刷新后未恢复当前物品")
+	check(panel.find_child("StockList", true, false).scroll_vertical == offset, "仓库刷新后滚动位置丢失")
+	main.open_modal("detail", "详情", empty_body)
+	Game.refresh()
+	await frames(8)
+	main.close_modal("detail")
+	check(get_viewport().gui_get_focus_owner() == panel.find_child("Use_Item25", true, false), "下层重画后关闭详情未返回原物品")
+	main.close_modal("stock_probe")
+
+
 func _ready() -> void:
 	Game.no_save = true
 	Game.save_path = "user://modal-escape-%d.json" % OS.get_process_id()
@@ -50,6 +131,7 @@ func _ready() -> void:
 	add_child(main)
 	get_tree().create_timer(60).timeout.connect(func(): get_tree().quit(1))
 	await frames(8)
+	await keyboard_layers()
 
 	# 底层确认按钮绑定 Esc：关闭弹窗的同一次输入不能顺带确认。
 	var button := Button.new()

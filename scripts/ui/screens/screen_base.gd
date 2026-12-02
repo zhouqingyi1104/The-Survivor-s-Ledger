@@ -4,6 +4,7 @@ extends Control
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
+const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 
 var _dirty := false
 
@@ -25,9 +26,12 @@ func _rebuild() -> void:
 	_dirty = false
 	if not is_inside_tree():
 		return
+	var bookmark := MenuFocus.remember(self)
 	UI.clear(self)
 	build()
 	after_build()
+	if not bookmark.is_empty():
+		MenuFocus.restore(self, bookmark)
 
 
 ## 子类重写：搭界面。

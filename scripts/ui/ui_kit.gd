@@ -77,7 +77,7 @@ static func dark_theme() -> Theme:
 	t.set_stylebox("hover", "Button", _box(Color(0.25, 0.2, 0.12, 0.96), c.gold, 1, 5, 12, 6))
 	t.set_stylebox("pressed", "Button", _box(Color(0.32, 0.24, 0.12, 0.96), c.gold, 2, 5, 12, 6))
 	t.set_stylebox("disabled", "Button", _box(Color(0.1, 0.1, 0.1, 0.7), Color(0.4, 0.4, 0.4, 0.4), 1, 5, 12, 6))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "Button", focus_ring(c.gold))
 	t.set_color("font_color", "Button", c.ink)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", c.gold)
@@ -112,7 +112,7 @@ static func make_theme() -> Theme:
 	t.set_stylebox("hover", "Button", _box(Color("#fbf7ee"), CINNABAR, 1, 3, 12, 6))
 	t.set_stylebox("pressed", "Button", _box(Color("#e8dcc2"), CINNABAR, 2, 3, 12, 6))
 	t.set_stylebox("disabled", "Button", _box(Color("#ebe3d2"), Color("#cbbfa7"), 1, 3, 12, 6))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "Button", focus_ring(DAI))
 	t.set_color("font_color", "Button", INK)
 	t.set_color("font_hover_color", "Button", CINNABAR)
 	t.set_color("font_pressed_color", "Button", CINNABAR)
@@ -152,6 +152,11 @@ static func _box(bg: Color, border: Color, border_w: int, radius: int, mx: int, 
 
 
 # ---------- 控件 ----------
+
+static func focus_ring(color: Color) -> StyleBoxFlat:
+	var ring := _box(Color.TRANSPARENT, color, 3, 3, 0, 0)
+	ring.draw_center = false
+	return ring
 
 static func label(text: String, size := 0, color := INK, wrap := false) -> Label:
 	var l := Label.new()
@@ -209,7 +214,7 @@ static func button(text: String, cb: Callable, disabled := false, tip := "") -> 
 	var b := Button.new()
 	b.text = text
 	b.disabled = disabled
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	if tip != "":
 		b.tooltip_text = tip
 	b.pressed.connect(cb)
@@ -223,6 +228,8 @@ static func seal_button(text: String, cb: Callable, disabled := false, tip := ""
 	b.add_theme_stylebox_override("hover", _box(Color("#bb3d37"), Color("#7d211d"), 1, 3, 16, 8))
 	b.add_theme_stylebox_override("pressed", _box(Color("#8f2a26"), Color("#5e1916"), 1, 3, 16, 8))
 	b.add_theme_color_override("font_color", Color("#f7f0e1"))
+	b.add_theme_color_override("font_focus_color", Color("#f7f0e1"))
+	b.add_theme_stylebox_override("focus", focus_ring(Color("#f2cea1")))
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_pressed_color", Color("#f7f0e1"))
 	return b

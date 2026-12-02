@@ -1643,6 +1643,7 @@ func _on_key_captured(key: int) -> void:
 	var action: String = r["action"]
 	btn.disabled = false
 	btn.text = "改键"
+	btn.grab_focus()
 	if key == KEY_ESCAPE:
 		Game.toast.emit("没改，还是原来的键。")
 		return

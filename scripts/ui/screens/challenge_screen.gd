@@ -182,8 +182,7 @@ func _pick_opening(id: String) -> void:
 func _redraw() -> void:
 	var scroll := find_child("OpeningChoiceScroll", true, false) as ScrollContainer
 	if scroll != null: _scroll_y = scroll.scroll_vertical
-	UI.clear(self)
-	build()
+	_rebuild()
 
 
 ## 一行一件事：左边方块标记（■ 选了 / □ 没选），右边名字 + 说明 + 分数。
