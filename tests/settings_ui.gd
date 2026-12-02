@@ -49,6 +49,15 @@ func _ready() -> void:
 	# ---------- 按键 ----------
 	check(main._modals.has("settings"), "设置弹窗没开")
 	check(main.modal_count() == 1, "设置弹窗叠层了：%d" % main.modal_count())
+	var music := main._modals.settings.find_child("Volume_music", true, false) as HSlider
+	music.grab_focus()
+	var old_volume := music.value
+	Game.no_save = false
+	await push_key(KEY_RIGHT if old_volume < 0.5 else KEY_LEFT)
+	var persisted = JSON.parse_string(FileAccess.get_file_as_string(Game.meta_path))
+	check(not is_equal_approx(old_volume, music.value) and persisted is Dictionary
+		and is_equal_approx(float(persisted.settings.music), music.value), "键盘调整音量没有写入设置")
+	Game.no_save = true
 	var rebind_btns := 0
 	for b in main.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and b.text == "改键":

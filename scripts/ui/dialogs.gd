@@ -1572,9 +1572,10 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slider.custom_minimum_size.y = 24
 		var pct := UI.fixed_width(UI.label("%d%%" % roundi(slider.value * 100), 16, UI.INK_SOFT), 52)
-		slider.value_changed.connect(_on_volume.bind(key, pct))
-		# 松手时试听一下、存起来
-		slider.drag_ended.connect(_on_volume_done.bind(key))
+		slider.name = "Volume_" + key
+		slider.drag_started.connect(func(): slider.set_meta("dragging_volume", true))
+		slider.value_changed.connect(_on_volume.bind(key, pct, slider))
+		slider.drag_ended.connect(_on_volume_done.bind(key, slider))
 		h.add_child(slider)
 		h.add_child(pct)
 		content.add_child(h)
@@ -1674,13 +1675,17 @@ func _restore_default_keys() -> void:
 	Game.toast.emit("按键都恢复默认了。")
 
 
-func _on_volume(value: float, key: String, pct: Label) -> void:
+func _on_volume(value: float, key: String, pct: Label, slider: HSlider) -> void:
 	Sfx.set_volume(key, value)
 	pct.text = "%d%%" % roundi(value * 100)
+	if not slider.has_meta("dragging_volume"):
+		Game.save_meta()
 
 
-func _on_volume_done(_changed: bool, key: String) -> void:
-	Game.save_meta()
+func _on_volume_done(changed: bool, key: String, slider: HSlider) -> void:
+	slider.remove_meta("dragging_volume")
+	if changed:
+		Game.save_meta()
 	match key:
 		"music":
 			pass
