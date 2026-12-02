@@ -211,6 +211,10 @@ func test_live_gate() -> void:
 	check(combat_facts(Game.run) == facts and facts == combat_facts(expected), "反馈中即时迎敌先走了一步")
 	await click_skip(screen)
 	await close_modals()
+	check(Game.speed == 0 and not screen.player.enabled and not Game.hold_screen, "跳过反馈没有保留玩家的暂停选择")
+	# 夹具从暂停开始；和玩家一样恢复时速后，院门战才会接管输入并推进。
+	screen._set_speed(1)
+	await frames(2)
 	check(not screen.rig._override and not Game.hold_screen and screen.player.enabled, "反馈结束未交还即时战斗控制")
 	var fight_time := float(Game.run.fight.get("t", 0.0))
 	await get_tree().create_timer(0.15).timeout
@@ -227,6 +231,7 @@ func test_live_gate() -> void:
 			notices.append(label)
 	check(notices.size() == 1 and notices[0].text.ends_with("×%d" % entering), "同帧多只进院没有合成一条带次数提示")
 	await shot("gate-fight-toast")
+	screen._set_speed(0)
 	finished += 1
 
 
