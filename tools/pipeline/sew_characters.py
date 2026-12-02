@@ -1,7 +1,7 @@
 """Fit period tunics to the same four Quaternius skeletons used by character.gd.
 
-The bone palette is kept in original Godot skin order. Solid sleeves overlap the
-torso at the armhole and end inside the original wrists. No faces are deleted
+The bone palette is kept in original Godot skin order. Sleeves join the shoulder
+at the armhole and end inside the original wrists. No faces are deleted
 from the player's licensed source models.
 """
 import json
@@ -17,6 +17,10 @@ WHITE=np.ones(3)
 def gray(value):
     return WHITE*value
 
+def ease(low, high, value):
+    t = np.clip((value - low) / (high - low), 0, 1)
+    return t * t * (3 - 2*t)
+
 def upright(s,rows,color,sides=36,warp=None):
     s.rings([([x,y,z],[rx,0,0],[0,0,rz]) for x,y,z,rx,rz in rows],color,sides,warp)
 
@@ -30,6 +34,86 @@ def panel(s,a,b,w,color,offset=.0):
         if edges:
             s.face(edges[0],edges[1],v[1],[0,0,1]); s.face(edges[0],v[1],v[0],[0,0,1])
         edges=v
+
+
+def open_armholes(shell, rows, sides):
+    """Keep the original chest, back and neckline; expose a rim on each side."""
+    low = next(i for i, row in enumerate(rows) if row[0] == 1.30)
+    high = next(i for i, row in enumerate(rows) if row[0] == 1.528)
+    half = sides // 8
+    cuts, rims = set(), {}
+    for sign, center in [(1, 0), (-1, sides // 2)]:
+        for row in range(low, high):
+            for offset in range(-half, half):
+                cuts.add(row * sides + (center + offset) % sides)
+        rim = []
+        for row in range(low, high + 1):
+            for offset in range(-half, half + 1):
+                if row in (low, high) or abs(offset) == half:
+                    rim.append(row * (sides + 1) + (center + offset) % sides)
+        rims[sign] = rim
+    shell.faces = [face for i, face in enumerate(shell.faces) if i // 2 not in cuts]
+    return rims
+
+
+def set_sleeve(shell, rim, sleeve_start, sides, sign):
+    """Sew the two cut pieces through the same vertices, including during arm lifts."""
+    def angle(i):
+        _, y, z = shell.pts[i]
+        return np.arctan2(z + .047, y - 1.417)
+
+    rim = sorted(rim, key=angle)
+    # Begin at the top of the sleeve, then travel towards the chest.
+    top = min(range(len(rim)), key=lambda j: abs(angle(rim[j])))
+    rim = rim[top:] + rim[:top]
+    angles = np.unwrap([angle(i) for i in rim])
+    angles = np.append(angles - angles[0], 2*np.pi)
+    sleeve = list(range(sleeve_start, sleeve_start + sides + 1))
+    rim = rim + rim[:1]
+    # Carry the sleeve's grain around the armhole. The chest keeps its own
+    # cut direction on UV duplicates at the exact same skin positions.
+    wrap = shell.uv[sleeve[-1]][0] - shell.uv[sleeve[0]][0]
+    start_v = shell.uv[sleeve[0]][1]
+    seam = []
+    for a, source in zip(angles, rim):
+        distance = abs(shell.pts[sleeve[0]][0] - shell.pts[source][0])
+        seam.append(shell.vertex(shell.pts[source],
+                    [wrap*a/(2*np.pi), start_v-distance*shell.uv_per_metre], shell.tint[source]))
+    # One bias-cut course between chest and upper arm spreads both the shading
+    # and the skin bend; a single long triangle would crease across the shoulder.
+    course = []
+    for j, outer in enumerate(sleeve):
+        a = 2*np.pi*j/sides
+        i = min(len(seam)-2, np.searchsorted(angles, a, side="right") - 1)
+        t = (a - angles[i]) / (angles[i+1] - angles[i])
+        left, right = seam[i:i+2]
+        inside = (1-t)*shell.pts[left] + t*shell.pts[right]
+        pt = (inside + shell.pts[outer]) * .5
+        pt[1] += .004 * max(0, np.cos(a))
+        uv = .5*(np.array(shell.uv[outer]) + (1-t)*np.array(shell.uv[left]) + t*np.array(shell.uv[right]))
+        dye = .5*(shell.tint[outer] + (1-t)*shell.tint[left] + t*shell.tint[right])
+        course.append(shell.vertex(pt, uv, dye))
+    for j in range(sides):
+        for tri in [(course[j],course[j+1],sleeve[j]), (course[j+1],sleeve[j+1],sleeve[j])]:
+            shell.faces.append(tri if sign > 0 else tri[::-1])
+    i = j = 0
+    while i < len(seam)-1 or j < sides:
+        if i < len(seam)-1 and (j == sides or angles[i+1] <= (j+1)*2*np.pi/sides):
+            tri = (seam[i], seam[i+1], course[j])
+            i += 1
+        else:
+            tri = (seam[i], course[j+1], course[j])
+            j += 1
+        shell.faces.append(tri if sign > 0 else tri[::-1])
+
+
+def keep_sewn_vertices(shell):
+    used = sorted({i for face in shell.faces for i in face})
+    indices = {old: new for new, old in enumerate(used)}
+    shell.faces = [tuple(indices[i] for i in face) for face in shell.faces]
+    shell.pts = [shell.pts[i] for i in used]
+    shell.uv = [shell.uv[i] for i in used]
+    shell.tint = [shell.tint[i] for i in used]
 
 def make_garment(body):
     female=body.startswith('female')
@@ -59,6 +143,7 @@ def make_garment(body):
         return gray(.89 + .65*(folds(a,k)-1) + .025*np.sin(a*4+k*.22))
     spine_z = np.interp([r[0] for r in body_rows], [1.4,1.50], [-.016,-.044])
     upright(main,[(0,y,cz,rx,rz) for (y,rx,rz),cz in zip(body_rows,spine_z)],cloth,64,folds)
+    armholes = open_armholes(main, body_rows, 64)
     # Solid collar closes the original gap between exposed neck and the torso mesh.
     upright(edge,[(0,1.538,-.048,.099,.093),(0,1.568,-.048,.089,.084),
                   (0,1.583,-.048,.081,.078),(0,1.583,-.048,.070,.068)],gray(.48),36)
@@ -89,8 +174,14 @@ def make_garment(body):
                 (.714,1.444,.099,.094),(.714,1.444,.085,.082),(.701,1.444,.061,.061),(.681,1.445,.036,.038),(.680,1.445,.001,.001)]
         def cuff(rows):
             return [([side*x,y,-.047],[0,ry,0],[0,0,rz]) for x,y,ry,rz in rows]
+        start = len(main.pts)
+        first_face = len(main.faces)
         main.rings(cuff(sleeve),lambda a,k:gray(.82+.15*(.5+.5*np.sin(5*a+k*.18))),32,
                    lambda a,k:1+.032*np.sin(6*a+k*.21))
+        # Keep coordinates, dye and UVs from the first outside ring to the cuff.
+        # The three buried rows used to cross the chest as the arms dropped.
+        del main.faces[first_face:first_face + 3 * 2 * 32]
+        set_sleeve(main, armholes[side], start + 3 * 33, 32, side)
         edge.rings(cuff([(.659,1.445,.103,.101),(.667,1.445,.105,.102),(.708,1.444,.104,.099),
                          (.717,1.444,.101,.096)]),gray(.53),32)
         # A dark facing turns the open end of each sleeve back into the wrist.
@@ -134,6 +225,9 @@ def make_garment(body):
     joints=mapping[unpack(rd,rb,ref['JOINTS_0'])]
     weights=unpack(rd,rb,ref['WEIGHTS_0'])
     if weights.dtype.kind!='f':weights=weights/np.iinfo(weights.dtype).max
+    shoulder_bones = {sign: [joint_names.index(name) for name in
+                       ('spine_03', 'clavicle_' + suffix, 'upperarm_' + suffix)]
+                      for sign, suffix in [(1, 'l'), (-1, 'r')]}
     # Use mostly soft nearest weights at moving joints. The skirt below the hips follows both thighs.
     def fit(points):
         fitting_skirt = long and points is main.pts
@@ -145,6 +239,18 @@ def make_garment(body):
             for v,ids,dist in zip(p,idx,np.take_along_axis(d,idx,axis=1)):
                 ws=1/(dist+.00015)
                 accum=np.bincount(joints[ids].ravel(),weights=(weights[ids]*ws[:,None]).ravel(),minlength=len(joint_names))
+                x, y = abs(v[0]) / dx, v[1] / dy
+                if points is main.pts and .115 < x < .318 and y > 1.26:
+                    # Nearest skin changes from chest to upper arm across the
+                    # underside of one cloth ring. Distribute the shoulder bend
+                    # over the cloth between clavicle and upper arm instead.
+                    height = ease(1.26, 1.53, y)
+                    arm = ease(.197 - .085*height, .30, x)
+                    clavicle = (.24 + .60*height) * (1-arm)
+                    blend = ease(.115, .165, x) * ease(1.26, 1.31, y) * (1-ease(.30, .318, x))
+                    total = accum.sum()
+                    accum *= 1-blend
+                    accum[shoulder_bones[1 if v[0] > 0 else -1]] += total*blend*np.array([1-arm-clavicle, clavicle, arm])
                 if fitting_skirt and v[1]<.84:
                     # The hem hangs from the pelvis with a little thigh motion, not the nearest shin.
                     accum[:]=0
@@ -167,6 +273,7 @@ def make_garment(body):
     writer.doc['skins']=[{'joints':list(range(len(skin_nodes))),'skeleton':0,'inverseBindMatrices':writer.acc(unpack(old,ob,a),'<f4','MAT4')}]
     for s in (main,shade,leather,edge):
         s.pts=[p*np.array([dx,dy,dx]) for p in s.pts]
+    keep_sewn_vertices(main)
     attrs=[(writer.material(n),s) for n,s in [('Robe',main),('Pants',shade),('Shoes',leather),('Binding',edge)]]
     writer.add('TailoredCoat',attrs,fit)
     writer.save(OUT/f'coat_{body}.glb')
