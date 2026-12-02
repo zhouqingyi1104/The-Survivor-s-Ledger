@@ -32,6 +32,7 @@ var _fleeing := false
 var _acc := 0.0
 var _clock: Label
 var _return_button: Button
+var _resume_button: Button
 var _work_label: Label
 var _work_hint := false
 var _budget_label: Label
@@ -107,6 +108,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_budget_label):
 		_budget_label.text = "距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])]
 	if is_instance_valid(_return_button): _return_button.disabled = Post.is_busy(Game.run)
+	if is_instance_valid(_resume_button): _resume_button.visible = Game.speed == 0
 	if is_instance_valid(_work_label):
 		_work_label.visible = Post.is_busy(Game.run)
 		if Post.is_busy(Game.run): _work_label.text = "%s中 · 还需 %d 分钟" % ["赶路" if Game.run.busy.get("kind", "") == "travel" else str(Game.run.busy.get("label", "调查")), maxi(0, int(Game.run.busy.get("end", 0)) - int(Game.run.t))]
@@ -192,6 +194,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or modal_open():
 		return
+	if Game.speed == 0 and event.is_action_pressed("speed_1"):
+		_resume_clock()
+		get_viewport().set_input_as_handled()
+		return
 	# 翻找 = interact（E）或 confirm（空格），走输入动作，改键不用动这里
 	if event.is_action_pressed("interact") or event.is_action_pressed("confirm"):
 		if _near_feature != "":
@@ -202,6 +208,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			finish()
 		elif _near >= 0:
 			search(_near)
+
+
+func _resume_clock() -> void:
+	Game.speed = 1
+	Game.refresh()
 
 
 func _feature_blocked() -> bool:
@@ -813,6 +824,9 @@ func build_hud() -> void:
 	_return_button.disabled = Post.is_busy(run)
 	actions.add_child(_return_button)
 	actions.add_child(UI.button("劫余录", Dialogs.journal))
+	_resume_button = UI.button("已暂停 · 继续计时 [%s]" % InputCfg.first_key_name("speed_1"), _resume_clock)
+	_resume_button.visible = Game.speed == 0
+	readings.add_child(_resume_button)
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
 	corner_panel(UI.log_lines(ex.notes, 4, 15, 560), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
 	var help := UI.label("WASD 走动 · %s 翻找 / 查看 / 回家 · 右键拖动转视角" % InputCfg.first_key_name("interact"), 15, Color(UI.PAPER_LIGHT, 0.95))

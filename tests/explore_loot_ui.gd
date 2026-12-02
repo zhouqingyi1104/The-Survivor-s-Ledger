@@ -150,6 +150,10 @@ func _ready() -> void:
 	Game.run.explore["expedition"] = {"clues": [true, true], "unlocked": true, "attempts": 1}
 	Game.refresh()
 	await frames(10)
+	check(main._screen._resume_button.is_visible_in_tree(), "Paused departure hid the field clock control")
+	await click(main._screen._resume_button)
+	check(Game.speed == 1 and not main._screen._resume_button.is_visible_in_tree(), "Field clock did not resume")
+	Game.speed = 0 # Measure action costs without ambient time elapsing.
 	main._screen.player.position = main._screen.world._spots[0].pos
 	await frames()
 	check(main._screen._near == 0, "Physical spot not reachable")
