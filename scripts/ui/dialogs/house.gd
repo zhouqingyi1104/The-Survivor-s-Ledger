@@ -43,7 +43,7 @@ static func _cook(body: VBoxContainer) -> void:
 		var block := Post.recipe_block(run, rid)
 		if block == "":
 			block = Post.can_act(run)
-		Kit.action(h, "下锅（一个时辰）", func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
+		Kit.action(h, "下锅（%d 分钟）" % Post.ACTIONS.cook[1], func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
 		body.add_child(h)
 
 
@@ -147,10 +147,9 @@ static func _build(body: VBoxContainer) -> void:
 		var info := UI.vbox(2)
 		UI.expand(info)
 		var lasts := "一直管用" if int(d.dur) >= 99 else "管 %d 夜" % int(d.dur)
-		var build_time := "（一个半时辰）" if int(d.time) > 0 else "（随手布下）"
+		var build_time := "（%d 分钟 · 精力 %d）" % [Post.ACTIONS.build[1], Post.ACTIONS.build[2]] if int(d.time) > 0 else "（随手布下）"
 		if str(d.get("bonus_mod", "")) != "":
 			lasts = "基础管 %d 夜" % int(d.dur)
-			build_time = "（90 分钟 · 精力 10）"
 		info.add_child(UI.label("%s　守力 %d · %s　%s" % [d.name, d.power, lasts, build_time], 18))
 		info.add_child(UI.para("%s　用料：%s" % [d.desc, Kit.req_text(run.home, d.cost)], 15))
 		var bonus_mod := str(d.get("bonus_mod", ""))
@@ -182,7 +181,7 @@ static func _build(body: VBoxContainer) -> void:
 		var block := Post.craft_block(run, cid)
 		if block != "": info.add_child(UI.para(block, 15, UI.CINNABAR))
 		h.add_child(info)
-		var craft_button := UI.button("%s（60 分钟 · 精力 6）" % str(c.get("verb", "做")), func(): Kit.start("build", func(): return Post.act_craft(Game.run, cid)), block != "", block)
+		var craft_button := UI.button("%s（%d 分钟 · 精力 %d）" % [c.get("verb", "做"), Post.ACTIONS.craft[1], Post.ACTIONS.craft[2]], func(): Kit.start("build", func(): return Post.act_craft(Game.run, cid)), block != "", block)
 		craft_button.set_meta("identity_craft", str(cid))
 		h.add_child(craft_button)
 		v.add_child(h)
@@ -197,7 +196,7 @@ static func _build(body: VBoxContainer) -> void:
 		h.add_child(UI.label("%d / %d" % [p.cur, p.max], 16, UI.INK_SOFT))
 		var key: String = part[0]
 		var block := "完好" if int(p.cur) >= int(p.max) else Post.can_act(run)
-		Kit.action(h, "修（一个时辰）", func(): Kit.start("build", func(): return Post.act_repair(Game.run, key)), block)
+		Kit.action(h, "修（%d 分钟）" % Post.ACTIONS.repair[1], func(): Kit.start("build", func(): return Post.act_repair(Game.run, key)), block)
 		v.add_child(h)
 	body.add_child(UI.scroll(v, 480))
 
@@ -219,5 +218,5 @@ static func _read(body: VBoxContainer) -> void:
 		var done: bool = bid in run.read
 		h.add_child(UI.expand(UI.para("%s　%s" % [it.name, it.desc], 17, UI.INK_FAINT if done else UI.INK)))
 		var block := "读熟了" if done else Post.can_act(run)
-		Kit.action(h, "读（两个时辰）", func(): Kit.start("read", func(): return Post.act_read(Game.run, bid)), block)
+		Kit.action(h, "读（%d 分钟）" % Post.ACTIONS.read[1], func(): Kit.start("read", func(): return Post.act_read(Game.run, bid)), block)
 		body.add_child(h)

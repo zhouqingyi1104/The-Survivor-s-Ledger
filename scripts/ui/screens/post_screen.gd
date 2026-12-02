@@ -923,7 +923,7 @@ func _bed_actions(attic: bool) -> Array:
 		elif not Post.is_night(run) and State.attr(run, "energy") >= 30:
 			sleep_block = "天还亮着"
 	return [["就寝（睡到天亮）", _act(func(): return Post.sleep(Game.run, attic)), sleep_block],
-		["小憩两个时辰", _act(func(): return Post.act_rest(Game.run, attic)), block]]
+		["小憩（%d 分钟）" % Post.ACTIONS.rest[1], _act(func(): return Post.act_rest(Game.run, attic)), block]]
 
 
 ## 物件能做的事：[文字, 回调, 做不了的原因]
@@ -999,7 +999,7 @@ func actions_for(id: String) -> Array:
 				var sid: String = row[0]
 				var part: Dictionary = run[sid]
 				var block := can if can != "" else (mend if int(part.cur) < int(part.max) else "%s完好" % row[1])
-				out.append(["修%s（木料 1，一个时辰）" % row[1], _act(func(): return Post.act_repair(Game.run, sid)), block])
+				out.append(["修%s（木料 1，%d 分钟）" % [row[1], Post.ACTIONS.repair[1]], _act(func(): return Post.act_repair(Game.run, sid)), block])
 			return out
 		"gate":
 			var out := can
@@ -1055,7 +1055,7 @@ func _fix_menu(id: String) -> Array:
 	var run: Dictionary = Game.run
 	var name: String = Data.table("furniture")[id].name
 	var cost := Post.furniture_fix_cost(id)
-	var line := "重修%s（%s，一个半时辰）" % [name, Data.describe_items(cost)]
+	var line := "重修%s（%s，%d 分钟）" % [name, Data.describe_items(cost), Post.ACTIONS.fix_furniture[1]]
 	return [[line, _act(func(): return Post.act_fix_furniture(Game.run, id)), Post.furniture_block(run, id)]]
 
 
