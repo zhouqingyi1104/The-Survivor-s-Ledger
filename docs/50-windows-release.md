@@ -2,9 +2,25 @@
 
 ## 玩家包的源码检查
 
-默认 Windows Desktop release 仅从 `assets/`、`data/`、`scenes/`、`scripts/` 收集游戏资源。构建器在替换旧包前读取实际 PCK 目录，检查项目入口、脚本重映射和压缩脚本标记。发现明文脚本、开发目录或不受支持的打包格式会终止构建。独立复核可运行 `tools/assert_release_pack.ps1 -PackPath <PCK路径>`。
+当前提交的 Windows 玩家 release 使用 Godot 原生 AES-256 加密 PCK 目录和全部条目。构建仅从 `assets/`、`data/`、`scenes/`、`scripts/` 收集游戏资源。替换旧包前，构建器用本机密钥逐条解密校验，并检查实际的项目入口、脚本重映射和压缩脚本标记。目录或单个条目以明文存储、夹带源码、密钥与模板不配对均会中止打包。
 
-Godot 的压缩脚本仍保留可分析的程序逻辑。当前使用官方预编译模板；启用 Godot 的 PCK 加密需要使用同一密钥自编译导出模板。[Godot PCK 加密说明](https://docs.godotengine.org/en/stable/engine_details/development/compiling/compiling_with_script_encryption_key.html)
+### 首次准备加密模板
+
+Windows x64 构建机需要 Git、Python、Visual Studio 2022 C++ x64 工具链、Windows SDK 和项目使用的 Godot 4.7.2 编辑器。首次在项目根目录准备专用源码和 SCons 环境，后续可复用现有模板。
+
+```powershell
+New-Item -ItemType Directory -Force tools/godot/encrypted | Out-Null
+New-Item -ItemType File -Force tools/godot/.gdignore | Out-Null
+git clone --depth 1 --single-branch --branch 4.7.2-stable https://github.com/godotengine/godot.git tools/godot/encrypted/source
+python -m venv tools/godot/encrypted-venv
+./tools/godot/encrypted-venv/Scripts/python.exe -m pip install scons==4.9.1
+powershell.exe -NoProfile -File tools/build_encrypted_windows_template.ps1 -Jobs 8
+powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit HEAD -Mode release -OutDir build/protected-windows/player
+```
+
+模板脚本核对源码提交 `ed1daf0bf001b61586d9930840f2f1394092c079`，保留 Vulkan 和 OpenGL，关闭 D3D12。本机首次构建生成随机密钥，使用 Windows DPAPI 绑定当前用户，另存独立模板校验记录。普通打包只读取这两项。将完整玩家包复制到别的电脑即可游玩；开发密钥文件、构建缓存和模板校验记录留在构建机。迁移构建机时可在新机生成另一套模板和密钥，再用它们重建完整玩家包。
+
+离线游戏的引擎包含解密所需信息，PCK 加密提高直接提取发行资源的成本。公开源码仓库仍可独立访问。[Godot PCK 加密说明](https://docs.godotengine.org/en/stable/engine_details/development/compiling/compiling_with_script_encryption_key.html)
 
 ## 受保护的 Windows 启动入口
 

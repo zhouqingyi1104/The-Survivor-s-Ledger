@@ -46,7 +46,21 @@ function Write-Manifest {
         files=@($files)
     } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $script:templates 'provenance.json') -Encoding UTF8
 }
-function Build($scenario, $mode, $preset = 'Windows Desktop', $templatesDir = $script:templates) {
+function Write-EncryptedTemplates {
+    $null = New-Item -ItemType Directory -Force -Path $script:encryptedTemplates
+    $files = foreach ($name in @('version.txt','icudt_godot.dat','windows_release_x86_64.exe')) {
+        $target = Join-Path $script:encryptedTemplates $name
+        Copy-Item -LiteralPath (Join-Path $script:templates $name) -Destination $target -Force
+        Get-LedgerFileRecord $target $name
+    }
+    $id = Get-LedgerKeyId -Key $fixtureKey
+    @{schema_version=1; kind='godot-encrypted-template'; version='4.7.2.stable'; source_commit='ed1daf0bf001b61586d9930840f2f1394092c079'; key_id=$id; files=$files} |
+        ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $script:encryptedTemplates 'provenance.json')
+    Set-LedgerTemplateTrust $script:encryptedTemplates ($keyPath + '.template.dpapi') $id
+}
+function Build($scenario, $mode, $preset = '', $templatesDir = '') {
+    if (-not $preset) { $preset = if ($script:activeCase -eq 'template-validation') { 'Windows Desktop (console)' } else { 'Windows Desktop' } }
+    if (-not $templatesDir) { $templatesDir = if ($preset -eq 'Windows Desktop (console)') { $script:templates } else { $script:encryptedTemplates } }
     $env:LEDGER_BUILD_TEST_CASE = $scenario
     $env:LEDGER_BUILD_TEST_LOG = Join-Path $fixture 'export-calls.txt'
     [IO.File]::WriteAllText($env:LEDGER_BUILD_TEST_LOG, '')
@@ -54,6 +68,7 @@ function Build($scenario, $mode, $preset = 'Windows Desktop', $templatesDir = $s
     $stdout = Join-Path $fixture 'stdout.txt'
     $stderr = Join-Path $fixture 'stderr.txt'
     $args = @('-NoProfile', '-File', ('"' + $scriptPath + '"'), '-Mode', $mode, '-Preset', ('"' + $preset + '"'), '-OutDir', ('"' + $script:out + '"'), '-TemplatesDir', ('"' + $templatesDir + '"'))
+    $args += @('-KeyFile', ('"' + $keyPath + '"'))
     $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $args -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     $cachedHandle = $p.Handle
     $p.WaitForExit()
@@ -69,13 +84,17 @@ function Check-NoExport {
     Check (-not ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('--export-'))) 'invalid dependency reached exporter'
 }
 try {
-    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1', 'windows_integrity.ps1', 'windows_launcher.cs', 'windows_launcher_resources.cs')) {
+    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1', 'windows_integrity.ps1', 'windows_launcher.cs', 'windows_launcher_resources.cs', 'windows_build_key.ps1', 'windows_pck_encryption.ps1')) {
         Copy-Item -LiteralPath (Join-Path $repo "tools/$name") -Destination (Join-Path $fixture "tools/$name")
     }
     Copy-Item -LiteralPath (Join-Path $repo 'export_presets.cfg') -Destination (Join-Path $fixture 'export_presets.cfg')
     . (Join-Path $repo 'tests/fixtures/release_pack.ps1')
+    . (Join-Path $repo 'tools/windows_templates.ps1')
+    . (Join-Path $repo 'tools/windows_build_key.ps1')
+    $keyPath = Join-Path $fixture 'test-key.dpapi'
+    $fixtureKey = Get-LedgerBuildKey -KeyFile $keyPath -Create
     $fixturePck = Join-Path $fixture 'release-fixture.pck'
-    New-ReleasePackFixture -Path $fixturePck
+    New-ReleasePackFixture -Path $fixturePck -EncryptionKey $fixtureKey
     [IO.File]::WriteAllText((Join-Path $fixture 'assets/fonts/LICENSES.txt'), 'OFL LICENSE FIXTURE')
     $fakeSource = @'
 using System;
@@ -89,6 +108,8 @@ class FakeGodot {
   string target = args[args.Length - 1];
   bool release = Array.IndexOf(args, "--export-release") >= 0;
   if (release) {
+   if (Array.IndexOf(args, "Windows Desktop") >= 0 &&
+       (Environment.GetEnvironmentVariable("GODOT_SCRIPT_ENCRYPTION_KEY") ?? "").Length != 64) return 13;
    string templateDir = Path.Combine(Environment.GetEnvironmentVariable("APPDATA"), "Godot/export_templates/4.7.2.stable");
    if (!File.Exists(Path.Combine(templateDir, "provenance.json")) || !File.Exists(Path.Combine(templateDir, "windows_release_x86_64.exe"))) return 11;
    if (File.ReadAllText(Path.Combine(templateDir, "icudt_godot.dat")) != "MOCK_ICU") return 12;
@@ -113,9 +134,11 @@ class FakeGodot {
     [IO.File]::WriteAllText((Join-Path $fixture 'tools/godot/Godot_v4.7.2-stable_win64.exe'), 'PORTABLE_RUNTIME')
     $env:APPDATA = Join-Path $fixture 'appdata'
     $script:templates = Join-Path $fixture 'verified-templates'
+    $script:encryptedTemplates = Join-Path $fixture 'encrypted-templates'
     foreach ($activeCase in @('export-failure', 'portable', 'release', 'template-validation', 'font-license')) {
         if ($Case -ne 'all' -and $Case -ne $activeCase) { continue }
         Write-Templates
+        if (-not (Test-Path -LiteralPath $script:encryptedTemplates)) { Write-EncryptedTemplates }
         $script:out = Join-Path $fixture "build/$activeCase"
         New-Item -ItemType Directory -Force -Path $script:out | Out-Null
         [IO.File]::WriteAllText((Join-Path $script:out '劫余录.exe'), 'OLD_EXE')
@@ -153,6 +176,9 @@ class FakeGodot {
                 Check ((Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $script:out '读我.txt')).Contains('https://godotengine.org/license')) 'Godot attribution link missing from readme'
             }
             'release' {
+                Check ((Build 'ok' 'release' 'Windows Desktop' $script:templates) -ne 0) 'ordinary template accepted for encrypted player release'
+                Check-NoExport
+                Check-Old
                 Check ((Build 'ok' 'release') -eq 0) "release fixture export failed: $script:lastOutput"
                 $engineHash = (Get-FileHash -LiteralPath $godot).Hash
                 Check ((Get-FileHash -LiteralPath (Join-Path $script:out '劫余录.exe')).Hash -ne $engineHash) 'player entry point is missing its verifier'
@@ -234,6 +260,7 @@ class FakeGodot {
     }
     Write-Output "[windows_build] $checks checks, $completed cases, 0 failures"
 } finally {
+    if ($fixtureKey) { [Array]::Clear($fixtureKey, 0, $fixtureKey.Length) }
     $env:APPDATA = $oldAppData
     $env:LEDGER_BUILD_TEST_CASE = $oldCase
     $env:LEDGER_BUILD_TEST_LOG = $oldLog

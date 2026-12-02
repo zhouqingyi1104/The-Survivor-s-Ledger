@@ -4,7 +4,8 @@ param(
     [string]$OutDir = 'build/windows-clean',
     [ValidateSet('portable', 'release')]
     [string]$Mode = 'portable',
-    [string]$TemplatesDir = ''
+    [string]$TemplatesDir = '',
+    [string]$KeyFile = ''
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
@@ -19,10 +20,6 @@ $versionLine = & $console --version
 if ($LASTEXITCODE -ne 0) { throw "读取引擎版本失败（退出码 $LASTEXITCODE）。" }
 $version = ($versionLine -split '\.official')[0]
 if (-not $version) { throw "读不出引擎版本：$versionLine" }
-if ($Mode -eq 'release') {
-    if (-not $TemplatesDir) { $TemplatesDir = Join-Path $root "tools/godot/export-templates/$version" }
-    $verifiedTemplate = Get-VerifiedWindowsTemplates -TemplatesDir $TemplatesDir -Version $version
-}
 $sha = (& git -C $root rev-parse --verify --end-of-options "$Commit^{commit}" 2>&1)
 if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') { throw "无法解析提交：$Commit" }
 $tree = & git -C $root ls-tree -r --full-tree $sha
@@ -31,6 +28,19 @@ if (@($tree | Where-Object { $_ -match '^160000 ' }).Count -gt 0) { throw '提�
 if (@($tree | Where-Object { $_ -match '^120000 ' }).Count -gt 0) { throw '提交包含符号链接，干净构建尚不支持。' }
 $paths = & git -C $root ls-tree -r --name-only $sha
 if ($LASTEXITCODE -ne 0) { throw '读取提交路径失败。' }
+$encrypted = $Mode -eq 'release' -and $paths -ccontains 'tools/windows_pck_encryption.ps1'
+if ($encrypted) {
+    . (Join-Path $PSScriptRoot 'windows_build_key.ps1')
+    if (-not $TemplatesDir) { $TemplatesDir = Join-Path $root "tools/godot/encrypted/templates/$version" }
+    if (-not $KeyFile) { $KeyFile = Join-Path $root 'tools/godot/encrypted/key.dpapi' }
+    $KeyFile = [IO.Path]::GetFullPath($KeyFile)
+    $key = Get-LedgerBuildKey -KeyFile $KeyFile
+    try { $verifiedTemplate = Get-VerifiedWindowsTemplates $TemplatesDir $version (Get-LedgerKeyId -Key $key) ($KeyFile + '.template.dpapi') }
+    finally { [Array]::Clear($key, 0, $key.Length) }
+} elseif ($Mode -eq 'release') {
+    if (-not $TemplatesDir) { $TemplatesDir = Join-Path $root "tools/godot/export-templates/$version" }
+    $verifiedTemplate = Get-VerifiedWindowsTemplates -TemplatesDir $TemplatesDir -Version $version
+}
 foreach ($attrPath in @($paths | Where-Object { $_ -match '(^|/)\.gitattributes$' })) {
     $attrs = & git -C $root show "${sha}:$attrPath"
     if ($LASTEXITCODE -ne 0) { throw "读取属性文件失败：$attrPath" }
@@ -107,6 +117,7 @@ try {
     }
     $builderArgs = @('-NoProfile', '-File', $builder, '-Mode', $Mode)
     if ($Mode -eq 'release') { $builderArgs += @('-TemplatesDir', $isolatedTemplate.Directory) }
+    if ($encrypted) { $builderArgs += @('-KeyFile', $KeyFile) }
     & powershell.exe @builderArgs
     if ($LASTEXITCODE -ne 0) { throw "$Mode 包构建失败（退出码 $LASTEXITCODE）。" }
     $package = Join-Path $source 'build/windows'
@@ -128,7 +139,9 @@ try {
         $copied = Get-LedgerFileRecord $destinationFile $record.path
         if ($copied.sha256 -cne $record.sha256 -or $copied.size_bytes -ne $record.size_bytes) { throw "包文件复制后校验失败：$($record.path)" }
     }
-    $runtimeText = if ($Mode -eq 'release') {
+    $runtimeText = if ($encrypted) {
+        "运行时使用本机从 Godot $version 对应源码编译、与加密 PCK 配套的 Windows x64 模板。源码提交与模板构建信息见 package-provenance.json。"
+    } elseif ($Mode -eq 'release') {
         "运行时使用通过固定官方 TPZ 来源、版本与逐文件 SHA256 校验的 Godot $version Windows x64 release 模板；不属于该源码提交。"
     } else {
         '便携运行时使用构建者本机 Godot 引擎，不属于该提交。'

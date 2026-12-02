@@ -1,24 +1,25 @@
 ﻿# 出 Windows 包。
 #
 # 两种产物：
-#   release  —— Godot 导出模板生成的 exe 和 pck（默认预设），需要先装导出模板。
+#   release  —— 默认玩家包使用配套加密模板，根目录启动器校验 runtime 内引擎与 PCK。
 #   portable —— 便携包（导出的 .pck + 仓库里那台编辑器二进制当运行时），不需要模板，
 #               能双击就玩，但体积大（≈400 MB）且带着编辑器；用来给人试玩、验资源是否都进包。
 #
 # 用法：
-#   powershell -File tools\build_windows.ps1              # 有模板就出 release，没有就出 portable
+#   powershell -File tools\build_windows.ps1              # 已配置模板则尝试 release，缺配套密钥时中止
 #   powershell -File tools\build_windows.ps1 -Mode portable
 #   powershell -File tools\build_windows.ps1 -Mode release  # 没模板会直接报错退出
 #
-# 模板使用 tools/install_windows_templates.ps1 校验安装到项目忽略目录。
-# 构建只使用带官方来源与逐文件校验记录的模板，不写用户全局模板目录。
+# 玩家模板由 tools/build_encrypted_windows_template.ps1 从固定版本源码编译并登记。
+# 控制台预设使用已校验的官方模板。两类模板均在项目忽略目录中。
 
 param(
 	[string]$OutDir = "build/windows",
 	[string]$Preset = "Windows Desktop",
 	[ValidateSet("auto", "release", "portable")]
 	[string]$Mode = "auto",
-	[string]$TemplatesDir = ''
+	[string]$TemplatesDir = '',
+	[string]$KeyFile = ''
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,13 +37,35 @@ $versionLine = & $godot --version
 if ($LASTEXITCODE -ne 0) { throw "读取引擎版本失败（退出码 $LASTEXITCODE）。" }
 $version = ($versionLine -split '\.official')[0]     # 4.7.2.stable
 if (-not $version) { throw "读不出引擎版本：$versionLine" }
-if (-not $TemplatesDir) { $TemplatesDir = Join-Path $root "tools\godot\export-templates\$version" }
+$officialTemplates = Join-Path $root "tools/godot/export-templates/$version"
+$playerPreset = $Preset -eq 'Windows Desktop'
+if ($Preset -eq 'Windows Desktop (portable)') {
+	if ($Mode -eq 'release') { throw 'The portable preset is for portable builds only.' }
+	$Mode = 'portable'
+}
+$usingDefaultDirectory = -not $TemplatesDir
+if ($usingDefaultDirectory) {
+	$TemplatesDir = if ($playerPreset) { Join-Path $root "tools/godot/encrypted/templates/$version" } else { $officialTemplates }
+}
 $hasTemplates = Test-Path -LiteralPath $TemplatesDir -PathType Container
 
 if ($Mode -eq "auto") {
-	$Mode = if ($hasTemplates) { "release" } else { "portable" }
+	$Mode = if ($hasTemplates -or ($usingDefaultDirectory -and (Test-Path -LiteralPath $officialTemplates))) { "release" } else { "portable" }
 }
-if ($Mode -eq "release") { $verifiedTemplate = Get-VerifiedWindowsTemplates -TemplatesDir $TemplatesDir -Version $version }
+$playerRelease = $Mode -eq 'release' -and $playerPreset
+if ($playerRelease) {
+	$Preset = 'Windows Desktop'
+	. (Join-Path $PSScriptRoot 'windows_build_key.ps1')
+	. (Join-Path $PSScriptRoot 'windows_pck_encryption.ps1')
+	if (-not $KeyFile) { $KeyFile = Join-Path $root 'tools/godot/encrypted/key.dpapi' }
+	$KeyFile = [IO.Path]::GetFullPath($KeyFile)
+	$key = Get-LedgerBuildKey -KeyFile $KeyFile
+	$verifiedTemplate = Get-VerifiedWindowsTemplates $TemplatesDir $version (Get-LedgerKeyId -Key $key) ($KeyFile + '.template.dpapi')
+} elseif ($Mode -eq 'release') {
+	$verifiedTemplate = Get-VerifiedWindowsTemplates -TemplatesDir $TemplatesDir -Version $version
+} elseif ($playerPreset) {
+	$Preset = 'Windows Desktop (portable)'
+}
 
 if ([IO.Path]::IsPathRooted($OutDir)) { $out = [IO.Path]::GetFullPath($OutDir) }
 else { $out = [IO.Path]::GetFullPath((Join-Path $root $OutDir)) }
@@ -125,11 +148,16 @@ try {
 		New-Item -ItemType Directory -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
 		$isolatedTemplates = Join-Path $env:APPDATA "Godot\export_templates\$version"
 		$isolatedTemplate = Copy-VerifiedWindowsTemplates $verifiedTemplate $isolatedTemplates $version
-		& $godot --headless --path $root --export-release $Preset $exe
+		if ($playerRelease) {
+			$exportExit = Invoke-LedgerEncryptedExport -Editor $godot -ProjectRoot $root -Preset $Preset -OutputPath $exe -EncryptionKey $key
+		} else {
+			& $godot --headless --path $root --export-release $Preset $exe
+			$exportExit = $LASTEXITCODE
+		}
 	} else {
 		& $godot --headless --path $root --export-pack $Preset $pck
+		$exportExit = $LASTEXITCODE
 	}
-	$exportExit = $LASTEXITCODE
 	if ($exportExit -ne 0) { throw "Godot 导出失败（退出码 $exportExit）；原输出未替换。" }
 	$hasPck = (Test-Path -LiteralPath $pck -PathType Leaf) -and (Get-Item -LiteralPath $pck).Length -gt 0
 	$embedded = $Mode -eq "release" -and (Test-EmbeddedPreset $Preset)
@@ -143,9 +171,8 @@ try {
 	if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Item -LiteralPath $exe).Length -eq 0) {
 		throw "导出没有生成非空程序：$exe；原输出未替换。"
 	}
-	$playerRelease = $Mode -eq 'release' -and $Preset -ceq 'Windows Desktop'
 	if ($playerRelease) {
-		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck
+		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck -EncryptionKey $key
 		. (Join-Path $PSScriptRoot 'windows_integrity.ps1')
 		Install-LedgerIntegrityLauncher -Stage $stage -GameName '劫余录'
 	}
@@ -236,6 +263,7 @@ $memoryText
 	if ($oldMoved) { Write-Host "原输出完整保留在：$backup" }
 	Write-Host "下一步：双击 exe 试玩；存档在 %APPDATA%\Godot\app_userdata\劫余录\"
 } finally {
+	if ($playerRelease) { [Array]::Clear($key, 0, $key.Length) }
 	$env:APPDATA = $oldAppData
 	$env:LOCALAPPDATA = $oldLocalAppData
 	if ($templateWorkCreated -and (Test-Path -LiteralPath $templateWork -PathType Container)) {
