@@ -47,12 +47,18 @@ def make_garment(body):
                (1.40,.232,.156),(1.455,.226,.142),(1.50,.207,.121),
                (1.528,.152,.109),(1.55,.086,.082),(1.565,.078,.076)]
     def folds(a,k):
-        spread=(.066 if long else .033)*(1-min(1,max(0,body_rows[k][0]-.30)/.8))
         y = body_rows[k][0]
-        return 1 + spread*(.72*np.cos(a*6+.7*y)+.46*np.cos(9*a-1.8*y+1.2)+.21*np.cos(4*a-.5))
+        # The cloth hangs from the sash. The folded front overlap gathers more
+        # material than the side seam and releases it towards the hem.
+        drop = np.clip((1.04-y)/(1.04-low), 0, 1)
+        flutes = np.cos(6*a + .62*np.sin(2*a) - 1.3*drop + (.4 if female else 0))
+        pleat = (.38 + .62*flutes) * (1 + .32*np.sin(3*a + 1))
+        return 1 + (.15 if long else .10) * drop**.72 * pleat
     def cloth(a,k):
-        return gray(.89+.045*np.cos(a*6+body_rows[k][0]*.7)+.025*np.sin(a*4+k*.22))
-    upright(main,[(0,y,-.016 if y<1.43 else -.044,rx,rz) for y,rx,rz in body_rows],cloth,48,folds)
+        # Dye holds in the hollows; the light still follows the mesh normal.
+        return gray(.89 + .65*(folds(a,k)-1) + .025*np.sin(a*4+k*.22))
+    spine_z = np.interp([r[0] for r in body_rows], [1.4,1.50], [-.016,-.044])
+    upright(main,[(0,y,cz,rx,rz) for (y,rx,rz),cz in zip(body_rows,spine_z)],cloth,64,folds)
     # Solid collar closes the original gap between exposed neck and the torso mesh.
     upright(edge,[(0,1.538,-.048,.099,.093),(0,1.568,-.048,.089,.084),
                   (0,1.583,-.048,.081,.078),(0,1.583,-.048,.070,.068)],gray(.48),36)
@@ -61,7 +67,7 @@ def make_garment(body):
     def front(x,y):
         ry=np.interp(y,[r[0] for r in body_rows],[r[1] for r in body_rows])
         rz=np.interp(y,[r[0] for r in body_rows],[r[2] for r in body_rows])
-        cz=-.016 if y<1.43 else -.044
+        cz=np.interp(y,[r[0] for r in body_rows],spine_z)
         return [x,y,cz+rz*np.sqrt(max(.05,1-(x/ry)**2))+.013]
     for path,thick in [([(-.061,1.566),(-.055,1.513),(-.026,1.431),(.008,1.367),(.063,1.295),(.112,1.232),(.150,1.16),(.162,1.093)],.033),
                        ([(.053,1.558),(.054,1.506),(.042,1.449),(.010,1.391),(-.004,1.367)],.026)]:
@@ -98,6 +104,14 @@ def make_garment(body):
               (.58,.116,-.025,.091,.097),(.73,.110,-.021,.112,.122),(.88,.106,-.030,.115,.143),
               (1.0,.10,-.035,.11,.128)]
         rows = [r for r in rows if r[0] <= (.355 if long else .88)]
+        if not long:
+            # The top of each trouser leg sits inside the tunic. Pull it in as
+            # it passes the hem so an inward fold never exposes a dark triangle.
+            tucked = []
+            for y,x,z,rx,rz in rows:
+                overlap = np.clip((y-.60)/.18, 0, 1)
+                tucked.append((y, x*(1-.14*overlap), z, rx*(1-.26*overlap), rz*(1-.25*overlap)))
+            rows = tucked
         upright(shade,[(side*x,y,z,rx,rz) for y,x,z,rx,rz in rows],gray(.92),28,
                 lambda a,k:1+.047*np.sin(a*7+k*.28))
         upright(leather,[(side*.115,y,z,rx,rz) for y,z,rx,rz in
@@ -158,13 +172,20 @@ def make_garment(body):
     writer.save(OUT/f'coat_{body}.glb')
 
 def weave():
-    # Periodic interlocked yarns with broad dye variation. All maps are authored together.
+    # A tile spans a piece of the garment. Long slubs and uneven dye uptake
+    # remain at portrait distance; individual threads merge in the mip chain.
     size=512; y,x=np.mgrid[0:size,0:size]/size
-    w=2*np.pi*(x*42+.11*np.sin(2*np.pi*y*3)); h=2*np.pi*(y*41+.10*np.sin(2*np.pi*x*4))
-    over=(np.cos(w*.5)*np.cos(h*.5))*.55+.5
-    relief=(np.cos(w)*over+np.cos(h)*(1-over))*.62
-    mottle=.32*np.sin(2*np.pi*(4*x+y))+.18*np.sin(2*np.pi*(2*y-x))+.12*np.cos(2*np.pi*(3*x-5*y))
-    val=np.clip(228+4*relief+5*mottle,0,255).astype('uint8')
+    tau=2*np.pi
+    warp=tau*(x*44+.21*np.sin(tau*(2*y+x))+.12*np.sin(tau*(7*x+y)))
+    weft=tau*(y*40+.17*np.sin(tau*(3*x-y)))
+    over=.5+.5*np.cos(warp*.5)*np.cos(weft*.5)
+    relief=(np.cos(warp)*over+np.cos(weft)*(1-over))*.57
+    rng=np.random.default_rng(428)
+    dye=np.zeros_like(x)
+    for along,across in [(1,1),(1,2),(2,-1),(3,1),(5,-2),(7,1),(1,9),(2,15)]:
+        dye += np.sin(tau*(along*x+across*y)+rng.uniform(0,tau)) / np.hypot(along,across)**.68
+    slub=np.cos(warp*.5)**12 * (.5+.5*np.cos(tau*(2*y+x)))**4
+    val=np.clip(224+4*relief+6*slub+8*dye,0,255).astype('uint8')
     Image.fromarray(val).save(OUT/'dyed_weave.png')
     gx=(np.roll(relief,-1,1)-np.roll(relief,1,1))*.22; gy=(np.roll(relief,-1,0)-np.roll(relief,1,0))*.22
     normal=np.stack((-gx,gy,np.ones_like(gx)),axis=-1); normal/=np.linalg.norm(normal,axis=-1)[:,:,None]

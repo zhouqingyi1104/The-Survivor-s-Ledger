@@ -21,6 +21,19 @@ static func mesh(file: String, part: String) -> Mesh:
 					if mat.resource_name == "Sable short coat":
 						mat.albedo_texture = preload("res://assets/models/folk/guard_hair.png")
 						mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					elif mat.resource_name in ["Oiled hide", "Folded leather", "Worn collar"]:
+						# Local projection keeps the grain size in metres on the flap,
+						# the curved sides and the narrow straps as the figure moves.
+						mat.normal_enabled = true
+						mat.normal_texture = preload("res://assets/models/folk/hide_grain_normal.png")
+						mat.normal_scale = 0.34
+						mat.uv1_triplanar = true
+						mat.uv1_scale = Vector3.ONE * 6.0
+						mat.roughness = 0.60 if mat.resource_name == "Folded leather" else 0.74
+						mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					elif mat.resource_name == "Old brass":
+						mat.metallic = 0.92
+						mat.roughness = 0.43
 			_meshes[file + "/" + str(item.name)] = shaped
 		root.free()
 	return _meshes[key]

@@ -2,6 +2,7 @@
 import math
 from pathlib import Path
 import numpy as np
+from PIL import Image
 from folk_mesh import Writer,Surface,linear,unit
 from sew_characters import upright
 from hound_coat import coat_mesh, coat_texture
@@ -141,7 +142,28 @@ def kit(w):
     brass.ball((0,.014,.065),(.013,.011,.004),linear('b39661'),16)
     w.add('BeltSatchel',[(w.material('Oiled hide',.73),hide),(w.material('Folded leather',.67),trim),(w.material('Old brass',.34,.65),brass)])
 
+def hide_grain():
+    # Small irregular pebbles separated by shallow creases. Wrap seed points
+    # at each edge so the same piece can cover both a pouch and a narrow strap.
+    cells=27
+    y,x=np.mgrid[:256,:256] * (cells/256)
+    row,col=np.floor(y).astype(int),np.floor(x).astype(int)
+    points=np.random.default_rng(175).uniform(.13,.87,(cells,cells,2))
+    distances=[]
+    for dy in (-1,0,1):
+        for dx in (-1,0,1):
+            jitter=points[(row+dy)%cells,(col+dx)%cells]
+            distances.append(np.hypot(x-col-dx-jitter[:,:,0], y-row-dy-jitter[:,:,1]))
+    nearest=np.partition(distances,1,axis=0)
+    height=1-np.exp(-4*(nearest[1]-nearest[0]))
+    gx=(np.roll(height,-1,1)-np.roll(height,1,1))*.60
+    gy=(np.roll(height,-1,0)-np.roll(height,1,0))*.60
+    normal=np.stack((-gx,gy,np.ones_like(gx)),axis=-1)
+    normal/=np.linalg.norm(normal,axis=-1)[:,:,None]
+    Image.fromarray(((normal*.5+.5)*255).astype('uint8')).save(OUT/'hide_grain_normal.png')
+
 if __name__=='__main__':
     for name,func in [('courtyard_hound',hound),('headwear',caps),('field_gear',kit)]:
         writer=Writer();func(writer);writer.save(OUT/f'{name}.glb')
     coat_texture(OUT)
+    hide_grain()

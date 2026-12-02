@@ -251,7 +251,7 @@ func _belt() -> void:
 	var pelvis := _bone("hips")
 	var band := _silk(Color("#3f5a63"))
 	K.cyl(pelvis, 0.168, 0.186, 0.075, band, Vector3(0, 0.02, 0), Vector3.ZERO, 20)
-	K.cyl(pelvis, 0.176, 0.176, 0.018, K.mat(K.GOLD, 0.35, 0.3), Vector3(0, 0.02, 0), Vector3.ZERO, 20)
+	K.cyl(pelvis, 0.176, 0.176, 0.018, K.mat(K.GOLD, 0.39), Vector3(0, 0.02, 0), Vector3.ZERO, 20)
 
 
 ## 高挽的发髻 + 垂到背心的长发。模型自带的双丫髻留着，这两件压在后面。
@@ -260,7 +260,7 @@ func _hair() -> void:
 	var top := Vector3(0, _head_top(), 0.015)
 	var hc: Color = _look.get("hair", FAIRY_HAIR)
 	var hair := K.mat(hc, 0.5)
-	var gold := K.mat(Color("#d9b25e"), 0.32, 0.35)
+	var gold := K.mat(K.GOLD, 0.39)
 	# 高髻
 	K.sphere(head, 0.078, hair, top + Vector3(0, 0.01, -0.075), Vector3(1.0, 0.86, 1.0))
 	# 垂到背心的长发：贴着后背往下，别从侧面穿到胸前去
@@ -285,12 +285,11 @@ static func _silk(c: Color) -> StandardMaterial3D:
 	m.roughness = 0.57
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
-	m.rim_enabled = true
-	m.rim = 0.17
-	m.rim_tint = 0.4
+	m.anisotropy_enabled = true
+	m.anisotropy = 0.38
 	m.normal_enabled = true
 	m.normal_texture = WEAVE_NORMAL
-	m.normal_scale = 0.24
+	m.normal_scale = 0.16
 	m.albedo_texture = WEAVE
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	K._mats[key] = m
@@ -317,7 +316,7 @@ func _dress() -> void:
 				"Pants":
 					m.set_surface_override_material(s, _silk(_look.pants) if fairy else _cloth(_look.pants))
 				"Binding":
-					m.set_surface_override_material(s, _cloth((_look.robe as Color).lightened(0.14)))
+					m.set_surface_override_material(s, _cloth((_look.robe as Color).darkened(0.08)))
 				"Shoes":
 					m.set_surface_override_material(s, _cloth(Color("#493b31")))
 				_:
@@ -328,7 +327,8 @@ func _dress() -> void:
 					elif mname.begins_with("MI_Hair") and mat is StandardMaterial3D:
 						var hair := mat.duplicate() as StandardMaterial3D
 						hair.albedo_color = _look.get("hair", Color("#695947") if kind == "jiangshi" else Color("#514033"))
-						hair.roughness = 0.65
+						hair.roughness = 0.72
+						hair.normal_scale = 0.58
 						m.set_surface_override_material(s, hair)
 					elif _look.has("skin") and m.name == "Body" and mat is StandardMaterial3D:
 						var skin: StandardMaterial3D = mat.duplicate()
@@ -353,9 +353,15 @@ static func _finish_imported(base: StandardMaterial3D, label: String, extent: fl
 			mat.albedo_texture = load(prefix + ".png")
 			mat.normal_enabled = true
 			mat.normal_texture = preload("res://assets/models/folk/moon_tailoring_normal.png")
-			mat.normal_scale = 0.65
+			mat.normal_scale = 0.46
 			mat.roughness_texture = load(prefix + "_rough.png")
 			mat.roughness = 1.0
+			mat.albedo_color = mat.albedo_color * Color("#eee9e3")
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		elif "Shoes" in label:
+			# The imported shoes share their texture with the stockings.
+			# Keep the painted leather and bare mesh UVs across this small surface.
+			mat.roughness = 0.70
 			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		elif label == "MC midnight purple silk":
 			mat.albedo_texture = preload("res://assets/models/folk/moon_hat_brocade.png")
@@ -376,10 +382,13 @@ static func _finish_imported(base: StandardMaterial3D, label: String, extent: fl
 			mat.roughness = 0.64 if "silk" in label or "ribbon" in label else 0.86
 			mat.albedo_color = mat.albedo_color * Color("#eaded1")
 		elif "_HAIR" in label:
-			mat.roughness = 0.62
+			mat.roughness = 0.70
+			mat.anisotropy_enabled = true
+			mat.anisotropy = 0.28
 		else:
 			mat.roughness = 0.79
 			mat.metallic_specular = 0.25
+			mat.albedo_color = mat.albedo_color * Color("#fae9df")
 		_surface_finishes[key] = mat
 	return _surface_finishes[key]
 
@@ -396,12 +405,10 @@ static func _cloth(c: Color) -> StandardMaterial3D:
 	m.albedo_texture = WEAVE
 	m.normal_enabled = true
 	m.normal_texture = WEAVE_NORMAL
-	m.normal_scale = 0.38
-	m.uv1_scale = Vector3(3.0, 2.5, 1)
+	m.normal_scale = 0.30
+	m.uv1_scale = Vector3(1.4, 1.4, 1)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.rim_enabled = true
-	m.rim = 0.10
-	m.rim_tint = 0.6
+	m.metallic_specular = 0.27
 	K._mats[key] = m
 	return m
 
@@ -501,7 +508,7 @@ func _accessories() -> void:
 			var jade := K.mat(Color("#8ec6ae"), 0.3, 0.18)
 			K.cyl(head, 0.042, 0.042, 0.15, jade, top + Vector3(0, 0.02, -0.075), Vector3(0, 0, 90), 12)
 			K.box(head, Vector3(0.05, 0.045, 0.05) * hs, jade, top + Vector3(0, 0.055, -0.075))
-			K.cyl(head, 0.008, 0.008, 0.2, K.mat(K.GOLD, 0.35, 0.3), top + Vector3(0, 0.03, -0.075), Vector3(0, 0, 90), 8)
+			K.cyl(head, 0.008, 0.008, 0.2, K.mat(K.GOLD, 0.39), top + Vector3(0, 0.03, -0.075), Vector3(0, 0, 90), 8)
 
 
 ## 材质的模板缓冲 X 光模式：挡住的部分画成淡金色剪影。材质复制一份，别的人不受影响。

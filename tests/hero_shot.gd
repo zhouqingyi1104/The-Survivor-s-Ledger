@@ -2,12 +2,14 @@ extends Node3D
 ## 开发用：把主角（仙气女身）摆出来，从几个角度各拍一张，检查飘带、灵光、发髻的位置和比例。
 ## 左边药铺学徒（本来就女身），右边落第书生（原本男身，看换过来之后冠帽还正不正）。
 ## 运行：godot --path . res://tests/hero_shot.tscn -- --out=<目录>
+## 传入 --street 可检查四种街坊体型与守夜僵尸；前后对照均用 --fixed-fps 60。
 
 const Figure = preload("res://scripts/world/character.gd")
 const K = preload("res://scripts/world/kit.gd")
 
 ## [体型, 身份]
 const ROLES := [["moon", "herbalist"], ["maid", "scholar"]]
+const STREET_ROLES := [["", "scholar"], ["", "herbalist"], ["", "watchman"], ["", "villager_f"], ["", "jiangshi"]]
 
 ## [名字, 机位, 看向, 是不是走动]
 const VIEWS := [
@@ -19,7 +21,9 @@ const VIEWS := [
 
 
 func _ready() -> void:
+	seed(7319)
 	var out := "user://hero_shots"
+	var street := "--street" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out = arg.trim_prefix("--out=")
@@ -51,13 +55,14 @@ func _ready() -> void:
 	K.box(self, Vector3(40, 0.2, 40), K.mat(Color("#cfc9bb"), 0.95), Vector3(0, -0.1, 0))
 
 	var figs := []
-	for i in ROLES.size():
+	var roles := STREET_ROLES if street else ROLES
+	for i in roles.size():
 		var f := Figure.new()
 		add_child(f)
-		f.hero = true
-		f.force_body = ROLES[i][0]
-		f.setup(ROLES[i][1])
-		f.position = Vector3(-1.3 + i * 2.6, 0, 0)
+		f.hero = not street
+		f.force_body = roles[i][0]
+		f.setup(roles[i][1])
+		f.position.x = (i - (roles.size() - 1) * 0.5) * (0.93 if street else 2.6)
 		figs.append(f)
 
 	var cam := Camera3D.new()
@@ -76,6 +81,9 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
-		img.save_png(out.path_join("%s.png" % v[0]))
+		if img.save_png(out.path_join("%s.png" % v[0])) != OK:
+			push_error("写图失败：" + str(v[0]))
+			get_tree().quit(1)
+			return
 		print("saved ", v[0])
 	get_tree().quit()
