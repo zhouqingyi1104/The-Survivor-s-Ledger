@@ -35,6 +35,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v27：百日卷重访的门签只在出发时登记。旧档即使身在遗迹也不半途换题。
 ## v28：百日卷留灯图或架灯才记这一夜。旧档没有灯图，不追收柴粮或补发回礼。
 ## v29：雾巷按出门日、已送回的街坊和所在房间记账，没去过就不用补字段。
+## v30：百日归市保存落脚处、见过的人和前屋钥匙的去向。旧结局不代选。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

@@ -7,6 +7,7 @@ const EndingReport = preload("res://scripts/core/ending_report.gd")
 const Book = preload("res://scripts/core/chapter_book.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const ScrollArt = preload("res://scripts/ui/widgets/town_scroll.gd")
+const Coming = preload("res://scripts/core/homecoming.gd")
 
 
 func build() -> void:
@@ -19,7 +20,14 @@ func build() -> void:
 	page_box.custom_minimum_size.x = 1080
 	center.add_child(page_box)
 	var head := UI.hbox(16)
-	head.add_child(UI.heading(str(outcome.get("title","劫 满")),46,UI.CINNABAR))
+	var named := Coming.keeper(run)!=""
+	head.add_child(UI.heading(str(outcome.get("title","劫 满")),36 if named else 46,UI.CINNABAR))
+	if Coming.available(run):
+		var text := "再去街上" if named else ("接着走访" if not Coming.record(run).is_empty() else "过桥 · 看看街坊")
+		var walk := UI.seal_button(text,_homecoming)
+		walk.name = "VisitAfterwards"
+		walk.tooltip_text = "归市尾声。看看旧识，把前屋托给一个人，也可以暂时不选。随时能回到这里。"
+		head.add_child(walk)
 	head.add_child(UI.spacer())
 	var figures := UI.vbox(2)
 	figures.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -34,7 +42,7 @@ func build() -> void:
 	page_box.add_child(head)
 	if long_game:
 		var panorama := ScrollArt.new()
-		panorama.setup(Book.landscape(run),-1,148)
+		panorama.setup(Book.landscape(run),Coming.rows().keys().find(Coming.keeper(run)),127 if named else 148)
 		panorama.name = "TownScroll"
 		page_box.add_child(panorama)
 	else:
@@ -74,6 +82,11 @@ func build() -> void:
 	page_box.add_child(tail)
 
 
+func _homecoming() -> void:
+	if Game.screen=="ending" and is_inside_tree():
+		Game.act(Coming.open.bind(Game.run))
+
+
 func _survival(run: Dictionary) -> String:
 	var clues: Dictionary = Data.table("clues")
 	var known := 0
@@ -96,7 +109,11 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 	if lit.nights > 0: lines.append("%d 夜接回 %d 户" % [lit.nights,lit.houses])
 	if patrol.people > 0: lines.append("领 %d 人出雾巷" % patrol.people)
 	if not settled.is_empty(): lines.append("同行办妥 %d 案" % settled.size())
-	var lived := UI.para("　 · 　".join(lines),17,UI.DAI)
+	var middle := (lines.size()+1)/2
+	var recap := "　 · 　".join(lines)
+	if lines.size()>5:
+		recap = "　 · 　".join(lines.slice(0,middle))+"\n"+"　 · 　".join(lines.slice(middle))
+	var lived := UI.para(recap,17,UI.DAI)
 	lived.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	page_box.add_child(lived)
 	var browse := UI.seal_button("临川长卷",Dialogs.chapter_book)

@@ -149,6 +149,7 @@ func _screen_for_phase() -> String:
 		"dead":
 			return "dead"
 		"ending":
+			if preload("res://scripts/core/homecoming.gd").active(run): return "homecoming"
 			return "ending"
 	return "title"
 

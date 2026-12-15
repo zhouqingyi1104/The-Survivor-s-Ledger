@@ -1,42 +1,17 @@
-extends "res://scripts/ui/screens/world_screen.gd"
+extends "res://scripts/ui/screens/market_walk.gd"
 ## 过桥重回旧市。亲访只在抵达时记证词，中途存读从上一次落脚处接续。
 const Post = preload("res://scripts/core/post.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
 const Board = preload("res://scripts/ui/dialogs/claim_board.gd")
-const Hud = preload("res://scripts/ui/hud_kit.gd")
-const CityWorld = preload("res://scripts/world/city_world.gd")
-const CamRig = preload("res://scripts/world/cam_rig.gd")
-const InputCfg = preload("res://scripts/core/input_cfg.gd")
-
-var dark_ui := true
-var rig: Node3D
-var _bridge: Node3D
 var _row: Dictionary
 var _opened: Dictionary
 var _synced := ""
-var _target := ""
-var _talking := false
-var _before := Vector3.ZERO
-var _framing: Tween
 
 
 func build_world() -> void:
 	_row = Found.page(Found.visit(Game.run).id)
 	_opened = Found.reopened(Game.run)
-	world = CityWorld.new()
-	add_child(world)
-	world.setup_walker(Game.run.role)
-	world.walker.step_sound = "step_stone"
-	world.arrived.connect(_on_arrived)
-	_bridge = Node3D.new()
-	world.add_child(_bridge)
-	_bridge.position = CityWorld.PLACES.home[0] + Vector3(0,0,-4.5)
-	rig = CamRig.new()
-	rig.target = world.walker
-	rig.pitch = -34.0
-	rig.dist = 29.0 if Found.visit(Game.run).place == "home" else 20.0
-	rig.max_dist = 45.0
-	world.add_child(rig)
+	build_market(Found.visit(Game.run).place,_on_arrived)
 
 
 func sync_world() -> void:
@@ -50,10 +25,7 @@ func sync_world() -> void:
 	for i in _row.witnesses.size():
 		var w: Dictionary = _row.witnesses[i]
 		speakers[w.shop] = {"person":w.person,"heard":i in rec.heard}
-	world.sync_visit(trip.place,speakers,_opened,Post.day_minute(Game.run)+Found.return_minutes(Game.run)-Found.LEG)
-	if not world.walking:
-		rig.target = _bridge if trip.place == "home" else world.walker
-		rig.snap()
+	sync_market(trip.place,speakers,_opened,Post.day_minute(Game.run)+Found.return_minutes(Game.run)-Found.LEG)
 
 
 func after_build() -> void:
@@ -62,22 +34,7 @@ func after_build() -> void:
 
 
 func _process(_delta: float) -> void:
-	var busy := modal_open()
-	hud.visible = not busy
-	rig.input_enabled = not busy
-	if world.walking: world.set_process(not busy)
-	var talking := UI.has_modal("witness")
-	if talking == _talking: return
-	_talking = talking
-	var place := str(Found.visit(Game.run).get("place",""))
-	world.speaker_active(place,talking)
-	world.walker.set_conversation(talking)
-	if _framing and _framing.is_valid(): _framing.kill()
-	if talking: _before = Vector3(rig.yaw,rig.pitch,rig.dist)
-	_framing = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_framing.tween_property(rig,"dist",9.0 if talking else _before.z,0.46)
-	_framing.tween_property(rig,"pitch",-22.0 if talking else _before.y,0.46)
-	_framing.tween_property(rig,"yaw",0.0 if talking else _before.x,0.46)
+	follow_speaker(str(Found.visit(Game.run).get("place","")),UI.has_modal("witness"))
 
 
 func conversation_panel(key: String) -> bool:
@@ -108,23 +65,18 @@ func go_to(id: String) -> void:
 	if not is_inside_tree() or modal_open() or Game.screen != "old_street": return
 	var trip := Found.visit(Game.run)
 	if trip.get("id") != _row.id or id not in CityWorld.PLACES: return
-	if world.walking:
-		if id == _target: world.finish_walk()
-		else: Game.toast.emit("正走到%s。再点一次该地点可直接抵达。" % _shop(_target))
-		return
+	if skip_walk(id): return
 	if id == "home":
 		_return()
 		return
 	if Found.witness(_row,id) < 0 and not _opened.has(id):
 		Game.toast.emit("门上还钉着木板。今天没有人约在这里。")
 		return
-	_target = id
 	if id == trip.place:
+		_target = id
 		_on_arrived(id)
 		return
-	rig.target = world.walker
-	world.walk(trip.place,id)
-	_queue()
+	walk(trip.place,id)
 
 
 func _on_arrived(_unused: String) -> void:
@@ -211,16 +163,6 @@ func _return() -> void:
 	if int(Game.run.pday) == State.CHRONICLE_DAYS: text = "今天是最后一天，离开后就不能再来。还没交还的物件也收不到谢礼。"
 	if Found.solved(_row,rec): text = "已经排对了，翻开归物单就能交还。现在离开将暂不交还。\n" + text
 	Dialogs.confirm("先把归物单收好？",text,"先回家",Board.depart.bind(_row.id,"later"))
-
-
-func _shop(id: String) -> String:
-	return str(Data.table("shops")[id].name)
-
-
-func _pin(content: Control, preset: int) -> void:
-	var p := Hud.panel(content)
-	hud.add_child(p)
-	Hud.pin(p,preset,18)
 
 
 func build_hud() -> void:

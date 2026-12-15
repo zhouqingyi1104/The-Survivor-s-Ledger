@@ -195,7 +195,7 @@ func _broken() -> void:
 	var run := fixture(26)
 	run.version = 28
 	run = reload_save(run)
-	check(run.version==29 and not run.hundred_days.has("patrol"),"旧卷不追发")
+	check(run.version == 30 and not run.hundred_days.has("homecoming") and not run.hundred_days.has("patrol"),"旧卷不追发")
 	check(Post.start_patrol(run,"lane_01",26,{})=="","初始去程")
 	var bad := run.duplicate(true)
 	bad.busy.end -= 1

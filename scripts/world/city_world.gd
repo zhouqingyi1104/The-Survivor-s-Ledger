@@ -15,6 +15,7 @@ const HomeHouse = preload("res://scripts/world/home_house.gd")
 const Props = preload("res://scripts/world/props.gd")
 const SkyKit = preload("res://scripts/world/sky.gd")
 const Figure = preload("res://scripts/world/character.gd")
+const Visitor = preload("res://scripts/world/chronicle_visitor.gd")
 const Customer = preload("res://scripts/world/shop_customer.gd")
 const Pre = preload("res://scripts/core/pre.gd")
 const Data = preload("res://scripts/core/data.gd")
@@ -416,9 +417,9 @@ func _set_crowd(id: String, n: int) -> void:
 
 ## 重游时只看已经修通的街和本次约好的人。沿用备劫的街道、桥、铺面和行走路径，
 ## 不触发旧银两、采买、雨粮或备劫时钟。证人站在铺面一侧，给主角留出街道。
-func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: int) -> void:
+func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
 	_rice_hoist.show_grain(false,{})
-	_labels.home.text = "桥头 · 回家"
+	_labels.home.text = home_sign
 	for id in _boards:
 		var label: Label3D = _labels[id]
 		var shop: String = Pre.shop(id).name
@@ -433,14 +434,18 @@ func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: i
 		if not has_person: continue
 		var entry: Dictionary = speakers[id]
 		label.modulate = Color("#b0f0bc") if entry.heard else Color("#ffe1a1")
-		label.text = shop + (" · 已问" if entry.heard else " · 待问")
+		label.text = shop + " · " + str(entry.get("sign","已问" if entry.heard else "待问"))
 		if not _witnesses.has(id):
-			var person := Figure.new()
-			add_child(person)
+			var person: Figure
+			if entry.person in Visitor.PEOPLE:
+				person = Visitor.spawn_actor(self,entry.person)
+			else:
+				person = Figure.new()
+				add_child(person)
+				var hue := fposmod(float(hash(entry.person))*0.00031,1.0)
+				person.setup("villager",Color.from_hsv(hue,0.39,0.57))
 			person.position = PLACES[id][0] + Vector3(-1.32,0,0.35)
 			person.position.y = _street_height(person.position)
-			var hue := fposmod(float(hash(entry.person))*0.00031,1.0)
-			person.setup("villager",Color.from_hsv(hue,0.39,0.57))
 			person.face(PLACES[id][0] - person.position)
 			K.text3d(person,entry.person,Vector3(0,2.3,0),36,Color("#ffe5ac"),true,0.008)
 			_witnesses[id] = person

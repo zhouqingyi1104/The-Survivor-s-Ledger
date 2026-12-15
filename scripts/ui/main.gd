@@ -17,6 +17,7 @@ const SCREENS := {
 	"ending": "res://scripts/ui/screens/ending_screen.gd",
 	"explore": "res://scripts/ui/screens/explore_screen.gd",
 	"old_street": "res://scripts/ui/screens/old_street_screen.gd",
+	"homecoming": "res://scripts/ui/screens/homecoming_screen.gd",
 	"fog": "res://scripts/ui/screens/fog_screen.gd",
 }
 

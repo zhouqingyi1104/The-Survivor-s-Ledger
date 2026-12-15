@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "homecoming",
+      "entry": "tests/homecoming.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[homecoming\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "homecoming_ui",
+      "entry": "tests/homecoming_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[homecoming_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "yard_labels",
       "entry": "tests/yard_labels.gd",
       "kind": "script",
