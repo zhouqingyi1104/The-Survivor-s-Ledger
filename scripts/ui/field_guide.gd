@@ -1,5 +1,5 @@
 extends VBoxContainer
-## 玩家自己选要去的物件。只给方位，不代走、不交互；目标随拿取、开门或清障重查。
+## 点地标只选目标。玩家可自行走或点按钮循图走，到场后再决定是否查看。
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Goals = preload("res://scripts/core/field_goals.gd")
 const Cfg = preload("res://scripts/core/input_cfg.gd")
@@ -18,6 +18,9 @@ var _tip: Label
 var _paper: VBoxContainer
 var _location: Label
 var _near := ""
+var _go: Button
+var _command := ""
+var _pressed := ""
 var _room := Vector2i(999,999)
 
 
@@ -54,7 +57,14 @@ func build(screen: Control, run: Dictionary) -> void:
 	chart.name = "RuinChart"
 	chart.setup(run.explore.point,Post.Expedition.state(run).unlocked,run.explore.get("journey",{}).get("completed",{}))
 	_paper.add_child(chart)
-	_paper.add_child(UI.label("● 自己　◆ 目标　■ 出口",14,UI.INK_SOFT))
+	var legend := UI.hbox(4)
+	_paper.add_child(legend)
+	legend.add_child(UI.expand(UI.label("● 我　◆ 目标　■ 出口",14,UI.INK_SOFT)))
+	_go = UI.button("",_take_action)
+	_go.name = "WalkToLandmark"
+	_go.add_theme_font_size_override("font_size",15)
+	_go.button_down.connect(func(): _pressed = _command)
+	legend.add_child(_go)
 	_way = UI.line("",16,UI.CINNABAR,224)
 	add_child(_way)
 	_tip = UI.wrap_line("",15,UI.INK_SOFT,224)
@@ -82,9 +92,49 @@ func choosing() -> bool:
 
 
 func _select(idx: int) -> void:
+	_screen.walk.stop()
 	_screen.field_pin = _goals[idx].id
 	_picker.release_focus()
 	_aim(idx)
+
+
+func choose_label(id: String) -> bool:
+	for i in _goals.size():
+		if _goals[i].id!=id: continue
+		_picker.select(i)
+		_select(i)
+		_screen.chart_folded = false
+		_show_map()
+		return true
+	return false
+
+
+func _take_action() -> void:
+	_go.release_focus()
+	# 抬手时已到达或换了目标，不把按下「停步」变成「查看」。
+	if _pressed!="" and _pressed==_command: _screen.walk.execute(active,_pressed)
+	_pressed = ""
+
+
+func _update_button(near: String) -> void:
+	var cmd: String = _screen.walk.command(active,near)
+	if cmd==_command and _go.text!="": return
+	_command = cmd
+	_near = "changed"
+	_go.disabled = cmd==""
+	match cmd:
+		"go","resume":
+			_go.text = "计时前往" if cmd=="resume" else "走过去"
+			_go.tooltip_text = "按正常速度走时，只走到近前。途中按方向键可接管。"
+		"inspect":
+			_go.text = "回家" if active=="exit" else "查看"
+			_go.tooltip_text = "已经到了，和按查看键一样。"
+		"stop":
+			_go.text = "停步"
+			_go.tooltip_text = "现在停下，不会翻找或拿走东西。"
+		_:
+			_go.text = "稍候"
+			_go.tooltip_text = "处理完眼前的事再走。"
 
 
 func _aim(idx: int) -> void:
@@ -112,10 +162,14 @@ func track(pos: Vector3, yaw: float, near: String) -> void:
 		_location.text = "此处 · "+str(Layout.ZONE_NAMES[chart.pid][i]) if i>=0 else "指路图"
 		_room = room
 	if not _paper.visible or not target.is_finite(): return
+	_update_button(near)
+	chart.show_steps(_screen.player.remaining_path())
 	if not chart.update_route(pos,target,yaw) and near==_near: return
 	_near = near
 	var hint := ""
-	if near==active:
+	if _command=="stop":
+		hint = "正在赶路 · 方向键可接管"
+	elif near==active:
 		hint = "[%s] %s" % [Cfg.first_key_name("interact"),"回家" if active=="exit" else "已到，查看此处"]
 	elif chart.path.is_empty():
 		hint = "靠近房门再看方向"

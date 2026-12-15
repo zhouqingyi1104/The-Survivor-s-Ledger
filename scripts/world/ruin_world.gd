@@ -137,7 +137,8 @@ func _expedition_layout() -> void:
 		var at: Vector3 = feature_positions[key]
 		var label := str(profile.get("title", "机关")) if key == "gate" else str(profile.get("clues", [])[0 if key == "clue_0" else 1].get("title", "线索"))
 		FieldProps.clue(K.node(self, at), point, key)
-		K.text3d(_feature_markers, label, at + Vector3(0,1.35,0), 50, Color("#e7cd8a"), true, 0.005)
+		var sign := K.text3d(_feature_markers, label, at + Vector3(0,1.35,0), 50, Color("#e7cd8a"), true, 0.005)
+		sign.set_meta("field_goal",key)
 		K.light(_feature_markers, Color("#d6b879"), 0.5, 2.5, at + Vector3(0,1,0))
 
 
@@ -191,6 +192,7 @@ func _journey_props() -> void:
 		mi.position.y = 0.078
 		n.add_child(mi)
 		var label := K.text3d(n,str(stage.title),Vector3(0,1.1,0),48,Color("#c3e0ce"),true,0.005)
+		label.set_meta("field_goal","journey:"+id)
 		_journey_nodes[id] = {"node":n,"label":label,"title":str(stage.title)}
 
 
@@ -199,7 +201,8 @@ func _exit_marker() -> void:
 	for sx in [-1, 1]:
 		K.box(self, Vector3(0.14, 2.25, 0.14), K.WOOD_LIGHT, Vector3(sx * 1.3, 1.125, 5.85))
 	K.box(self, Vector3(2.75, 0.16, 0.16), K.WOOD_LIGHT, Vector3(0, 2.2, 5.85))
-	K.text3d(self, "出口 · 回宅", Vector3(0, 2.55, 5.75), 52, Color("#e6d5ac"), true, 0.008)
+	var label := K.text3d(self, "出口 · 回宅", Vector3(0, 2.55, 5.75), 52, Color("#e6d5ac"), true, 0.008)
+	label.set_meta("field_goal","exit")
 	# 一条低矮的石槛可从房间另一侧辨认方向，角色仍能走过。
 	K.box(self, Vector3(2.0, 0.025, 0.45), K.mat(Color("#c2b18e")), Vector3(0, 0.045, 5.0))
 
@@ -237,6 +240,7 @@ func _spot_prop(k: int, spot: Dictionary) -> void:
 	glow.add_child(ring_mi)
 	K.light(glow, Color("#ffe5c6"), 0.82, 3.1, Vector3(0, 1.4, 0))
 	var label := K.text3d(n, spot_name, Vector3(0, 1.8, 0), 56, Color("#ffe3a0"), true, 0.005)
+	label.set_meta("field_goal","spot:%d"%k)
 	if scene != null:
 		label.position.y = 2.85
 		label.font_size = 46

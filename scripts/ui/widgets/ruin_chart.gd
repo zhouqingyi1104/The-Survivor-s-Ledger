@@ -15,6 +15,7 @@ var here := Vector3.INF
 var aim := Vector3.INF
 var yaw := 0.0
 var next := Vector3.INF
+var _legs := PackedVector3Array()
 var _scale := 1.0
 var _mid := Vector2.ZERO
 
@@ -25,6 +26,12 @@ func setup(site: String, unlocked: bool, completed: Dictionary) -> void:
 	opened = unlocked
 	mouse_filter = MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(224,136)
+
+
+func show_steps(legs: PackedVector3Array) -> void:
+	if _legs==legs: return
+	_legs = legs
+	queue_redraw()
 
 
 func update_route(from: Vector3, to: Vector3, angle: float) -> bool:
@@ -91,12 +98,16 @@ func _draw() -> void:
 					for end in [-1,1]: draw_line(edge+side*r*end,edge+side*r*0.55*end,WALL,1.1,true)
 	if not path.is_empty():
 		var line := PackedVector2Array([_project(here)])
-		# 过隔墙要对准门洞中央，再从这一间的中央转向下一道门。
-		for i in range(1,path.size()):
-			var before := Layout.center(path[i-1])
-			var after := Layout.center(path[i])
-			line.append(_project((before+after)*0.5))
-			if i+1 < path.size(): line.append(_project(after))
+		if _legs.is_empty():
+			# 徒步时按门洞指引。
+			for i in range(1,path.size()):
+				var before := Layout.center(path[i-1])
+				var after := Layout.center(path[i])
+				line.append(_project((before+after)*0.5))
+				if i+1 < path.size(): line.append(_project(after))
+		else:
+			# 循图走时显示角色真实绕行的余程。
+			for step in _legs: line.append(_project(step))
 		line.append(_project(aim))
 		draw_polyline(line,BASE,4.25,true)
 		draw_polyline(line,ROAD,2.3,true)

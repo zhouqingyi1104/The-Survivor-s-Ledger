@@ -3,6 +3,33 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "ruin_path",
+      "entry": "tests/ruin_path.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[ruin_path\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "field_walk_ui",
+      "entry": "tests/field_walk_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 290,
+      "success_regex": "(?m)^\\[field_walk_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "ruin_labels_ui",
+      "entry": "tests/ruin_labels_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 240,
+      "success_regex": "(?m)^\\[ruin_labels_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "reading_room",
       "entry": "tests/reading_room.tscn",
       "kind": "scene",

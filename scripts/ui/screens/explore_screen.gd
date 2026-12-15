@@ -46,6 +46,9 @@ var _budget_label: Label
 var _remaining: Label
 var _remaining_value := -9999
 var _conversation_idx := -1
+var signs := preload("res://scripts/ui/ruin_labels.gd").new()
+var walk := preload("res://scripts/ui/field_walk.gd").new()
+var _walking_hint := false
 
 
 func build_world() -> void:
@@ -76,6 +79,9 @@ func build_overlay() -> void:
 	_hint = UI.panel(_hint_label, Color(UI.PAPER_LIGHT, 0.92))
 	add_child(_hint)
 	_hint.visible = false
+	signs.setup(self)
+	add_child(signs)
+	walk.setup(self)
 
 
 func sync_world() -> void:
@@ -90,6 +96,7 @@ func _process(delta: float) -> void:
 	if world == null or Game.run.explore.is_empty():
 		return
 	var blocked := modal_open() or (is_instance_valid(_guide) and _guide.choosing())
+	walk.tick(blocked,_guide.active if is_instance_valid(_guide) else "")
 	if Game.run.explore.get("curfew_due", false) and not Game.run.explore.get("caught", false) and not blocked and not _fleeing and not Post.is_busy(Game.run) and not Post.blocked(Game.run):
 		Game.toast.emit("天快黑透了，得赶紧回家！")
 		finish()
@@ -156,16 +163,23 @@ func _process(delta: float) -> void:
 		elif near==-2: focus = "exit"
 		elif near>=0: focus = "spot:%d" % near
 		_guide.track(player.global_position,rig.yaw,focus)
-	if near != _near or feature != _near_feature or journey != _near_journey or Post.is_busy(Game.run) or _work_hint:
+	if near != _near or feature != _near_feature or journey != _near_journey or Post.is_busy(Game.run) or _work_hint or _walking_hint!=walk.walking():
 		_near = near
 		_near_feature = feature
 		_near_journey = journey
+		_walking_hint = walk.walking()
 		_update_hint()
 		_work_hint = Post.is_busy(Game.run)
 
 
 func _update_hint() -> void:
 	var ex: Dictionary = Game.run.explore
+	if walk.walking():
+		_hint.visible = true
+		_hint_label.text = "[%s] 停步　·　按方向键自己走" % InputCfg.first_key_name("interact")
+		_hint.reset_size()
+		_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 70)
+		return
 	if Post.is_busy(Game.run) and Game.run.busy.get("kind", "") in ["mainline", "travel", "case_search"]:
 		_hint.visible = true
 		var left := maxi(0, int(Game.run.busy.get("end", 0)) - int(Game.run.t))
@@ -218,6 +232,12 @@ func _update_hint() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		if not modal_open() and is_instance_valid(_guide) and not _guide.choosing():
+			var picked := signs.label_at(event.position)
+			if picked!="" and _guide.choose_label(picked):
+				get_viewport().set_input_as_handled()
+		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or modal_open():
 		return
@@ -227,14 +247,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# 翻找 = interact（E）或 confirm（空格），走输入动作，改键不用动这里
 	if event.is_action_pressed("interact") or event.is_action_pressed("confirm"):
-		if _near_feature != "":
-			_interact_feature(_near_feature)
-		elif _near_journey != "":
-			_open_journey(_near_journey)
-		elif _near == -2:
-			finish()
-		elif _near >= 0:
-			search(_near)
+		if walk.walking():
+			walk.stop()
+		else:
+			inspect_at(walk.Path.focus(world,player.global_position))
+
+
+func inspect_at(id: String) -> void:
+	if id=="" or modal_open() or _fleeing or Game.run.explore.is_empty(): return
+	if id=="exit": finish()
+	elif id.begins_with("journey:"): _open_journey(id.trim_prefix("journey:"))
+	elif id.begins_with("spot:"): search(id.trim_prefix("spot:").to_int())
+	else: _interact_feature(id)
 
 
 func _resume_clock() -> void:

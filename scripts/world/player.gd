@@ -14,6 +14,7 @@ const BRAKING := 24.0
 const ARRIVAL_RADIUS := 0.32
 
 var figure: Node3D
+var capsule: CapsuleShape3D
 var cam_yaw := 0.0
 var enabled := true
 
@@ -30,10 +31,10 @@ var _settling := false
 
 func setup(kind: String) -> void:
 	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.3
-	cap.height = 1.7
-	cs.shape = cap
+	capsule = CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.7
+	cs.shape = capsule
 	cs.position.y = 0.85
 	add_child(cs)
 	figure = Figure.new()
@@ -79,6 +80,10 @@ func stop() -> void:
 
 func is_walking() -> bool:
 	return _auto
+
+
+func remaining_path() -> PackedVector3Array:
+	return _path.slice(_idx) if _auto else PackedVector3Array()
 
 
 func face_point(point: Vector3) -> void:
