@@ -11,6 +11,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const Today = preload("res://scripts/ui/today_card.gd")
+const YardLabels = preload("res://scripts/ui/yard_labels.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
@@ -72,7 +73,7 @@ var _show: Node3D
 var _show_layer: Control
 var _holding_show := false
 var _night_after_show := false
-var _tag_layer: Control
+var _tag_layer: YardLabels
 var _tags := {}
 var _menu: PanelContainer
 var _menu_spot := ""
@@ -142,7 +143,8 @@ func build_world() -> void:
 
 
 func build_overlay() -> void:
-	_tag_layer = UI.full_rect(Control.new())
+	_tag_layer = YardLabels.new()
+	UI.full_rect(_tag_layer)
 	_tag_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_tag_layer)
 	move_child(_tag_layer, 1)
@@ -1376,11 +1378,13 @@ func _tag(key: String) -> Dictionary:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)
 	var bar := Hud.mini_bar(Hud.GREEN, 72)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(bar)
 	var p := Hud.panel(v, Hud.BG_SOFT)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tag_layer.add_child(p)
-	_tags[key] = {"panel": p, "label": l, "bar": bar}
+	_tags[key] = {"panel": p, "label": l, "bar": bar, "color": Hud.GREEN, "pin": Vector2.ZERO}
 	return _tags[key]
 
 
@@ -1391,14 +1395,18 @@ func _show_tag(key: String, world_pos: Vector3, text: String, progress := -1.0, 
 		p.visible = false
 		return
 	p.visible = true
-	(t.label as Label).text = text
+	var label: Label = t.label
 	var bar: ProgressBar = t.bar
+	var resized := label.text != text or bar.visible != (progress >= 0.0)
+	if label.text != text: label.text = text
 	bar.visible = progress >= 0.0
 	if progress >= 0.0:
 		bar.value = progress
-		bar.add_theme_stylebox_override("fill", Hud.box(color, Color(0, 0, 0, 0), 2, 0, 0))
-	p.reset_size()
-	p.position = rig.cam.unproject_position(world_pos) - Vector2(p.size.x / 2.0, p.size.y)
+		if t.color != color:
+			t.color = color
+			bar.add_theme_stylebox_override("fill", Hud.box(color, Color(0, 0, 0, 0), 2, 0, 0))
+	if resized: p.reset_size()
+	t.pin = rig.cam.unproject_position(world_pos)
 
 
 func _update_tags() -> void:
@@ -1444,14 +1452,7 @@ func _update_tags() -> void:
 		if not visitor.is_empty():
 			_show_tag("chronicle_visitor", visitor.tag, visitor.name, -1.0, Hud.GOLD)
 			used["chronicle_visitor"] = true
-		# 访客会走到井旁、灶边或菜畦。操作进度贴着人，访客名牌和作物标签往上让出一行。
-		if used.has("busy"):
-			var busy: Rect2 = _tags.busy.panel.get_rect().grow(4.0)
-			for other in used:
-				if other == "busy": continue
-				var panel: Control = _tags[other].panel
-				if panel.visible and panel.get_rect().intersects(busy):
-					panel.position.y = busy.position.y-panel.size.y
+	_tag_layer.arrange(_tags,used,hud,YardLabels.silhouette(rig.cam,player.global_position))
 	for key in _tags:
 		if not used.has(key):
 			_tags[key].panel.visible = false
