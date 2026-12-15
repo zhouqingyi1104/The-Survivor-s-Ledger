@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "street_labels_ui",
+      "entry": "tests/street_labels_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 235,
+      "success_regex": "(?m)^\\[street_labels_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "day_ahead_ui",
       "entry": "tests/day_ahead_ui.tscn",
       "kind": "scene",

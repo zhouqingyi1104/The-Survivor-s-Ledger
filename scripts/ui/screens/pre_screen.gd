@@ -11,6 +11,7 @@ const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 static var STATUS_COLORS := {"正常": UI.JADE, "拥挤": UI.GOLD, "哄抢": UI.CINNABAR, "关门": UI.INK_FAINT}
 
 var rig: Node3D
+var signs := preload("res://scripts/ui/street_labels.gd").new()
 var _work_destination := ""
 ## 上一次按地点摆好的机位（用来判断"换地方了，该重新取景"）
 var _framed_loc := ""
@@ -40,6 +41,11 @@ func build_world() -> void:
 	world.add_child(rig)
 
 
+func build_overlay() -> void:
+	signs.setup(world,rig.cam,hud)
+	add_child(signs)
+
+
 func sync_world() -> void:
 	world.sync(Game.run)
 	if not world.walking:
@@ -61,7 +67,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if modal_open():
 		return
-	var id: String = world.pick(rig.cam, mb.position)
+	var id := signs.pick(mb.position)
 	if id != "":
 		go_to(id)
 

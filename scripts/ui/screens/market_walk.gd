@@ -7,12 +7,18 @@ const InputCfg = preload("res://scripts/core/input_cfg.gd")
 
 var dark_ui := true
 var rig: Node3D
+var signs := preload("res://scripts/ui/street_labels.gd").new()
 var _bridge: Node3D
 var _portrait: Node3D
 var _target := ""
 var _talking := false
 var _before := Vector3.ZERO
 var _framing: Tween
+
+
+func build_overlay() -> void:
+	signs.setup(world,rig.cam,hud)
+	add_child(signs)
 
 
 func build_market(place: String, arrived: Callable) -> void:

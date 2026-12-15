@@ -60,6 +60,7 @@ var walking := false
 var _crowds := {}
 var _witnesses := {}
 var _labels := {}
+var _signs := []
 var _boards := {}
 var _rice_hoist: GrainHoist
 var _path: Array = []
@@ -216,6 +217,7 @@ func _building(id: String) -> void:
 
 func _place_label(id: String, pos: Vector3) -> void:
 	_labels[id] = K.text3d(self, "", pos, 44, Color.WHITE, true, 0.009)
+	_signs.append({"place":id,"label":_labels[id],"person":false})
 	# 卯时的天光本来就发白，淡色字压在上面几乎看不清：描边加粗到不透明，字再亮一点
 	var lab: Label3D = _labels[id]
 	lab.outline_size = 16
@@ -456,7 +458,8 @@ func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dict
 			person.position = PLACES[id][0] + Vector3(-1.32,0,0.35)
 			person.position.y = _street_height(person.position)
 			person.face(PLACES[id][0] - person.position)
-			K.text3d(person,entry.person,Vector3(0,2.3,0),36,Color("#ffe5ac"),true,0.008)
+			var nameplate := K.text3d(person,entry.person,Vector3(0,2.3,0),36,Color("#ffe5ac"),true,0.008)
+			_signs.append({"place":id,"label":nameplate,"person":true})
 			_witnesses[id] = person
 	if not walking:
 		_place_walker(place)
@@ -468,6 +471,14 @@ func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dict
 	var t := clampf(minute/720.0,0.0,1.0)
 	if t < 0.5: SkyKit.blend(sky,"dawn","noon",t*2.0,amount)
 	else: SkyKit.blend(sky,"noon","dusk",(t-0.5)*2.0,amount)
+
+
+func signs() -> Array:
+	return _signs
+
+
+func witnesses() -> Array:
+	return _witnesses.values()
 
 
 func speaker_active(place: String, active: bool) -> void:

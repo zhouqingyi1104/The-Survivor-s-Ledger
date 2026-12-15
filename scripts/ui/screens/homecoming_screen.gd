@@ -52,7 +52,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		go_to(_target if world.walking else _location())
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		var target: String = world.pick(rig.cam,event.position)
+		var target := signs.pick(event.position)
 		if target!="": go_to(target)
 
 
