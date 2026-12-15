@@ -327,8 +327,16 @@ func _read_continue_candidate(path: String) -> Dictionary:
 	return {"ok": validation.ok, "future": validation.future, "data": json.data if validation.ok else {}}
 
 
+## 标题只取一份已验过的卷。既不接管局面，也不迁移、轮换文件或触发事务恢复。
+func bookmark() -> Dictionary:
+	if _rewind_pending(): return {"kind":"pending"}
+	var source := _disk_save_source()
+	if not source.ok: return {"kind":"future" if source.get("future",false) else "bad"}
+	return {"kind":"backup" if source.from_backup else "main","run":source.data.run}
+
+
 ## 续上一卷。返回 false 表示主档和备份都读不出来（此时不静默新开，交给调用方决定）。
-func continue_game() -> bool:
+func continue_game(pause_on_return := false) -> bool:
 	if _rewind_pending() and not _ensure_rewind_resolved(): return false
 	var source := _disk_save_source()
 	if not source.ok:
@@ -341,6 +349,7 @@ func continue_game() -> bool:
 	run = data.get("run", {})
 	snapshots = data.get("snapshots", {})
 	_recovering_backup = from_backup
+	if pause_on_return: speed = 0 if run.phase=="post" else 1
 	if from_backup:
 		save_notice = ("主存档不在了，已经接着上一份备份往下写（可能退回一步）。" if not FileAccess.file_exists(save_path)
 			else "主存档写坏了，已经接着上一份备份往下写（可能退回一步）。")
@@ -357,7 +366,7 @@ func _disk_save_source() -> Dictionary:
 	# 更新版本的主档可能包含旧版无法理解的信息；不能自动退回并覆盖它。
 	var chosen := main if main.ok or main.future else _read_continue_candidate(save_path + SaveFile.BAK)
 	if chosen.future:
-		return {"ok": false, "note": "这一卷来自更新的游戏版本，请用更新版本打开；原文件未改动。"}
+		return {"ok": false, "future": true, "note": "这一卷来自更新的游戏版本，请用更新版本打开；原文件未改动。"}
 	if not chosen.ok:
 		return {"ok": false, "note": "这一卷的主档和备份都读不出来。原文件留在存档目录里，没有删。"}
 	return {"ok": true, "note": "", "data": chosen.data, "from_backup": not main.ok}

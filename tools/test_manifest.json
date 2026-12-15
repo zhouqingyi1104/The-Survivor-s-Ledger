@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "bookmark",
+      "entry": "tests/bookmark.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[bookmark\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "bookmark_ui",
+      "entry": "tests/bookmark_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 280,
+      "success_regex": "(?m)^\\[bookmark_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "street_labels_ui",
       "entry": "tests/street_labels_ui.tscn",
       "kind": "scene",

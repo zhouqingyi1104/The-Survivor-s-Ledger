@@ -242,14 +242,15 @@ func click(button: Button) -> void:
 	var point := button.get_global_rect().get_center()
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
-	get_viewport().push_input(motion)
+	# get_global_rect 已在视口坐标系。窗口缩放时不再把它当成物理像素转换。
+	get_viewport().push_input(motion,true)
 	await get_tree().process_frame
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = point
 		event.button_index = MOUSE_BUTTON_LEFT
 		event.pressed = down
-		get_viewport().push_input(event)
+		get_viewport().push_input(event,true)
 		await get_tree().process_frame
 	await frames(4)
 

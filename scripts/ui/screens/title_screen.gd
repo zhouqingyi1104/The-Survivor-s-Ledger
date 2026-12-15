@@ -3,6 +3,8 @@ extends "res://scripts/ui/screens/screen_base.gd"
 ## 3D 远景跑在一个 SubViewport 里，界面照旧用代码搭，叠在上面。
 
 const Vignette = preload("res://scripts/world/title_vignette.gd")
+const Bookmark = preload("res://scripts/core/bookmark.gd")
+const Slip = preload("res://scripts/ui/widgets/bookmark.gd")
 
 const INK_LIGHT := Color("#f1e7cd")
 const INK_DIM := Color("#d0d2bf")
@@ -120,7 +122,13 @@ func build() -> void:
 
 	var meta: Dictionary = Game.meta
 	if Game.has_save():
-		menu.add_child(_item(_continue_label(), Game.continue_game, true))
+		var source := Game.bookmark()
+		var page := Bookmark.page(source)
+		if not page.is_empty():
+			var slip := Slip.new()
+			add_child(slip)
+			slip.setup(page)
+		menu.add_child(_item(_continue_label(source), Game.continue_game.bind(true), true, page.get("line","")))
 	# 第一次玩的人只该点一下就进城：身份、难度、誓约、开局筹备都收进「自选开局」
 	menu.add_child(_item("新开一卷", _new_game.bind(true), true,
 		"百日卷 · 寻常年景，%s进城备荒三日，再与街坊度过一百日。" % _quick_role_name()))
@@ -183,11 +191,13 @@ func _process(_delta: float) -> void:
 # ---------- 小件 ----------
 
 ## 「续写此录」在存档有损时把话说在前头，别让玩家点进去才发现退回了一步。
-func _continue_label() -> String:
-	var st: Dictionary = Game.save_status()
-	if st.future: return "续写此录 · 需要新版"
-	if st.main: return "续写此录"
-	if st.backup: return "续写此录 · 从备份"
+func _continue_label(source := {}) -> String:
+	if source.is_empty(): source = Game.bookmark()
+	match source.kind:
+		"pending": return "续写此录 · 待恢复"
+		"future": return "续写此录 · 需要新版"
+		"main": return "续写此录"
+		"backup": return "续写此录 · 从备份"
 	return "续写此录 · 读不出"
 
 
