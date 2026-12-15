@@ -11,6 +11,8 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
+const DayPlan = preload("res://scripts/core/day_plan.gd")
+const DayQueue = preload("res://scripts/ui/day_queue.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
@@ -72,6 +74,7 @@ var _menu_spot := ""
 var _hover := ""
 var _hover_node: Node3D
 var _pending := Callable()
+var _day_queue := DayQueue.new()
 var _pending_spot := ""
 var _pending_stand := Vector3.ZERO
 var _conversation_spot := ""
@@ -150,6 +153,10 @@ func sync_world() -> void:
 	if _show == null:
 		var loaded := not is_same(world._current_run, Game.run)
 		if loaded:
+			_day_queue.stop(self)
+			_pending = Callable()
+			_pending_spot = ""
+			player.stop()
 			_clear_player_battle()
 			world.clear_fight_visuals()
 		_sync_floor()
@@ -176,6 +183,12 @@ func sync_world() -> void:
 				spot = "case_work"
 			elif job.get("kind") in ["cook","shared_meal"]:
 				spot = "stove"
+			elif job.get("kind") == "chore":
+				spot = str(Agenda.chore(job.data.id).get("spot",""))
+			elif job.get("kind") == "garden":
+				spot = "garden"
+			elif job.get("kind") in ["build","repair"]:
+				spot = "bench"
 			if spot != "":
 				var info := _spot_info(spot)
 				if not info.is_empty():
@@ -224,6 +237,7 @@ func _change_floor(target: String) -> void:
 
 func _process(delta: float) -> void:
 	if Game._rewind_pending():
+		_day_queue.stop(self)
 		if player != null:
 			player.enabled = false
 			player.figure.combat_paused = true
@@ -236,6 +250,7 @@ func _process(delta: float) -> void:
 	if _menu.visible and _menu_spot in ["floor_bed", "floor_storage"] and world.spot_info(_menu_spot).is_empty():
 		_close_menu()
 	var ui_blocked := modal_open() or _show != null or _menu.visible
+	_day_queue.tick(self,ui_blocked)
 	var fight_paused: bool = Game.speed == 0 and not run.fight.is_empty()
 	_sync_player_battle(run.fight)
 	player.figure.combat_paused = ui_blocked or fight_paused
@@ -623,6 +638,7 @@ func advance(mins: int) -> void:
 	var hour_before := Post.clock(run) / 60
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
+	if stop != "": _day_queue.stop(self,"先忙眼前的事，余下的差事已撤。")
 	if meal_id != "" and Post.Kitchen.history(run).has(meal_id) and run.phase == "post":
 		Sfx.play("pot",-5.0)
 		if stop == "" and UI.host.modal_count() == 0:
@@ -831,7 +847,8 @@ func refresh_key_hints() -> void:
 	_live.pause_key = _hotkey_text("speed_pause")
 	(_live.inventory_seal as Button).tooltip_text = "存货（%s）" % _hotkey_text("inventory")
 	(_live.wait_button as Button).tooltip_text = "把时间推到下一个节点（天黑/烧炭/尸潮/溃兵/天亮）。快捷键 %s。" % _hotkey_text("wait")
-	(_live.agenda_button as Button).text = "差事 · %s" % _hotkey_text("agenda")
+	_live.agenda_key = _hotkey_text("agenda")
+	_update_agenda(Game.run)
 	if _live.has("guard_hint"):
 		_live.guard_key = _hotkey_text("guard")
 		_update_fight_hint(Game.run.fight)
@@ -895,7 +912,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			Dialogs.journal()
 	elif event.is_action_pressed("agenda"):
-		Dialogs.agenda()
+		_agenda_control()
 	elif event.is_action_pressed("guard"):
 		if not Game.run.get("fight", {}).is_empty():
 			_guard()
@@ -1260,6 +1277,19 @@ func begin_case_work(id: String, choice: String) -> void:
 	do_at("case_work", func(): Game.act(func(): return cases.settle(Game.run, id, choice)))
 
 
+func start_day_queue(items: Array) -> void:
+	_day_queue.start(self,items)
+	_update_agenda(Game.run)
+
+
+func _agenda_control() -> void:
+	if _day_queue.active():
+		_day_queue.stop(self,"余下的差事已撤，已开工的照常做。")
+		_update_agenda(Game.run)
+	else:
+		Dialogs.agenda()
+
+
 ## 差事单上的一行：走到地方再做（跟点物件一个规矩）。既有行动转给各自的物件菜单或弹窗。
 func agenda_do(idx: int) -> void:
 	if Floors.current(Game.run) != "courtyard":
@@ -1376,6 +1406,14 @@ func _update_tags() -> void:
 		if not visitor.is_empty():
 			_show_tag("chronicle_visitor", visitor.tag, visitor.name, -1.0, Hud.GOLD)
 			used["chronicle_visitor"] = true
+		# 访客会走到井旁、灶边或菜畦。操作进度贴着人，访客名牌和作物标签往上让出一行。
+		if used.has("busy"):
+			var busy: Rect2 = _tags.busy.panel.get_rect().grow(4.0)
+			for other in used:
+				if other == "busy": continue
+				var panel: Control = _tags[other].panel
+				if panel.visible and panel.get_rect().intersects(busy):
+					panel.position.y = busy.position.y-panel.size.y
 	for key in _tags:
 		if not used.has(key):
 			_tags[key].panel.visible = false
@@ -1711,9 +1749,8 @@ func _quick_actions(run: Dictionary) -> Array:
 	if State.attr(run, "water") < 70 and Inv.count(run.home, "water") > 0:
 		q.append(["喝 清水", func(): Dialogs._use("water"), true])
 	if State.attr(run, "food") < 70:
-		var foods := Inv.food_ids(run.home)
-		if not foods.is_empty():
-			var best: String = foods[-1]
+		var best := DayPlan.food(run)
+		if best != "":
 			q.append(["吃 " + Data.item_name(best), func(): Dialogs._use(best), true])
 	if run.plague and Inv.count(run.home, "plague_powder") > 0:
 		q.append(["服 避瘟散", func(): Dialogs._use("plague_powder"), true])
@@ -1725,6 +1762,46 @@ func _quick_actions(run: Dictionary) -> Array:
 		elif State.attr(run, "energy") < 30:
 			q.append(["小憩", func(): perform("bed", "小憩"), false])
 	return q.slice(0, 4)
+
+
+## 即使只走了时钟、没有重画整幅院景，饥渴或天黑时快捷动作也要跟得上。
+func _update_quick(run: Dictionary) -> void:
+	var flags := [State.attr(run,"food") < 70,State.attr(run,"water") < 70,State.attr(run,"energy") < 30,
+		State.attr(run,"energy") < 2,Post.is_night(run),run.plague,Post.is_busy(run),run.sleeping]
+	if _live.get("quick_flags",[]) == flags: return
+	_live["quick_flags"] = flags
+	var q: GridContainer = _live.quick
+	UI.clear(q)
+	var busy := Post.can_act(run,0) != ""
+	for a in _quick_actions(run):
+		q.add_child(Hud.button(a[0],a[1],busy and not a[2],"",14))
+	if q.get_child_count() == 0: q.add_child(Hud.text("（暂无急事）",13,Hud.FAINT))
+
+
+func _update_agenda(run: Dictionary) -> void:
+	if not _live.has("agenda_button"): return
+	_live.agenda_minute = int(run.t)
+	_live["queue"] = _day_queue.caption()
+	var btn: Button = _live.agenda_button
+	var status: Label = _live.agenda_status
+	if _day_queue.active():
+		btn.text = "撤后续"
+		btn.tooltip_text = "取消未开工的差事（%s），已开工的照常做。" % _live.agenda_key
+		status.text = _day_queue.caption()
+		status.tooltip_text = btn.tooltip_text
+		status.add_theme_color_override("font_color",Hud.GREEN)
+		return
+	btn.text = "差事 · %s" % _live.agenda_key
+	btn.tooltip_text = "挑一件去做，或排入至多三件连办。明早换单。"
+	var sm := Agenda.summary(run)
+	var left := Agenda.hours_text(sm.left)
+	var alarm := DayPlan.danger(run)
+	if alarm == "" and Inv.count(run.home,"water") == 0: alarm = "缺水"
+	if alarm == "" and DayPlan.heat_short(run): alarm = "缺柴"
+	if alarm == "" and Inv.total(run.home,Inv.GRAINS) == 0 and Inv.food_ids(run.home).is_empty(): alarm = "断粮"
+	status.text = "余 %s 时 · %s" % [left,"任选 %d 件" % sm.open if alarm == "" else alarm]
+	status.tooltip_text = "全单约 %s 小时，到 22:00 余 %s 小时。挑要紧的做就好。" % [Agenda.hours_text(sm.need),left]
+	status.add_theme_color_override("font_color",Hud.GOLD if alarm == "" else Hud.RED)
 
 
 func _left_bottom(run: Dictionary) -> void:
@@ -1739,7 +1816,7 @@ func _left_bottom(run: Dictionary) -> void:
 	var ag := HBoxContainer.new()
 	ag.name = "DayAgendaHUDRow"
 	ag.add_theme_constant_override("separation", 6)
-	var ag_btn := Hud.button("差事 · %s" % _hotkey_text("agenda"), Dialogs.agenda, false, "今天能做的事：各花多久、换来什么。做不完，得挑。", 13)
+	var ag_btn := Hud.button("差事 · %s" % _hotkey_text("agenda"), _agenda_control, false, "", 13)
 	ag_btn.name = "AgendaButton"
 	ag.add_child(ag_btn)
 	var ag_status := Hud.text("", 13, Hud.GOLD)
@@ -1750,14 +1827,12 @@ func _left_bottom(run: Dictionary) -> void:
 	ag.add_child(ag_status)
 	_live["agenda_status"] = ag_status
 	_live["agenda_button"] = ag_btn
+	_live["agenda_key"] = _hotkey_text("agenda")
 	_live["agenda_row"] = ag
 	v.add_child(ag)
 	var q := UI.grid(3, 6, 4)
-	var busy := Post.can_act(run, 0) != ""
-	for a in _quick_actions(run):
-		q.add_child(Hud.button(a[0], a[1], busy and not a[2], "", 14))
-	if q.get_child_count() == 0:
-		q.add_child(Hud.text("（暂无急事）", 13, Hud.FAINT))
+	_live["quick"] = q
+	_update_quick(run)
 	v.add_child(q)
 	var sp := HBoxContainer.new()
 	sp.add_theme_constant_override("separation", 4)
@@ -1804,6 +1879,9 @@ func _set_speed(k: int) -> void:
 ## 白天常有几百分钟没有该做的事，让玩家干坐着看时间走不是节奏，是罚站。
 func _wait_turn() -> void:
 	if modal_open():
+		return
+	if _day_queue.active():
+		Game.toast.emit("正在连办差事。想跳过时间，先撤下余下的安排。")
 		return
 	var mins := Post.minutes_to_next_stop(Game.run)
 	if mins <= 0:
@@ -2021,18 +2099,9 @@ func _update_live() -> void:
 			pl.text = "%s %s · %s · 朝向 %d° · 左键确认 · %s 转向 · %s 取消" % [
 				"挪动" if Game.moving_uid >= 0 else "摆放", fd.get("name", ""), "可放下" if _place_reason == "" else _place_reason,
 				Game.placing_rot, _live.rotate_key, _live.cancel_key]
-	if _live.has("agenda_status") and _live.get("agenda_minute", -1) != int(run.t):
-		_live.agenda_minute = int(run.t)
-		var sm := Agenda.summary(run)
-		var need := Agenda.hours_text(int(sm.need))
-		var left := Agenda.hours_text(int(sm.left))
-		var line := "待办 %s 时 · 余 %s 时" % [need, left]
-		var tip := "待办 %s 小时，到 22:00 还剩 %s 小时。" % [need, left]
-		if int(sm.over) > 0:
-			line += " · 舍 %s 时" % Agenda.hours_text(int(sm.over))
-			tip += "得放下 %s 小时的活。" % Agenda.hours_text(int(sm.over))
-		(_live.agenda_status as Label).text = line
-		(_live.agenda_status as Label).tooltip_text = tip
+	if _live.has("agenda_status") and (_live.get("agenda_minute",-1) != int(run.t) or _live.get("queue","") != _day_queue.caption()):
+		_update_agenda(run)
+		_update_quick(run)
 	if _live.has("speed_status"):
 		var s := ""
 		if Game.speed == 0:

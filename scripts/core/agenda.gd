@@ -321,6 +321,11 @@ static func block(run: Dictionary, idx: int) -> String:
 	return ""
 
 
+static func haul_yield(run: Dictionary) -> int:
+	var n := int(chore("haul_water").gain.water)+(1 if State.has_facility(run,"water_vat") else 0)
+	return maxi(1,n-1) if int(State.weather(run).cold) >= 25 else n
+
+
 ## 做完了，见成果。data 来自 run.busy.data：{idx, id, day}
 static func complete(run: Dictionary, data: Dictionary) -> String:
 	var id := str(data.get("id", ""))
@@ -336,10 +341,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 			State.note(run, blocked + "这一趟没挑上水。")
 			return blocked
 		# 跟打水同一个规矩：有水缸多存一瓢，井口结冰少一瓢
-		if State.has_facility(run, "water_vat"):
-			gain["water"] = int(gain.get("water", 0)) + 1
-		if int(State.weather(run).get("cold", 0)) >= 25:
-			gain["water"] = maxi(1, int(gain.get("water", 0)) - 1)
+		gain["water"] = haul_yield(run)
 	if not gain.is_empty():
 		Inv.add_all(run.home, gain)
 		parts.append(Data.describe_items(gain))

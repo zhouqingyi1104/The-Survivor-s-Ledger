@@ -1304,11 +1304,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 				run.well_used = false # An unsuccessful attempt must not consume a successful draw.
 				State.note(run, blocked_well + "这次没有打到水；修复后仍可重新打水。")
 				return
-			var n := 2 + (1 if State.has_facility(run, "water_vat") else 0)
-			if Atlas.branch(run, "waterline") == "stock": n += 1
+			var n := water_yield(run)
 			var frozen := int(State.weather(run).cold) >= 25
-			if frozen:
-				n = maxi(1, n - 1)
 			Inv.add(run.home, "water", n)
 			State.note(run, "从井里打上来 %d 瓢水。%s" % [n, "井口结了冰，凿了半天。" if frozen else ""])
 
@@ -1843,6 +1840,12 @@ static func act_craft(run: Dictionary, craft_id: String) -> String:
 	Inv.take_all(run.home, c["in"])
 	_start(run, "craft", {"craft": craft_id})
 	return ""
+
+
+static func water_yield(run: Dictionary) -> int:
+	var n := 2 + (1 if State.has_facility(run,"water_vat") else 0)
+	if Atlas.branch(run,"waterline") == "stock": n += 1
+	return maxi(1,n-1) if int(State.weather(run).cold) >= 25 else n
 
 
 static func water_block(run: Dictionary) -> String:

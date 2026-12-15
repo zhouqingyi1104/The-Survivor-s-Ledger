@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "day_plan",
+      "entry": "tests/day_plan.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[day_plan\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "day_plan_ui",
+      "entry": "tests/day_plan_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[day_plan_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_preview_ui",
       "entry": "tests/night_preview_ui.tscn",
       "kind": "scene",
