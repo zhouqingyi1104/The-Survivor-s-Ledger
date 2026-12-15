@@ -14,6 +14,7 @@ const TimeBook = preload("res://scripts/core/play_time.gd")
 const Night = preload("res://scripts/core/night_preview.gd")
 const Light = preload("res://scripts/core/night_lights.gd")
 const Promises = Post.Promises
+const Calls = preload("res://scripts/core/morning_calls.gd")
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
@@ -50,7 +51,7 @@ static func landscape(run: Dictionary) -> Array:
 		var n := 0
 		for letter in Data.table("hundred_days").events:
 			if letter.chapter == id and int(letter.day) <= int(run.pday) and choices.has(letter.id) and not Story.option_for(letter,str(choices[letter.id])).is_empty(): n += 1
-		view.append({"open":true,"letters":n,"routes":Atlas.routes(run,id).size(),"crew":Atlas.branch(run,id)})
+		view.append({"open":true,"letters":n,"routes":Atlas.routes(run,id).size(),"crew":Atlas.branch(run,id),"kites":Calls.kites(run,i)})
 	return view
 
 
@@ -77,6 +78,7 @@ static func _routes(run: Dictionary, id: String, notes: Array) -> void:
 
 
 static func _people(run: Dictionary, which: int, notes: Array) -> void:
+	notes.append_array(Calls.notes(run,which))
 	if which>0 and which<=Promises.history(run).size():
 		var meeting := Promises.page(run,which-1)
 		var choice := Promises.picked(run,which-1)

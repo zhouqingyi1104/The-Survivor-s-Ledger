@@ -113,6 +113,7 @@ func _reunion(body: VBoxContainer, id: String) -> void:
 	if info.memory!="": body.add_child(UI.para(info.memory,19,UI.DAI))
 	body.add_child(UI.para(info.street,16,UI.INK_SOFT))
 	if info.reunion!="": body.add_child(UI.para(info.reunion,17,UI.JADE))
+	if info.visitor!="": body.add_child(UI.para(info.visitor,17,UI.GOLD))
 	if info.last!="":
 		body.add_child(UI.sep())
 		body.add_child(UI.heading("前屋 · "+info.house,19,UI.GOLD))

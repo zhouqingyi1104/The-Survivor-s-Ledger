@@ -11,9 +11,11 @@ const State = preload("res://scripts/core/state.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Explore = preload("res://scripts/core/explore.gd")
 const Director = preload("res://scripts/core/director.gd")
+const Calls = preload("res://scripts/core/morning_calls.gd")
 
 static func entry(run: Dictionary) -> Dictionary:
 	if str(run.pending_event).begins_with("world:"): return Director.entry(run)
+	if str(run.pending_event).begins_with(Calls.PREFIX): return Calls.entry(run)
 	return Data.table("events").get(run.pending_event, {})
 
 const SEEDS := ["seed_cabbage", "seed_radish", "seed_chive"]
@@ -22,6 +24,7 @@ const SEEDS := ["seed_cabbage", "seed_radish", "seed_chive"]
 static func roll(run: Dictionary) -> String:
 	if int(run.pday) < 1:
 		return ""
+	if Calls.enabled(run): return Calls.morning(run)
 	var pool := []
 	var unseen := []
 	var events: Dictionary = Data.table("events")
@@ -87,7 +90,7 @@ static func choose(run: Dictionary, idx: int) -> String:
 		return ""
 	if id.begins_with("world:"): return Director.choose(run, idx)
 	var e: Dictionary = entry(run)
-	if idx < 0 or idx >= e.choices.size():
+	if e.is_empty() or idx < 0 or idx >= e.choices.size():
 		return "无效的选择。"
 	if e.get("story", "") == "neighbor":
 		var result := Neighbor.choose(run, idx)
@@ -111,6 +114,8 @@ static func choose(run: Dictionary, idx: int) -> String:
 	var result := _apply(run, choice.get("fx", {}))
 	if result == "":
 		result = choice.get("result", "")
+	if e.get("story","")=="morning":
+		Calls.record(run,e.appointment,choice)
 	if not id in run.seen_events:
 		run.seen_events.append(id)
 	run.pending_event = ""

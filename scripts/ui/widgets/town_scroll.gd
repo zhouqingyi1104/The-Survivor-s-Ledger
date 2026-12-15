@@ -186,6 +186,24 @@ func _lanterns(x: float, count: int) -> void:
 		_line(cx-4,131+k%2*2,cx+1,131+k%2*2,Color("#edb5657c"),1.4)
 
 
+## 纸鸢的花色跟人走，给哪户留过礼才画哪一只。
+func _kites(cx: float, district: int, mask: int) -> void:
+	const COLORS := ["#c15239","#7b494f","#277276","#c5792a","#824836"]
+	for i in 5:
+		if not (mask & (1<<i)): continue
+		var x := cx+posmod(i*29+district*13,145)-67
+		var y := 13.0+posmod(i*11+district*7,23)
+		var paper := Color(COLORS[i])
+		_line(x-12,y+39,x-3,y+22,Color("#b9956f8e"),0.65)
+		_line(x-3,y+22,x,y+6,Color("#b9956fb0"),0.65)
+		_form([[x-7,y],[x+2,y-7],[x+6,y+3],[x-2,y+9]],Color("#ffe3a7"))
+		_form([[x-7,y],[x+2,y-7],[x,y+1],[x-2,y+9]],paper)
+		_form([[x,y+1],[x+6,y+3],[x-2,y+9]],paper)
+		_line(x-2,y+9,x-5,y+12,paper,1.4)
+		_line(x-5,y+12,x-5,y+16,paper,1.3)
+		_line(x-5,y+16,x-9,y+18,Color("#f8cf85"),1.2)
+
+
 func _district(i: int, panel: Dictionary) -> void:
 	var x := (i+0.5)*W/5
 	if not panel.open:
@@ -193,6 +211,7 @@ func _district(i: int, panel: Dictionary) -> void:
 		_box(x-106.5,111,213,6,Color("#31494b"))
 		return
 	var n := int(panel.letters)
+	if panel.get("kites",0): _kites(x,i,panel.kites)
 	_pine(x-76,108,53+i*3,TILE)
 	_pine(x+53,110,42+i*4,TILE)
 	_box(x-107,111,214,6,INK)

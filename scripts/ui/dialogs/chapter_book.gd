@@ -43,7 +43,10 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	body.add_child(sheet)
 	_page(sheet,state.at)
 	body.add_child(UI.sep())
-	body.add_child(UI.label("一封回信点亮一格窗，一趟送货挂起一盏灯。　·　旧案照原帖归卷，补办的日子记在文中。",15,UI.INK_SOFT))
+	var tip := "一封回信点亮一格窗，一趟送货挂起一盏灯。"
+	if not Book.Calls.book(run).is_empty(): tip += "串门时给街坊留下回礼，天上就添一只纸鸢。"
+	else: tip += "　·　旧案照原帖归卷，补办的日子记在文中。"
+	body.add_child(UI.label(tip,15,UI.INK_SOFT))
 
 
 static func _select(state: Dictionary, sheet: VBoxContainer, panorama: Control, which: int, dark: bool) -> void:

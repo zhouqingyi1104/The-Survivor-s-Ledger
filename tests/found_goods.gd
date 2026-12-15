@@ -112,7 +112,7 @@ func _calendar() -> void:
 	var run := fixture(96)
 	run.version = 25
 	run = reload_save(run)
-	check(run.version == 33 and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and Found.open_pages(run).size() == 16 and Found.records(run).is_empty(),"v25旧档不漏题也不补谢礼")
+	check(run.version == 34 and not run.hundred_days.has("calls") and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and Found.open_pages(run).size() == 16 and Found.records(run).is_empty(),"v25旧档不漏题也不补谢礼")
 	run.endless = true
 	check(not Found.enabled(run),"无尽")
 	run.erase("hundred_days")

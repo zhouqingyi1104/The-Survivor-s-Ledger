@@ -74,7 +74,7 @@ func _check_calendar() -> void:
 	var old := stocked(86)
 	old.version = 31
 	old = reload_save(old)
-	check(old.version == 33 and not old.hundred_days.has("promises") and not old.hundred_days.has("relief") and Cart.tickets(old) == 10, "旧档不代送，不丢车次")
+	check(old.version == 34 and not old.hundred_days.has("calls") and not old.hundred_days.has("promises") and not old.hundred_days.has("relief") and Cart.tickets(old) == 10, "旧档不代送，不丢车次")
 	for i in 4:
 		var other := old.duplicate(true)
 		match i:
