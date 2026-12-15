@@ -6,6 +6,7 @@ const Table = Book.Table
 const Map = preload("res://scripts/ui/widgets/street_route_map.gd")
 const Ring = preload("res://scripts/ui/widgets/meal_ring.gd")
 const Mirrors = preload("res://scripts/ui/widgets/lantern_board.gd")
+const Fog = preload("res://scripts/ui/widgets/fog_lesson.gd")
 signal passed
 signal turn_page
 var book: Book
@@ -47,7 +48,7 @@ func _build() -> void:
 	var head := UI.hbox(12)
 	head.add_child(UI.heading(Book.TITLES[_id],24,_gold))
 	head.add_child(UI.spacer())
-	head.add_child(UI.tag("练习　%02d / 06" % [rank+1],UI.DAI))
+	head.add_child(UI.tag("练习　%02d / %02d" % [rank+1,Book.TITLES.size()],UI.DAI))
 	add_child(head)
 	add_child(UI.para(Book.GOALS[_id],18,_ink))
 	var work := UI.hbox(18)
@@ -60,7 +61,7 @@ func _build() -> void:
 	bottom.add_child(UI.expand(_status))
 	_hint = _button("提示","hint",_show_hint)
 	_again = _button("重试","reset",_reset)
-	_next = UI.seal_button("回首页" if rank==5 else "下一题",func(): turn_page.emit())
+	_next = UI.seal_button("回首页" if rank==Book.TITLES.size()-1 else "下一题",func(): turn_page.emit())
 	_next.set_meta("practice","next")
 	for b in [_hint,_again,_next]: bottom.add_child(b)
 	add_child(UI.sep())
@@ -68,6 +69,10 @@ func _build() -> void:
 	match _id:
 		"cart": _cart(work)
 		"repair": _repair(work)
+		"fog":
+			board = Fog.new()
+			work.add_child(UI.expand(board))
+			board.setup(_feedback)
 		"route": _route(work)
 		"meal": _meal(work)
 		"claim": _claim(work)
@@ -104,6 +109,7 @@ func _show_hint() -> void:
 		"cart": _feedback(false,book.cart_hint())
 		"repair": _feedback(false,"三轮后余量为零的地方会破。先看窗这一栏。")
 		"route": board.ask(false)
+		"fog": board.show_hint()
 		"meal": _feedback(false,book.meal_hint())
 		"claim": _feedback(false,book.note().hint)
 		"light":

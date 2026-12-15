@@ -78,6 +78,9 @@ func _from_title() -> void:
 	if not check(not _lesson().done and _lesson().book.after.enter>0,"试补错位置"): return
 	await _take("05-work")
 	await _do(["repair_window","next"])
+	await _fog()
+	if failed: return
+	await _do(["next"])
 	if not _fit("route"): return
 	await _do(["hint"])
 	await _do([1,2,3,7,11,10,9,8,12],"street_cell")
@@ -103,12 +106,46 @@ func _from_title() -> void:
 	await _do(["hint"])
 	if not check(_lesson().board.marked==6,"先看第一面薄镜"): return
 	await _do([6,16],"mirror")
-	if not check(_lesson().done and guide._seen.size()==6,"六个练习都能做完"): return
+	if not check(_lesson().done and guide._seen.size()==7 and guide._count.text=="练一练　7 / 7","七个练习都能做完"): return
 	await _take("09-lights")
 	await _do(["next"])
 	if not _fit("start"): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and entry.has_focus(),"合上回到标题入口")
+
+
+func _fog() -> void:
+	if not _fit("fog"): return
+	await _take("13-start")
+	await _do(["hold","walk_2"])
+	var board := _lesson().board as Lesson.Fog
+	if not check(board.paper.warning and board.paper.field.lost==1 and not _lesson().done,"耗尽灯油，回巷口"): return
+	await _take("14-lost")
+	await _do(["reset","hold","hint"])
+	board = _lesson().board
+	var s := board.paper.field
+	var lane := board.paper.lane
+	if not check(board.chart.path.size()>1 and s.group==[0] and s.fuel==17.0,"金线指路不花油"): return
+	var point := board.chart.global_position+board.chart.center(lane.tiles.find("H"))
+	for down in [true,false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = point
+		e.pressed = down
+		get_viewport().push_input(e,true)
+	await frames()
+	if not check(s.room==lane.tiles.find("H") and s.fuel<6 and s.fuel>0,"点图先走到暖炉"): return
+	await _take("15-hearth")
+	await _do(["hold","walk_2"])
+	if not check(s.room==lane.tiles.find("M") and not s.tea and "茶棚" in _lesson()._status.text,"等茶先指到茶棚"): return
+	await _do(["hold","walk_3","hold","walk_2"])
+	if not check(s.room==lane.start and s.tea and s.group==[0,2] and s.safe.is_empty(),"牵满两人先返家，须亲自确认"): return
+	await _take("16-party")
+	await _do(["hold","walk_2","hold","walk_S"])
+	if not check(s.group==[1] and s.safe==[0,2] and not _lesson().done,"分两次接人"): return
+	await _do(["hold"])
+	if not check(_lesson().done and s.safe==[0,2,1] and "fog" in guide._seen and _fit("fog"),"带齐三人再翻页"): return
+	await _take("17-finished")
 
 
 func _in_game() -> void:
@@ -157,3 +194,15 @@ func _in_game() -> void:
 	await key(KEY_ESCAPE)
 	check(main.has_modal("night_preview") and entry.has_focus() and not main.has_modal("manual"),"回到原推演")
 	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"守夜练习也与正式局隔离")
+	await key(KEY_ESCAPE)
+	Dialogs.fog_patrol()
+	await frames()
+	entry = button_named("fog_book","handbook_entry","fog")
+	before = Game.run.duplicate(true)
+	await click(entry)
+	if not _fit("fog"): return
+	await _do(["hold","walk_H","hold","walk_M","hold"])
+	await _take("18-in-game")
+	await key(KEY_ESCAPE)
+	check(main.has_modal("fog_book") and entry.has_focus() and not main.has_modal("manual"),"回到原雾巷簿")
+	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"演练用茶、油和名单不写回原局")

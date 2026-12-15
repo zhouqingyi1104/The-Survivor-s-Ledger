@@ -6,9 +6,9 @@ const Book = preload("res://scripts/core/handbook.gd")
 const Lesson = preload("res://scripts/ui/widgets/lesson.gd")
 const Town = preload("res://scripts/ui/widgets/town_scroll.gd")
 const READING := {"start":"先活过头一夜","day":"一昼一夜","keys":"常用按键"}
-const TOPICS := ["装车回家","守住院子","画路送货","围桌分菜","名签认领","灯火引路"]
+const TOPICS := {"cart":"装车回家","repair":"守住院子","fog":"雾巷牵人","route":"画路送货","meal":"围桌分菜","claim":"名签认领","light":"灯火引路"}
 const SHORTCUTS := {
-	"shop":"cart", "night_preview":"repair", "atlas":"route",
+	"shop":"cart", "night_preview":"repair", "fog_book":"fog", "atlas":"route",
 	"meals":"meal", "lost_book":"claim", "night_lights":"light"
 }
 var _tabs := {}
@@ -23,17 +23,17 @@ func setup(page: String) -> void:
 	name = "Handbook"
 	_dark = UI.dark
 	add_theme_constant_override("separation",22)
-	var nav := UI.vbox(6)
+	var nav := UI.vbox(4)
 	add_child(UI.fixed_width(nav,188))
 	nav.add_child(UI.heading("查一查",18,UI.GOLD))
 	var group := ButtonGroup.new()
 	for id in READING: _tab(nav,group,id,READING[id])
 	nav.add_child(UI.sep())
-	_count = UI.heading("练一练　0 / 6",18,UI.GOLD)
+	_count = UI.heading("练一练　0 / %d" % Book.TITLES.size(),18,UI.GOLD)
 	nav.add_child(_count)
 	var i := 0
 	for id in Book.TITLES:
-		_tab(nav,group,id,"%02d　%s" % [i+1,TOPICS[i]])
+		_tab(nav,group,id,"%02d　%s" % [i+1,TOPICS[id]])
 		i += 1
 	nav.add_child(UI.para("练习可随时重试。\n不耗本局物资和时辰。",15))
 	_pages = UI.vbox(9)
@@ -82,7 +82,7 @@ func _pass(id: String) -> void:
 	if _active!=id or _seen.has(id): return
 	_seen[id] = true
 	_count.text = "练一练　%d / %d" % [_seen.size(),Book.TITLES.size()]
-	_tabs[id].text = "✓　"+TOPICS[Book.TITLES.keys().find(id)]
+	_tabs[id].text = "✓　"+TOPICS[id]
 	Sfx.play("ling",-12.0)
 
 

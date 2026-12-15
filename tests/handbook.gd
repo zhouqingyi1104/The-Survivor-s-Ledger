@@ -1,6 +1,7 @@
 extends SceneTree
 ## 实习时不能借用当前局。重新开一本手册，上一桌的摆法、名签和银两都要消失。
 const Book = preload("res://scripts/core/handbook.gd")
+const Fog = preload("res://scripts/core/fog/lesson.gd")
 const Data = preload("res://scripts/core/data.gd")
 var checks := 0
 var failures := 0
@@ -80,5 +81,47 @@ func _initialize() -> void:
 		check(light.slots.has(next),"只提示在光路上的镜子")
 		mask = light.turn(mask,next)
 	check(light.trace(mask).lit==7,"三户有光")
+	_fog()
 	print("[handbook] %d checks, %d failures" % [checks,failures])
 	quit(int(failures>0))
+
+
+func _fog() -> void:
+	var a := Fog.new()
+	var b := Fog.new()
+	var first := b.field.duplicate(true)
+	var lane := a.lane
+	var s := a.field
+	for i in 10: a.hint()
+	a.walk(-1)
+	a.walk(lane.tiles.find("#"))
+	check(first==s and a.usable(),"看提示和乱点不花油")
+	a.action()
+	a.action()
+	check(s.group==[0] and s.safe.is_empty() and s.fuel==17.0,"得亲手牵人，不可重复")
+	a.walk(lane.start)
+	check(not s.group.is_empty() and s.fuel>0 and s.fuel<6 and s.safe.is_empty(),"到巷口仍须交接")
+	a.action()
+	check(s.fuel==100 and s.safe==[0] and not a.done() and not a.usable(),"巷口交人也添油")
+	a.walk(lane.tiles.find("2"))
+	check(s.room==lane.tiles.find("M") and not s.tea and "茶" in a.message,"等热茶自动改去茶棚")
+	a.action()
+	a.walk(lane.tiles.find("2"))
+	a.action()
+	check(s.group==[1] and s.tea,"带上傅婆婆")
+	for i in 10:
+		a.walk(lane.tiles.find("H") if i%2==0 else lane.tiles.rfind("."))
+		if a.warning: break
+	check(a.warning and s.lost==1 and s.group==[] and s.safe==[0] and s.room==lane.start,"灯灭只重置没送回的人")
+	check(b.field==first,"另一册演练不受影响")
+	for page in [a,b]:
+		for i in 36:
+			if page.done(): break
+			check(not page.hint().is_empty(),"随时有提示")
+			if page.usable(): page.action()
+			else: page.walk(page.suggested())
+		check(page.done() and page.field.safe.size()==3 and page.field.group.is_empty(),"听提示能接齐三人")
+		var end: Dictionary = page.field.duplicate(true)
+		page.action()
+		page.walk(lane.tiles.find("1"))
+		check(end==page.field and page.hint()=="","接齐不再误走")
