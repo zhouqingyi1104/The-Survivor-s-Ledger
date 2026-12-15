@@ -35,7 +35,7 @@ func build_market(place: String, arrived: Callable) -> void:
 
 
 func sync_market(place: String, speakers: Dictionary, reopened: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
-	world.sync_visit(place,speakers,reopened,minute,home_sign)
+	world.sync_visit(Game.run,place,speakers,reopened,minute,home_sign)
 	if not world.walking:
 		rig.target = _bridge if place == "home" else world.walker
 		rig.snap()

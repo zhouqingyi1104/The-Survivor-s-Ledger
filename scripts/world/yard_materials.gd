@@ -18,6 +18,7 @@ static func snow(patch_metres := 3.0, tint := Color(1.22, 1.22, 1.28)) -> Shader
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://scripts/world/snow_ground.gdshader")
+		mat.set_shader_parameter("earth_color", Assets.PACKED_EARTH)
 		mat.set_shader_parameter("snow_color", SNOW)
 		mat.set_shader_parameter("snow_normal", preload("res://assets/third_party/polyhaven/textures/snow_02/snow_02_nor.jpg"))
 		mat.set_shader_parameter("snow_arm", preload("res://assets/third_party/polyhaven/textures/snow_02/snow_02_arm.jpg"))

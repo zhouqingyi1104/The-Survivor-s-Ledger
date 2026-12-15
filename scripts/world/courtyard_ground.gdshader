@@ -6,6 +6,7 @@ uniform sampler2D surface_arm : repeat_enable, filter_linear_mipmap;
 uniform sampler2D snow_color : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool flagstone = false;
 uniform bool courtyard = true;
+uniform vec3 season = vec3(0.0);
 varying vec2 yard_pos;
 varying vec2 scan_offset;
 
@@ -25,6 +26,8 @@ void fragment() {
 	vec2 arm = texture(surface_arm, uv).rg;
 	float value = dot(scan, vec3(0.2126, 0.7152, 0.0722));
 	float wet = courtyard ? 1.0 - smoothstep(0.8, 2.0, distance(yard_pos, vec2(-3.0, 1.5))) : 0.0;
+	float rain = season.z * (0.66 + 0.34 * arm.r);
+	wet = max(wet, rain);
 	float strength;
 	if (flagstone) {
 		// Hewn faces keep their mineral veins. Passing feet polish the crest of the stone.
@@ -40,13 +43,17 @@ void fragment() {
 		drift = max(drift, 0.68 * smoothstep(7.4, 9.9, abs(yard_pos.x)));
 		float patches = texture(surface_color, uv * 0.43 + 0.31).r;
 		float frost = smoothstep(0.20, 0.68, drift + 0.95 * patches + value * 0.40 - 0.26);
+		float buds = smoothstep(0.25, 0.76, drift + patches * 0.5) * season.y;
+		frost *= 1.0 - season.x;
 		vec3 soil = mix(vec3(value), scan, 0.51) * vec3(1.15, 1.08, 1.01);
 		soil = mix(soil, vec3(0.155, 0.116, 0.082), 0.20);
+		soil = mix(soil, vec3(0.105, 0.195, 0.053) * (0.70 + value * 1.9), buds * 0.86);
 		vec3 snow = texture(snow_color, yard_pos / 4.7).rgb * vec3(0.94, 1.02, 1.09);
 		ALBEDO = mix(soil * (1.0 - 0.24 * wet), snow, frost);
 		ROUGHNESS = mix(0.72 + 0.27 * arm.g - 0.17 * wet, 0.96, frost);
 		strength = mix(0.30, 0.08, frost);
 	}
+	ROUGHNESS = max(0.21, ROUGHNESS - rain * 0.16);
 	// The scan is projected along world XZ, including on the merged and rotated treads.
 	vec3 up = VIEW_MATRIX[1].xyz;
 	float top = max(0.0, dot(NORMAL, up));

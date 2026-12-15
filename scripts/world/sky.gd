@@ -116,6 +116,26 @@ static func blend(h: Dictionary, a: String, b: String, t: float, snow_amount := 
 	_set_snow(h, snow_amount)
 
 
+## 雨点和雪片沿用同一发射器，地下与楼层切换仍由原来的可见性开关控制。
+static func rain(h: Dictionary, enabled: bool) -> void:
+	if h.get("rain", false) == enabled: return
+	h.rain = enabled
+	var drops: GPUParticles3D = h.snow
+	var physics: ParticleProcessMaterial = drops.process_material
+	var quad: QuadMesh = drops.draw_pass_1
+	var drop: StandardMaterial3D = quad.material
+	physics.direction = Vector3(0.09, -1, 0) if enabled else Vector3(0.2, -1, 0)
+	physics.spread = 2.0 if enabled else 12.0
+	physics.initial_velocity_min = 8.5 if enabled else 0.8
+	physics.initial_velocity_max = 10.0 if enabled else 1.5
+	physics.gravity = Vector3(0.45, -3.2, 0) if enabled else Vector3(0.25, -0.5, 0)
+	quad.size = Vector2(0.035, 0.38) if enabled else Vector2(0.06, 0.06)
+	drop.albedo_color = Color(0.76, 0.87, 0.96, 0.50) if enabled else Color(1, 1, 1, 0.9)
+	drops.lifetime = 1.45 if enabled else 9.0
+	drops.preprocess = drops.lifetime
+	drops.restart()
+
+
 ## 改粒子数量会让整场雪重新开始下，所以只在真变了的时候改。
 static func _set_snow(h: Dictionary, snow_amount: int) -> void:
 	var snow: GPUParticles3D = h.snow
@@ -142,3 +162,14 @@ static func set_values(h: Dictionary, p: Dictionary) -> void:
 	env.ambient_light_energy = float(p.amb_e) * (1.0 - 0.15 * daylight)
 	env.fog_light_color = p.fog
 	env.fog_density = float(p.fog_d) * float(h.get("fog_mul", 1.0))
+	var cloud := daylight * float(h.get("cloud", 0.0))
+	var spring := daylight * float(h.get("spring", 0.0)) * (1.0 - cloud)
+	if cloud > 0.0 or spring > 0.0:
+		sun.light_color = sun.light_color.lerp(Color("#ffe1a5"), spring * 0.39).lerp(Color("#d3e5f9"), cloud * 0.75)
+		sun.light_energy *= 1.0 + spring * 0.12 - cloud * 0.52
+		env.ambient_light_energy *= 1.0 + cloud * 0.43 + spring * 0.18
+		env.ambient_light_color = env.ambient_light_color.lerp(Color("#afc9d8"), cloud * 0.68)
+		env.fog_light_color = env.fog_light_color.lerp(Color("#9eb6c2"), cloud * 0.68)
+		env.fog_density *= 1.0 + 2.1 * cloud - 0.45 * spring
+		sky.sky_top_color = sky.sky_top_color.lerp(Color("#788d9e"), cloud)
+		sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#b4c6cf"), cloud)

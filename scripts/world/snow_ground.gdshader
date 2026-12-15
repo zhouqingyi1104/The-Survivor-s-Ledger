@@ -3,6 +3,9 @@ shader_type spatial;
 uniform sampler2D snow_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D snow_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D snow_arm : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D earth_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 season = vec3(0.0);
+uniform bool market = false;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float patch_metres = 5.5;
 varying vec2 ground_m;
@@ -17,6 +20,15 @@ vec2 patch_offset(vec2 cell) {
 	vec3 h = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
 	h += dot(h, h.yzx + 33.33);
 	return fract((h.xx + h.yz) * h.zy);
+}
+
+float grass_patch(vec2 pos) {
+	vec2 cell = floor(pos);
+	vec2 f = smoothstep(vec2(0.0), vec2(1.0), fract(pos));
+	return mix(
+		mix(patch_offset(cell).x, patch_offset(cell + vec2(1, 0)).x, f.x),
+		mix(patch_offset(cell + vec2(0, 1)).x, patch_offset(cell + vec2(1, 1)).x, f.x),
+		f.y);
 }
 
 void fragment() {
@@ -53,9 +65,27 @@ void fragment() {
 		arm += weight[i] * textureGrad(snow_arm, p, gx, gy).rg;
 	}
 	ALBEDO = tint.rgb * snow;
+	float damp = 0.0;
+	if (season.x > 0.0) {
+		// 融水先走低地。用两种尺度的原有土纹打散雪线，避免整片同时变色。
+		vec2 cross_grain = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * ground_m;
+		vec3 earth = mix(texture(earth_color, ground_m / 3.2).rgb, texture(earth_color, cross_grain / 4.7).rgb, 0.43);
+		float grains = grass_patch(cross_grain / 4.3 + 0.27) * 0.64 + grass_patch(ground_m / 1.8) * 0.36;
+		float low = clamp(0.96 * grains + 0.7 * earth.r + 0.28 * arm.g - 0.39, 0.0, 1.0);
+		float bare = smoothstep(0.40, 0.66, season.x * 0.67 + 0.40 * low);
+		float buds = smoothstep(0.31, 0.76, low * 0.78 + 0.27 * season.y) * season.y;
+		// 沿铺面的货道、青云观阶前和桥头的往来会踏去新草。
+		if (market) {
+			float track = min(abs(ground_m.x) * 0.76, abs(ground_m.y - 3.9) * 0.72);
+			buds *= smoothstep(0.72, 2.13, track + (grains - 0.5) * 1.25);
+		}
+		vec3 field = mix(earth * vec3(1.18, 1.11, 1.01), vec3(0.155, 0.244, 0.078) * (0.50 + 2.03 * earth.g), buds);
+		damp = bare * season.z * (0.35 + 0.65 * low);
+		ALBEDO = mix(ALBEDO, field * (1.0 - 0.3 * damp), bare);
+	}
 	vec3 up = VIEW_MATRIX[1].xyz;
 	NORMAL = normalize(NORMAL + max(dot(NORMAL, up), 0.0) * 0.48 * (mat3(VIEW_MATRIX) * vec3(slope.x, 0.0, -slope.y)));
-	ROUGHNESS = mix(0.73, 0.98, arm.g);
+	ROUGHNESS = mix(0.73, 0.98, arm.g) - damp * 0.42;
 	AO = mix(0.80, 1.0, arm.r);
 	SPECULAR = 0.27;
 }

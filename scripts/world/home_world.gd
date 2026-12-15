@@ -5,7 +5,7 @@ extends Node3D
 ## 可交互的物件都登记在 spot_nodes 里（碰撞体带 "spot" 标记），界面靠它做悬停描边、点击菜单和头顶标签。
 
 const K = preload("res://scripts/world/kit.gd")
-const YardMaterials = preload("res://scripts/world/yard_materials.gd")
+const Season = preload("res://scripts/world/season.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 const HomeHouse = preload("res://scripts/world/home_house.gd")
 const Props = preload("res://scripts/world/props.gd")
@@ -55,6 +55,7 @@ const SPOTS := {
 }
 const PLOT_POS := NightFight.PLOT_POS
 
+var season := Season.new()
 var sky: Dictionary
 var surroundings: Node3D
 var halls := []
@@ -109,7 +110,7 @@ func _ready() -> void:
 	sky.fog_mul = 0.12
 	# C0 四周景物（近邻宅院/街巷、中景屋脊、远景城墙山脊）：视觉隔离根，不进核心合并，
 	# 无碰撞/无导航/无灯光；显式列入 merge_static 的 skip。
-	surroundings = Surroundings.build(self, {})
+	surroundings = Surroundings.build(self, {}, true, season)
 	var ground_start := get_child_count()
 	_ground()
 	_side_yard = K.node(self, Vector3.ZERO, Vector3.ZERO, "side_yard")
@@ -139,7 +140,7 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(120, 0.2, 120), YardMaterials.snow(), Vector3(0, -0.1, 0))
+	K.box(self, Vector3(120, 0.2, 120), season.snow(), Vector3(0, -0.1, 0))
 	var floor_body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -149,7 +150,7 @@ func _ground() -> void:
 	floor_body.add_child(cs)
 	add_child(floor_body)
 	# 夯土留给日常劳作；大块青石铺在门、厅堂和两厢之间常走的路上。
-	K.box(self, Vector3(20.0, 0.04, 14.9), YardMaterials.ground(false), Vector3(0, 0.015, -0.45))
+	K.box(self, Vector3(20.0, 0.04, 14.9), season.ground(false), Vector3(0, 0.015, -0.45))
 	var paving := SurfaceTool.new()
 	paving.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_pave(paving, Rect2(-1.15, -4.7, 2.3, 11.75), 2, 16)
@@ -157,7 +158,7 @@ func _ground() -> void:
 	_pave(paving, Rect2(1.15, -1.8, 5.09, 1.55), 5, 2)
 	# 井台四周留落脚的干地，踏石通向中路。石面低于可购买的装修地砖。
 	_pave(paving, Rect2(-4.46, 0.1, 2.9, 2.9), 3, 4)
-	var slab := YardMaterials.ground(true)
+	var slab := season.ground(true)
 	var paths := MeshInstance3D.new()
 	paths.mesh = paving.commit()
 	paths.material_override = slab
@@ -170,8 +171,8 @@ func _ground() -> void:
 	for step in [Vector3(-1.65, 0.056, 3.1), Vector3(-2.30, 0.056, 3.46)]:
 		K.box(self, Vector3(0.58, 0.038, 0.85), slab, step, Vector3(0, 29, 0))
 	# 门外街道（青石）；街对面人家、后巷邻院、城墙山脊等四周景物统一由 home_surroundings 构建
-	K.box(self, Vector3(60, 0.04, 6), YardMaterials.street(), Vector3(0, 0.012, 11))
-	K.box(self, Vector3(60, 0.045, 1.2), YardMaterials.snow(), Vector3(0, 0.025, 13.6))
+	K.box(self, Vector3(60, 0.04, 6), season.street(), Vector3(0, 0.012, 11))
+	K.box(self, Vector3(60, 0.045, 1.2), season.snow(), Vector3(0, 0.025, 13.6))
 
 
 ## 在地面和房屋合批时取一次低矮网格，保留台阶、石面、席面实际轮廓和高度。
@@ -693,11 +694,11 @@ func _sync_side_yard(run: Dictionary) -> bool:
 		Arch.wall(_side_yard, Vector3(10.2, 0, 2.5), Vector3(16.5, 0, 2.5), 2.6)
 		Arch.wall(_side_yard, Vector3(16.5, 0, 2.5), Vector3(16.5, 0, 6.9), 2.6)
 		Arch.wall(_side_yard, Vector3(10.2, 0, 6.9), Vector3(16.5, 0, 6.9), 2.6)
-		K.box(_side_yard, Vector3(6.1, 0.045, 4.2), YardMaterials.ground(false, false), Vector3(13.3, 0.022, 4.7))
+		K.box(_side_yard, Vector3(6.1, 0.045, 4.2), season.ground(false, false), Vector3(13.3, 0.022, 4.7))
 		var flags := SurfaceTool.new()
 		flags.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_pave(flags, Rect2(10.25, 2.60, 6.1, 4.2), 6, 6)
-		K._mesh(_side_yard, flags.commit(), YardMaterials.ground(true, false), Vector3.ZERO)
+		K._mesh(_side_yard, flags.commit(), season.ground(true, false), Vector3.ZERO)
 		_side_lantern = Arch.lantern(_side_yard, Vector3(15.8, 2.2, 3.0))
 		Arch.set_lantern(_side_lantern, _night)
 	else:
@@ -708,7 +709,7 @@ func _sync_side_yard(run: Dictionary) -> bool:
 				var at := Vector3(13.5 + cos(i * 2.4) * sqrt(i) * 0.3, 0.012, 4.65 + sin(i * 2.4) * sqrt(i) * 0.19)
 				preload("res://scripts/world/field_props.gd").rubble(_side_yard, at, i % 3, 1.7 - i * 0.09, i * 1.7)
 		elif stage in ["cleared", "ready"]:
-			K.box(_side_yard, Vector3(3.4, 0.025, 2.1), YardMaterials.ground(false, false), Vector3(13.5, 0.045, 4.6))
+			K.box(_side_yard, Vector3(3.4, 0.025, 2.1), season.ground(false, false), Vector3(13.5, 0.045, 4.6))
 			if stage == "ready":
 				Props.wood_pile(_side_yard, Vector3(13.5, 0.057, 4.42), 7, -7.0)
 	_cache_foot_surfaces("side_yard", [_side_yard])
@@ -1285,7 +1286,7 @@ func set_time(run: Dictionary) -> void:
 			var station: CaseScene = _dynamic.case_work.get_child(0)
 			station.partner.global_position.y = walking_height(station.partner.global_position)
 	var cold := int(State.weather(run).cold) if int(run.get("pday", 0)) > 0 else 10
-	var snow := 250 + cold * 30
+	var snow := season.apply(run, sky, 250 + cold * 30)
 	var c := Post.clock(run) if run.has("t") else 720
 	var h := c / 60.0
 	if h >= 5.0 and h < 8.0:

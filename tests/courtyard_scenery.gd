@@ -320,6 +320,10 @@ func _contract(world: Node3D, run: Dictionary) -> Array:
 
 	# toggle / rebuild 不改局面、Game.run、全局 RNG
 	var run_hash := JSON.stringify(run).hash()
+	var spots_before: Dictionary = world.spot_nodes.duplicate()
+	var positions := {}
+	for key in spots_before:
+		positions[key] = spots_before[key].global_transform
 	seed(424242)
 	var rng_before := [randi(), randi()]
 	var game_run_empty: bool = Game.run.is_empty()
@@ -347,10 +351,18 @@ func _contract(world: Node3D, run: Dictionary) -> Array:
 		"run_hash %s→%s, rng %s vs expect %s, Game.run empty=%s/%s"
 		% [run_hash, run_hash2, rng_after, rng_expect, game_run_empty, Game.run.is_empty()]))
 
-	# 原有核心坐标 / 交互点不变，C6 只新增一个隔墙交谈口。
+	# 保留原来 11 个点（五处固定交互及六件家具），南窗作为独立的第十二处。
+	var original := ["gate","neighbor_home","garden","shrine","well"]
+	for f in run.furniture: original.append("f_%d" % int(f.uid))
+	var unchanged: bool = original.size() == 11 and world.spot_nodes.size() == 12
+	for key in original + ["broken_window"]:
+		unchanged = unchanged and spots_before.has(key) and world.spot_nodes.get(key) == spots_before[key] \
+			and spots_before[key].is_inside_tree() and spots_before[key].global_transform == positions[key]
 	out.append(_check("core_layout_unchanged",
-		absf(world.GATE_Z - 7.0) < 0.001 and world.spot_nodes.size() == 11 and world.spot_nodes.has("neighbor_home")
+		absf(world.GATE_Z - 7.0) < 0.001 and unchanged and world.spot_nodes.has("neighbor_home")
 			and world.nearest_spot(Vector3(0, 0, 5.8)) == "gate"
+			and world.nearest_spot(Vector3(5.6, 0, 5.5)) == "broken_window"
+			and world.spot_nodes.broken_window.position.is_equal_approx(Vector3(5.6, 1.7, 7.0))
 			and world.indoors(Vector3(0, 0, -5.7)),
 		"GATE_Z=%s spots=%d gate_spot=%s indoors=%s"
 		% [world.GATE_Z, world.spot_nodes.size(), world.nearest_spot(Vector3(0, 0, 5.8)),

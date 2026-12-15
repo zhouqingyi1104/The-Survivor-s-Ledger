@@ -10,7 +10,7 @@ const MarketFittings = preload("res://scripts/world/market_fittings.gd")
 const GrainHoist = preload("res://scripts/world/grain_hoist.gd")
 const Craft = preload("res://scripts/world/building_craft.gd")
 const Arch = preload("res://scripts/world/arch.gd")
-const YardMaterials = preload("res://scripts/world/yard_materials.gd")
+const Season = preload("res://scripts/world/season.gd")
 const HomeHouse = preload("res://scripts/world/home_house.gd")
 const Props = preload("res://scripts/world/props.gd")
 const SkyKit = preload("res://scripts/world/sky.gd")
@@ -49,6 +49,7 @@ const BRIDGE_HALF_WIDTH := 1.59
 const STREETS := [Rect2(-47.0, -2.8, 96.0, 3.6), Rect2(-1.8, 8.0, 3.6, 6.0)]
 const PAVING_TOP := 0.05
 
+var season := Season.new()
 var sky: Dictionary
 ## 长街上可以跑开，进铺和过桥拐弯时收步。游戏内的赶路时辰由 Pre.travel 结算。
 var walk_speed := Figure.SPRINT_SPEED
@@ -79,10 +80,13 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(160, 0.2, 120), YardMaterials.snow(6.5, Color("#edf2f6")), Vector3(0, -0.1, -10))
+	var bank_soil := season.snow(6.5, Color("#edf2f6"))
+	bank_soil.set_shader_parameter("market", true)
+	K.box(self, Vector3(160, 0.2, 120), bank_soil, Vector3(0, -0.1, -10))
 	# 河与河岸
 	var water := ShaderMaterial.new()
 	water.shader = preload("res://scripts/world/city_river.gdshader")
+	water = season.surface(water)
 	K.box(self, Vector3(160, 0.05, 6), water, Vector3(0, 0.02, RIVER_Z))
 	for bank in [-1, 1]:
 		# 驳岸从两侧接到桥缘，中间留出宽 3.18 米的斜桥面。
@@ -94,7 +98,7 @@ func _ground() -> void:
 			Craft.courses(pier, 19.0 - BRIDGE_HALF_WIDTH, 0.45, 0.62)
 	Craft.bridge(self, Vector3(0, 0, RIVER_Z))
 	# 北岸长街、过桥到家的路、上山的石阶
-	var road := YardMaterials.street()
+	var road := season.street()
 	for street: Rect2 in STREETS:
 		var at := street.get_center()
 		K.box(self, Vector3(street.size.x, 0.04, street.size.y), road, Vector3(at.x, PAVING_TOP - 0.02, at.y))
@@ -108,7 +112,7 @@ func _ground() -> void:
 		var inner := K.node(self, Vector3(side * 4.7, 2.12, -18.47))
 		Craft.courses(inner, 5.62, 1.0, 0.62)
 	K.box(self, Vector3(16.7, 3.09, 8.0), K.STONE_DARK, Vector3(0, 1.54, -22.6))
-	K.box(self, Vector3(17.25, 0.15, 8.4), YardMaterials.ground(true, false), Vector3(0, 3.125, -22.5))
+	K.box(self, Vector3(17.25, 0.15, 8.4), season.ground(true, false), Vector3(0, 3.125, -22.5))
 	# 南岸河边一座凉亭（cs-studio）
 	if Assets.building(self, "gazebo", Vector3(-8.5, 0, RIVER_Z + 6.2), 0.0, 0.5) == null:
 		var pavilion := Arch.hall(self, Vector3(-8.5, 0, RIVER_Z + 6.2), 0, 3.6, 2.8, 2.55, [], false)
@@ -143,6 +147,7 @@ func _building(id: String) -> void:
 	if id == "home":
 		_residence(root)
 		_place_label(id, center + Vector3(0, 4.8, -0.4))
+		_labels.home.set_meta("roof", _labels.home.position)
 		return
 	var name_text: String = Pre.shop(id).name
 	if id == "temple":
@@ -254,7 +259,7 @@ func _residence(root: Node3D) -> void:
 		K.box(root, Vector3(0.40, 1.28, 0.40), K.WALL, Vector3(side * 1.02, 0.64, gate_z))
 		K.prism(root, Vector3(0.65, 0.25, 0.63), K.ROOF, Vector3(side * 1.02, 1.39, gate_z))
 		K.box(root, Vector3(0.11, 1.02, 0.68), K.WOOD, Vector3(side * 1.02, 0.69, gate_z - 0.44))
-	var slab := YardMaterials.ground(true, false)
+	var slab := season.ground(true, false)
 	for z in [3.72, 3.10, 2.48, 1.86]:
 		K.box(root, Vector3(1.42, 0.085, 0.55), slab, Vector3(0, 0.17, z))
 	K.box(root, Vector3(1.66, 0.085, 0.55), slab, Vector3(-1.58, 0.17, 1.86))
@@ -272,7 +277,7 @@ func _residence_terrace(root: Node3D, center: Vector2, size: Vector2, height: fl
 	var box := Vector3(size.x, height, size.y)
 	var mid := Vector3(center.x, height * 0.5, center.y)
 	K.solid(root, box, Assets.pbr("rock_face_03", 2.8, Color("#9ca6ad")), mid)
-	K.box(root, Vector3(size.x + 0.10, 0.075, size.y + 0.10), YardMaterials.ground(true, false), Vector3(center.x, height - 0.0375, center.y))
+	K.box(root, Vector3(size.x + 0.10, 0.075, size.y + 0.10), season.ground(true, false), Vector3(center.x, height - 0.0375, center.y))
 
 
 func _plum_terrace(root: Node3D) -> void:
@@ -280,7 +285,7 @@ func _plum_terrace(root: Node3D) -> void:
 	var terrace := K.node(root, Vector3(-4.95, 0, 1.74))
 	var base := K.cyl(terrace, 2.15, 2.25, 0.38, K.STONE_DARK, Vector3(0, 0.19, 0), Vector3.ZERO, 8)
 	base.scale.z = 0.90
-	var paving := K.cyl(terrace, 2.18, 2.18, 0.085, YardMaterials.ground(true, false), Vector3(0, 0.41, 0), Vector3.ZERO, 8)
+	var paving := K.cyl(terrace, 2.18, 2.18, 0.085, season.ground(true, false), Vector3(0, 0.41, 0), Vector3.ZERO, 8)
 	paving.scale.z = 0.90
 	paving.create_convex_collision()
 	var plum := Props.plum_tree(terrace, Vector3(-0.68, 0.45, 0.04))
@@ -357,6 +362,7 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 # ---------- 按局面重画 ----------
 
 func sync(run: Dictionary) -> void:
+	season.apply({}, sky, 220)
 	var grain := str(run.get("flags", {}).get("rain_grain", ""))
 	_rice_hoist.show_grain(grain == "beam", {"rice": 1, "millet": 1} if grain == "" else {})
 	for id in PLACES:
@@ -374,6 +380,7 @@ func sync(run: Dictionary) -> void:
 func _sync_place(run: Dictionary, id: String) -> void:
 	var label: Label3D = _labels[id]
 	if id == "home":
+		label.position = label.get_meta("roof")
 		label.text = "家" + ("（在此）" if run.loc == "home" else "")
 		label.modulate = Color("#f4ead6")
 		return
@@ -417,9 +424,11 @@ func _set_crowd(id: String, n: int) -> void:
 
 ## 重游时只看已经修通的街和本次约好的人。沿用备劫的街道、桥、铺面和行走路径，
 ## 不触发旧银两、采买、雨粮或备劫时钟。证人站在铺面一侧，给主角留出街道。
-func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
+func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
 	_rice_hoist.show_grain(false,{})
 	_labels.home.text = home_sign
+	# 归市的镜头看向桥心，屋脊上的牌子投影会压到角色脸上。
+	_labels.home.position = PLACES.home[0] + Vector3(0, 3.20, 0)
 	for id in _boards:
 		var label: Label3D = _labels[id]
 		var shop: String = Pre.shop(id).name
@@ -455,9 +464,10 @@ func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: i
 			var dir: Vector3 = _witnesses[place].position - walker.position
 			_shop_facing = atan2(dir.x,dir.z)
 			walker.face(dir)
+	var amount := season.apply(run, sky, 220)
 	var t := clampf(minute/720.0,0.0,1.0)
-	if t < 0.5: SkyKit.blend(sky,"dawn","noon",t*2.0,220)
-	else: SkyKit.blend(sky,"noon","dusk",(t-0.5)*2.0,220)
+	if t < 0.5: SkyKit.blend(sky,"dawn","noon",t*2.0,amount)
+	else: SkyKit.blend(sky,"noon","dusk",(t-0.5)*2.0,amount)
 
 
 func speaker_active(place: String, active: bool) -> void:
