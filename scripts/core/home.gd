@@ -67,6 +67,18 @@ static func count(run: Dictionary, id: String) -> int:
 	return list(run, id).size()
 
 
+## 订来的大缸落地后也是一件家具。旧宅院可以仅有工事记录，井边仍保留这份容量。
+static func water_bonus(run: Dictionary) -> int:
+	return maxi(int(State.has_facility(run, "water_vat")), count(run, "water_vat"))
+
+
+## 正屋、灶房、工房与露天菜地同层。沿用实际摆放轮廓，玩家在地窖时亦能判断。
+static func outdoors(run: Dictionary, f: Dictionary) -> bool:
+	if f.get("floor", "courtyard") != "courtyard" or not f.has("x") or not f.has("z"): return false
+	var r := rect_of(f.id, float(f.x), float(f.z), int(f.get("rot", 0)))
+	return area_of(r, {"expansion":run.get("expansion", {})}) == "outdoor"
+
+
 static func find(run: Dictionary, uid: int) -> Dictionary:
 	for f in run.get("furniture", []):
 		if int(f.uid) == uid:

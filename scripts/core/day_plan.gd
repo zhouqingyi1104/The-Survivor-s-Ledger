@@ -126,7 +126,6 @@ static func rows(run: Dictionary, goods: Dictionary) -> Array:
 			continue
 		if row.key in ["garden","water"]: row.energy = Post.ACTIONS[row.id][2]
 		if row.id == "water": row.why = "井边一天只打一回，今日能打 %d 瓢。" % Post.water_yield(view)
-		elif row.id == "haul_water": row.effect = "清水 +%d" % Agenda.haul_yield(view)
 		if row.block == "": row.block = Post.can_act(view,row.energy)
 		if row.block == "" and Work.Floors.current(view) != "courtyard": row.block = "先回宅院。"
 		if row.block == "" and row.id == "garden": row.block = Post.garden_block(view)

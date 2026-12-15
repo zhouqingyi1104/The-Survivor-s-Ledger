@@ -18,6 +18,7 @@ func _ready() -> void:
 	await frames(12)
 	await _plant()
 	if not failed: await _details()
+	if not failed: await _rain()
 	if not failed: await _urgent()
 	await leave_world()
 	print("[yard_overview_ui] %d checks, %d failures"%[checks, int(failed)])
@@ -96,6 +97,35 @@ func _details() -> void:
 	await frames()
 	if not check(_piece("GardenHUDCard").is_visible_in_tree() and _piece("QuestHUDCard").is_visible_in_tree(),"晨间恢复"): return
 	await click(_piece("ToggleYard"))
+
+
+func _rain() -> void:
+	var r := Life.sample(53)
+	r.plots = [{"crop":"chive","days":3.0,"watered_t":0},{"crop":"radish","days":1.0,"watered_t":0}]
+	r.home = {"water":1}
+	Game.run = r
+	Game.go("post")
+	await frames(12)
+	if not _geometry(): return
+	var state: Label = _piece("CropState")
+	if not check("可收 1" in state.text and "雨已浇" in state.text,"小结同时标雨和收成"): return
+	await _save("rain-01-yard")
+	await click(_piece("VisitGarden"))
+	for i in 680:
+		if main.has_modal("garden"): break
+		await get_tree().physics_frame
+	await frames()
+	if not check(main.has_modal("garden"),"走到院里的菜畦"): return
+	var sheet = main._modals.garden
+	var pick := _find_button(sheet,"雨中收菜")
+	if not check("每畦多收一份" in labels(sheet) and pick != null and "免水" in pick.text,"讲明收成和用水"): return
+	await _save("rain-02-pick")
+	await click(pick)
+	if not check(r.busy.get("kind")=="garden" and r.home=={"water":1},"开工不动家里的水"): return
+	main._screen.advance(45)
+	await frames()
+	if not check(r.home.get("chive",0)==3 and r.home.water==1 and not Post.is_busy(r),"实际三份韭菜，一瓢水留在家里"): return
+	await _save("rain-03-store")
 
 
 func _urgent() -> void:

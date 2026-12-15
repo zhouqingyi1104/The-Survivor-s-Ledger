@@ -96,7 +96,10 @@ static func _garden(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	var crops: Dictionary = Data.table("crops")
 	var water := Inv.count(run.home, "water")
-	body.add_child(UI.para("下种随手就行。一天之内浇过水的作物才长。浇水先取一瓢，成熟作物一起收；没水时也能只收成。家中清水 %d 瓢。" % water, 16))
+	var hint := "下种随手就行。一天之内浇过水的作物才长。浇水先取一瓢，成熟作物一起收，没水时也能只收成。"
+	if State.sky_today(run) == "rain":
+		hint = "晨雨浇透了露天的菜地，韭菜、白菜和萝卜每畦多收一份。屋里的花盆还得亲手浇。"
+	body.add_child(UI.para(hint + "家中清水 %d 瓢。" % water, 16))
 	for k in run.plots.size():
 		var plot: Dictionary = run.plots[k]
 		if not Post.plot_on_floor(run, plot):
@@ -123,7 +126,8 @@ static func _garden(body: VBoxContainer) -> void:
 			var ripe := Post.crop_ripe(plot)
 			h.add_child(UI.label("可收" if ripe else "%.1f / %d 日" % [float(plot.days), int(c.days)], 16, UI.JADE if ripe else UI.INK_SOFT))
 			var dry := Post.plot_dry(run, plot)
-			h.add_child(UI.tag("缺水" if dry else "已浇水", UI.CINNABAR if dry else UI.DAI))
+			var wet := "雨已浇" if Post.Garden.in_rain(run, plot) else "已浇水"
+			h.add_child(UI.tag("缺水" if dry else wet, UI.CINNABAR if dry else UI.DAI))
 		body.add_child(h)
 	body.add_child(UI.sep())
 	var block := Post.garden_block(run)
@@ -133,6 +137,7 @@ static func _garden(body: VBoxContainer) -> void:
 
 static func garden_caption(run: Dictionary) -> String:
 	var act := "浇水收成" if Inv.count(run.home, "water") > 0 else "只收成熟作物"
+	if Post.Garden.rain_enough(run): act = "雨中收菜 · 免水"
 	return "%s（%d 分钟 · 精力 %d）" % [act, Post.ACTIONS.garden[1], Post.ACTIONS.garden[2]]
 
 

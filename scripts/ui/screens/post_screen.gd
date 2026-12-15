@@ -1088,7 +1088,7 @@ func actions_for(id: String) -> Array:
 		"garden":
 			return [[Dialogs.House.garden_caption(run), _act(func(): return Post.act_garden(Game.run)), Post.garden_block(run)], ["播种 / 查看菜畦…", Dialogs.garden, ""]]
 		"well":
-			return [["打水（15 分钟）", _act(func(): return Post.draw_water(Game.run)), Post.water_block(run)]]
+			return [["打水（15 分钟）· 得 %d 瓢" % Post.water_yield(run), _act(func(): return Post.draw_water(Game.run)), Post.water_block(run)]]
 		"bed":
 			return _bed_actions(false)
 		"shrine":

@@ -187,6 +187,7 @@ func _update_garden(run: Dictionary) -> void:
 	var summary := []
 	if ripe > 0: summary.append("可收 %d"%ripe)
 	if dry > 0: summary.append("缺水 %d"%dry)
+	if summary.size() < 2 and local > 0 and Post.Garden.rain_enough(run): summary.append("雨已浇")
 	if summary.is_empty():
 		summary.append("空 %d 畦"%run.plots.size() if planted == 0 else "已种 %d/%d"%[planted,run.plots.size()])
 	_crop_state.text = "  ".join(summary)

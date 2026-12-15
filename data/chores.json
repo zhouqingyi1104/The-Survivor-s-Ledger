@@ -6,7 +6,7 @@
   "chop_wood":      {"name": "劈柴", "spot": "bench", "minutes": 60, "energy": 6, "cost": {"wood": 1}, "gain": {"firewood": 3}, "need": {"cold": 1}, "tag": "柴", "weight": 3,
                      "why": "一根木料劈成三捆柴——可修门窗也要木料。"},
   "haul_water":     {"name": "多挑一担水", "spot": "well", "minutes": 90, "energy": 8, "gain": {"water": 1}, "well": true, "tag": "水", "weight": 3,
-                     "why": "井绳冻得发硬，一担要绞半天；打水之外想多存一瓢，就得这样挑。"},
+                     "why": "平日只打一回，水不够还能多挑一担。缸越多，存得越多。"},
   "melt_snow":      {"name": "化雪烧水", "spot": "stove", "minutes": 60, "energy": 3, "cost": {"firewood": 1}, "gain": {"water": 3}, "need": {"cold": 20}, "tag": "水", "weight": 2,
                      "why": "雪是现成的，烧一捆柴化出三瓢水。"},
   "ginger_tea":     {"name": "煨一壶姜汤", "spot": "stove", "minutes": 30, "energy": 1, "cost": {"firewood": 1}, "attrs": {"warmth": 25, "mood": 3}, "need": {"cold": 10}, "tag": "暖", "weight": 2,

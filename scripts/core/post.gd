@@ -20,6 +20,7 @@ const Expedition = preload("res://scripts/core/expedition.gd")
 const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
 const Home = preload("res://scripts/core/home.gd")
+const Garden = preload("res://scripts/core/garden.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Expansion = preload("res://scripts/core/home_expansion.gd")
 const Floors = preload("res://scripts/core/home_floor.gd")
@@ -296,7 +297,7 @@ static func _tick(run: Dictionary, hours: float) -> void:
 		State.add_attr(run, "mood", -1.0 * hours)
 	# 作物：一天之内浇过水才长
 	for plot in run.plots:
-		if plot.crop != "" and int(run.t) - int(plot.watered_t) <= DAY:
+		if plot.crop != "" and not plot_dry(run, plot):
 			plot.days = float(plot.days) + hours / 24.0
 
 
@@ -844,6 +845,7 @@ static func begin_day(run: Dictionary) -> void:
 	run.event_result = ""
 	if run.get("hundred_days") is Dictionary and int(run.pday) > State.STORY_DAYS and not run.endless:
 		Kitchen.supply(run)
+		Garden.morning_rain(run)
 	Ledger.draw_omens(run)
 	Ledger.pick_wish(run)
 	var w := State.weather(run)
@@ -1567,11 +1569,7 @@ static func act_drying(run: Dictionary, action: String, kind := "") -> String:
 
 ## 院内菜畦和各层花盆分别可操作；失去家具的孤儿菜槽不归属任何空间。
 static func plot_on_floor(run: Dictionary, plot: Dictionary, floor_id := "") -> bool:
-	var target: String = Floors.current(run) if floor_id == "" else floor_id
-	if not plot.has("pot"):
-		return target == "courtyard"
-	var furniture := Home.find(run, int(plot.get("pot", -1)))
-	return not furniture.is_empty() and str(furniture.get("id", "")) == "planter" and str(furniture.get("floor", "courtyard")) == target
+	return Garden.on_floor(run, plot, floor_id)
 
 
 ## 种菜不占时间；浇水收成要一阵子。
@@ -1604,7 +1602,9 @@ static func crop_ripe(plot: Dictionary) -> bool:
 
 
 static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
-	return plot.crop != "" and int(run.t) - int(plot.watered_t) > DAY
+	# 兼容晴雨生效前存下的半日进度。屋里、地窖的盆栽仍由人照看。
+	return plot.crop != "" and int(run.t) - int(plot.watered_t) > DAY \
+		and not Garden.in_rain(run, plot)
 
 
 static func garden_block(run: Dictionary) -> String:
@@ -1612,19 +1612,22 @@ static func garden_block(run: Dictionary) -> String:
 	if err != "":
 		return err
 	var planted := false
+	var rain := Garden.rain_enough(run)
 	for plot in run.plots:
 		if not plot_on_floor(run, plot) or plot.crop == "": continue
 		planted = true
-		if crop_ripe(plot) or Inv.count(run.home, "water") > 0: return ""
+		if crop_ripe(plot) or (not rain and Inv.count(run.home, "water") > 0): return ""
 	if not planted:
 		return "菜畦里什么也没种。"
+	if rain:
+		return "雨已经浇透了菜畦，等菜熟了再来收。"
 	return "没有成熟作物，家里也没有清水。先去井边打水。"
 
 
 static func act_garden(run: Dictionary) -> String:
 	var err := garden_block(run)
 	if err != "": return err
-	var watered := Inv.count(run.home, "water") > 0
+	var watered := not Garden.rain_enough(run) and Inv.count(run.home, "water") > 0
 	if watered: Inv.add(run.home, "water", -1)
 	_start(run, "garden", {"floor": Floors.current(run), "watered": watered})
 	return ""
@@ -1632,6 +1635,7 @@ static func act_garden(run: Dictionary) -> String:
 
 static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> void:
 	var harvest := {}
+	var extra := 0
 	for plot in run.plots:
 		if not plot_on_floor(run, plot, floor_id) or not crop_ripe(plot):
 			continue
@@ -1640,6 +1644,9 @@ static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> vo
 		n += State.prof_level(run, "farm") / 2
 		if State.has_talent(run, "shennong"):
 			n += 1
+		if c.item in Kitchen.Table.GROUPS.veg and Garden.in_rain(run, plot):
+			n += 1
+			extra += 1
 		Inv.add(run.home, c.item, n)
 		harvest[c.item] = int(harvest.get(c.item, 0)) + n
 		State.add_xp(run, "farm", 2)
@@ -1654,6 +1661,7 @@ static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> vo
 	var text := "打理完菜畦"
 	if not harvest.is_empty():
 		text += "，收了%s" % Data.describe_items(harvest)
+		if extra > 0: text += "（雨水足，多收了 %d 份菜）" % extra
 	if not watered and harvest.is_empty():
 		text += "，没有水浇，也没有成熟作物"
 	text += "。"
@@ -1958,7 +1966,7 @@ static func act_craft(run: Dictionary, craft_id: String) -> String:
 
 
 static func water_yield(run: Dictionary) -> int:
-	var n := 2 + (1 if State.has_facility(run,"water_vat") else 0)
+	var n := 2 + Home.water_bonus(run)
 	if Atlas.branch(run,"waterline") == "stock": n += 1
 	return maxi(1,n-1) if int(State.weather(run).cold) >= 25 else n
 

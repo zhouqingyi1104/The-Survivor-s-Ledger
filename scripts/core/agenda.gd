@@ -14,6 +14,7 @@ extends RefCounted
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
+const Home = preload("res://scripts/core/home.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const Crisis = preload("res://scripts/core/crisis.gd")
 const Terms = preload("res://scripts/core/seasonal_work.gd")
@@ -32,7 +33,7 @@ const KANG_COLD := 0.6
 ## 今天记到第 nth 回就算办了（外出可以跑两趟）。
 ## minutes 是估计（外出按来回两个钟头 + 翻三处算），deadline 是当天第几分钟前得动身。
 const BUILTIN := {
-	"water": {"name": "打水", "spot": "well", "minutes": 15, "tag": "水", "why": "井边一天只打一回，两瓢。"},
+	"water": {"name": "打水", "spot": "well", "minutes": 15, "tag": "水", "why": "井边一天只打一回。每口缸多存一瓢，井口结冰少一瓢。"},
 	"cook": {"name": "生火做饭", "spot": "stove", "minutes": 60, "tag": "粮", "why": "米菜下锅，一锅出两三份。"},
 	"garden": {"name": "浇水 · 收成", "spot": "garden", "minutes": 45, "tag": "粮", "why": "隔了一天不浇，菜就不长。"},
 	"repair": {"name": "修缮门窗墙", "spot": "bench", "minutes": 60, "tag": "守", "why": "一根木料（或两捆柴）补一面，耐久 +35。"},
@@ -342,7 +343,7 @@ static func block(run: Dictionary, idx: int) -> String:
 
 
 static func haul_yield(run: Dictionary) -> int:
-	var n := int(chore("haul_water").gain.water)+(1 if State.has_facility(run,"water_vat") else 0)
+	var n := int(chore("haul_water").gain.water) + Home.water_bonus(run)
 	return maxi(1,n-1) if int(State.weather(run).cold) >= 25 else n
 
 
@@ -460,11 +461,12 @@ static func hours_text(minutes: int) -> String:
 
 
 ## 这件差事换来什么（一行字）。既有行动换来什么写在 why 里。
-static func effect_text(id: String) -> String:
+static func effect_text(id: String, run: Dictionary = {}) -> String:
 	var c := chore(id)
 	var parts := []
 	for k in c.get("gain", {}):
-		parts.append("%s +%d" % [Data.item_name(k), int(c.gain[k])])
+		var gain := haul_yield(run) if id == "haul_water" and k == "water" and not run.is_empty() else int(c.gain[k])
+		parts.append("%s +%d" % [Data.item_name(k), gain])
 	for k in c.get("attrs", {}):
 		parts.append("%s %+d" % [State.ATTR_NAMES.get(k, k), int(c.attrs[k])])
 	for k in c.get("xp", {}):
@@ -489,6 +491,10 @@ static func rows(run: Dictionary) -> Array:
 		var it := item(run, idx)
 		var sp := spec(it)
 		var builtin := str(it.kind) == "builtin"
+		if builtin and it.id == "garden" and State.sky_today(run) == "rain":
+			sp = sp.duplicate()
+			sp.name = "雨中收菜"
+			sp.why = "露天的菜每畦多收一份。只有屋里的花盆还需清水。"
 		var cost := {} if builtin else inputs(run, str(it.id))
 		var deadline := int(sp.get("deadline", 0))
 		var c := (deadline + 360) % DAY
@@ -496,7 +502,7 @@ static func rows(run: Dictionary) -> Array:
 			"idx": idx, "id": str(it.id), "kind": str(it.kind), "name": str(sp.get("name", it.id)),
 			"tag": str(sp.get("tag", "")), "spot": str(sp.get("spot", "")), "minutes": int(sp.get("minutes", 0)),
 			"energy": int(sp.get("energy", 0)), "why": str(sp.get("why", "")),
-			"effect": "" if builtin else effect_text(str(it.id)),
+			"effect": "" if builtin else effect_text(str(it.id), run),
 			"cost": Data.describe_items(cost) if not cost.is_empty() else "",
 			"deadline": ("%02d:%02d 前动身" % [c / 60, c % 60]) if deadline > 0 else "",
 			"progress": ("%d/%d" % [used(run, str(it.id)), cap(str(it.id))]) if not builtin and chore(str(it.id)).has("steps") else "",

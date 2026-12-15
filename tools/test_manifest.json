@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "garden_rain",
+      "entry": "tests/garden_rain.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[garden_rain\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "old_promises",
       "entry": "tests/old_promises.gd",
       "kind": "script",
