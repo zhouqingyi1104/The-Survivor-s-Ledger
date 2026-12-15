@@ -688,6 +688,7 @@ func _night_plan(body: VBoxContainer) -> void:
 	body.add_child(forecast_line)
 	if Defense._is_dark(wave):
 		body.add_child(UI.para("今夜月黑。开打时有灯油会自动点上一份；没油，守力要打折扣。更夫不用点灯，也不怕黑。", 14))
+	preload("res://scripts/ui/dialogs/night_lights.gd").plan_row(body,run)
 	body.add_child(UI.sep())
 	var row := UI.hbox(10)
 	for opt in Post.policy_options(run):
@@ -1009,6 +1010,7 @@ func _wave_report(body: VBoxContainer) -> void:
 		body.add_child(UI.label("被抓伤，染上了尸毒。", 17, UI.CINNABAR))
 	if not w.get("broken", []).is_empty():
 		body.add_child(UI.para("用尽的守具：" + "、".join(w.broken), 15))
+	preload("res://scripts/ui/dialogs/night_lights.gd").wave_row(body,run)
 	var row := UI.hbox()
 	row.add_child(UI.spacer())
 	row.add_child(UI.seal_button("接着守夜", func(): _act(_ack_wave)))

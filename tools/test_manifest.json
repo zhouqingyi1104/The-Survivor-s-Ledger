@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "night_lights",
+      "entry": "tests/night_lights.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_lights\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_lights_ui",
+      "entry": "tests/night_lights_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 280,
+      "success_regex": "(?m)^\\[night_lights_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "outings",
       "entry": "tests/outings.gd",
       "kind": "script",

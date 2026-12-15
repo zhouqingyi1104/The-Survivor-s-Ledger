@@ -86,11 +86,13 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 	var atlas := Book.Atlas.tally(run)
 	var meals := Book.Kitchen.summary(run)
 	var lost := Book.Found.totals(run)
+	var lit := Book.Light.tally(run)
 	var settled := Book.Cases.list_cases(run).filter(func(entry): return entry.stage == "done")
 	var lines := ["回过 %d 封信" % Book.Story.journal(run).size()]
 	if atlas.routes > 0: lines.append("走通 %d 条街，送达 %d 趟" % [atlas.open,atlas.routes])
 	if meals.tables > 0: lines.append("为街坊摆了 %d 桌" % meals.tables)
 	if lost.tags > 0: lines.append("交还 %d 件旧物" % lost.tags)
+	if lit.nights > 0: lines.append("%d 夜接回 %d 户" % [lit.nights,lit.houses])
 	if not settled.is_empty(): lines.append("同行办妥 %d 案" % settled.size())
 	var lived := UI.para("　 · 　".join(lines),17,UI.DAI)
 	lived.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

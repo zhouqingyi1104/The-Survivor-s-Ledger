@@ -11,6 +11,7 @@ const Cases = preload("res://scripts/core/side_cases.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const Night = preload("res://scripts/core/night_preview.gd")
+const Light = preload("res://scripts/core/night_lights.gd")
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
@@ -74,6 +75,15 @@ static func _routes(run: Dictionary, id: String, notes: Array) -> void:
 
 
 static func _people(run: Dictionary, which: int, notes: Array) -> void:
+	for row in Light.pages():
+		var rec := Light.record(run,row.day)
+		if index(row.day)!=which or not rec.has("gain") or row.day>run.pday: continue
+		var flags := Light.lit(row,rec.mask)
+		var detail := ""
+		for i in 3:
+			if flags & (1<<i): detail += row.arrivals[i]
+		if flags==7: detail += row.after
+		notes.append(_note(row.day,"接灯",row.title,detail,Light.receipt(row,rec)))
 	for story in Cases.list_cases(run):
 		if index(story.day) != which or story.stage != "done": continue
 		notes.append(_note(story.day,"同行",story.title,story.result,story.epilogue if story.result != story.epilogue else ""))

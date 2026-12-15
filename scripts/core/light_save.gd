@@ -1,0 +1,80 @@
+extends RefCounted
+## 存的是转过哪些镜面。按原图复查接了几户、实付哪几样，不能靠重载提前拿回礼。
+const Light = preload("res://scripts/core/night_lights.gd")
+const Work = preload("res://scripts/core/work_save.gd")
+const Post = preload("res://scripts/core/post.gd")
+
+
+static func _paid(rec: Dictionary, n: int) -> bool:
+	if n==0 or not rec.get("how") is String or rec.how not in Light.METHODS or not rec.get("cost") is Dictionary: return false
+	var paid := {}
+	for item in rec.cost:
+		if item not in ["water","rice","millet","firewood"] or not Work.integer(rec.cost[item],1,n): return false
+		paid[item] = int(rec.cost[item])
+	return Light.price(paid,rec.how,n)==paid
+
+
+static func _gain(rec: Dictionary, n: int) -> bool:
+	if not rec.gain is Dictionary: return false
+	var gift: Dictionary = rec.gain
+	if rec.how=="fire":
+		return gift.size()==2 and Work.integer(gift.get("hp"),0,n*Light.RELIEF) and Work.integer(gift.get("mood"),0,n*Light.RELIEF)
+	if gift.is_empty(): return true
+	var id = gift.keys().front()
+	return gift.size()==1 and id in Light.Defense.SURFACES and Work.integer(gift[id],1,n*Light.MEND)
+
+
+static func _arrivals(reports, row: Dictionary, flags: int) -> bool:
+	if not reports is Array or reports.size()>3: return false
+	for i in reports.size():
+		var rep = reports[i]
+		if not rep is Dictionary or not Work.integer(rep.get("round"),i,i): return false
+		if flags & (1<<i):
+			if not rep.get("arrival") is String or rep.arrival!=row.arrivals[i]: return false
+		elif rep.has("arrival"): return false
+	return true
+
+
+static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
+	if not rec is Dictionary: return false
+	var board := Light.Path.new(row.rows)
+	if not Work.integer(rec.get("mask"),0,board.limit-1): return false
+	var days := int(row.day)-int(run.pday)
+	if not rec.has("how"):
+		return rec.size()==1 and days>=0 and days<=2
+	if days>0 or (days==0 and Post.day_minute(run)<Post.CURFEW_AT): return false
+	var flags := int(board.trace(int(rec.mask),false).lit)
+	var n := Light.number(flags)
+	if not _paid(rec,n): return false
+	if rec.has("gain"):
+		if rec.size()!=4 or not _gain(rec,n): return false
+		if days<0: return true
+		var wave: Dictionary = run.get("wave_report",{})
+		if not wave.is_empty():
+			if not _arrivals(wave.get("rounds"),row,flags) or wave.rounds.size()!=3: return false
+			if not Work.integer(wave.get("day"),row.day,row.day): return false
+		return Work.integer(run.get("wave_day"),row.day,row.day) and run.get("night",{}).is_empty() and Post.day_minute(run)>=Light.Defense.round_minute(2)
+	if rec.size()!=3 or days!=0 or run.phase not in ["post","dead"]: return false
+	# 未能守住的一轮没有人回院。死亡存档须能翻看，不能借此结算。
+	if run.phase=="dead": return true
+	var night = run.get("night",{})
+	if not night is Dictionary or not run.get("wave_report",{}).is_empty(): return false
+	if night.is_empty(): return not Work.integer(run.get("wave_day"),row.day,row.day) and Post.day_minute(run)<=Post.WAVE_AT
+	if not Work.integer(run.get("wave_day"),row.day,row.day) or not _arrivals(night.get("reports"),row,flags): return false
+	var done: int = night.reports.size()
+	if done not in [1,2] or not Work.integer(night.get("round"),done,done): return false
+	return Post.day_minute(run)>=Light.Defense.round_minute(done-1) and Post.day_minute(run)<=Light.Defense.round_minute(done)
+
+
+static func valid_saved(run: Dictionary) -> bool:
+	var records = run.get("hundred_days",{}).get("lights",{})
+	if not records is Dictionary: return false
+	if records.is_empty(): return true
+	if int(run.get("version",0))<28 or run.phase=="pre" or run.get("endless",false): return false
+	if not Work.integer(run.get("pday"),1,Light.State.CHRONICLE_DAYS) or not Work.integer(run.get("t"),0,Post.DAY*Light.State.CHRONICLE_DAYS): return false
+	if not run.get("night",{}) is Dictionary or not run.get("wave_report",{}) is Dictionary: return false
+	for key in records:
+		if not key is String or not key.is_valid_int(): return false
+		var row := Light.page(int(key))
+		if row.is_empty() or str(row.day)!=key or not _record(run,row,records[key]): return false
+	return true

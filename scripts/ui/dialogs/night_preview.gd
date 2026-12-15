@@ -68,6 +68,8 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	body.add_child(UI.sep())
 	var foot := UI.hbox(8)
 	foot.add_child(UI.expand(UI.para("按现在的精力、灯油和工序完工效果试算，不含之后的变化和轮间行动。明后夜不算今日临时加成。",15)))
+	var lantern := preload("res://scripts/ui/dialogs/night_lights.gd").entry(Game.run,report.day)
+	if lantern: foot.add_child(lantern)
 	var bench := UI.button("去工作台",_bench)
 	bench.set_meta("preview_bench",true)
 	foot.add_child(bench)

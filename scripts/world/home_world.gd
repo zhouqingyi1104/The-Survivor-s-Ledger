@@ -63,6 +63,8 @@ var _gate_open := false
 var _gate_travel := 0.0
 var _gate_kick := Vector2.ZERO
 var lanterns := []
+var _signals := []
+var _signal_mark := -1
 var spot_nodes := {}
 var nav_region: NavigationRegion3D
 var _room_nav := {}
@@ -1271,6 +1273,7 @@ func _update_window(run: Dictionary) -> void:
 
 ## 按钟点给光：5-8 晨、8-16 午、16-19 暮、19-5 夜。
 func set_time(run: Dictionary) -> void:
+	sync_signals(run)
 	CourtyardWork.sync_letter(_dynamic.lane_letter, run)
 	_sync_chronicle_guest(run)
 	_sync_case_work(run)
@@ -1370,6 +1373,36 @@ func _sync_case_work(run: Dictionary) -> void:
 	station.setup(work)
 	station.sync(true, false, false)
 	K.text3d(station, "%s · 合办" % work.person, Vector3(0.85, 2.05, -0.44), 40, Color("#e6d5ac"), true, 0.0045)
+
+
+## 接人的灯挂在门外的檐下。只挂约好的几盏，轮到那户回来时才亮。
+func sync_signals(run: Dictionary) -> void:
+	if _signals.is_empty() and (_floor!="courtyard" or not run.has("hundred_days")): return
+	var today := int(run.get("pday",0))
+	var rec := Post.Lights.record(run,today)
+	var mark := -1
+	var rounds := 0
+	if rec.has("how") and _floor=="courtyard" and not gate.is_empty():
+		rounds = 3 if rec.has("gain") else int(run.get("night",{}).get("round",0))
+		mark = (today<<13)+(int(rec.mask)<<3)+rounds
+	if mark==_signal_mark: return
+	_signal_mark = mark
+	if mark<0:
+		for lantern in _signals: lantern.node.visible = false
+		return
+	if _signals.is_empty():
+		for i in 3:
+			var lantern := Arch.lantern(gate.node,Vector3((i-1)*0.78,2.44,0.5))
+			lantern.node.name = "WelcomeLamp%d" % (i+1)
+			lantern.node.scale = Vector3(0.82,1.0,0.82)
+			lantern.light.omni_range = 2.3
+			_signals.append(lantern)
+	var flags := Post.Lights.lit(Post.Lights.page(today),rec.mask)
+	for i in 3:
+		var lantern: Dictionary = _signals[i]
+		lantern.node.visible = bool(flags & (1<<i))
+		Arch.set_lantern(lantern,i<rounds)
+		lantern.light.light_energy *= 0.55
 
 
 func _set_lanterns(lit: bool) -> void:

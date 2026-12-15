@@ -731,7 +731,7 @@ func _start_wave() -> void:
 	world.sync(before)
 	_show.play(world, rig, {"wave": rep}, player.global_position)
 	_show.finished.connect(_end_show)
-	_build_show_layer()
+	_build_show_layer(rep)
 
 
 ## 先持有界面再结算：第三轮致死也要演完这一轮，随后再切身死页。
@@ -751,7 +751,7 @@ func _start_round() -> void:
 	world.sync(Game.run)
 	_show.play(world, rig, rep)
 	_show.finished.connect(_end_show)
-	_build_show_layer()
+	_build_show_layer(rep)
 
 
 func _hold_show() -> void:
@@ -763,7 +763,7 @@ func _hold_show() -> void:
 	Game.hold_screen = true
 
 
-func _build_show_layer() -> void:
+func _build_show_layer(report: Dictionary) -> void:
 	UI.clear(_show_layer)
 	hud.visible = false
 	_tag_layer.visible = false
@@ -774,6 +774,12 @@ func _build_show_layer() -> void:
 	var p := Hud.panel(title)
 	_show_layer.add_child(p)
 	Hud.pin(p, Control.PRESET_CENTER_TOP, 30)
+	if report.has("arrival"):
+		world.sync_signals(Game.run)
+		var message := Hud.panel(Hud.title("接灯　"+str(report.arrival),20))
+		message.name = "Arrival"
+		_show_layer.add_child(message)
+		Hud.pin(message, Control.PRESET_CENTER_BOTTOM, 28)
 	var skip := Hud.button("跳过", func(): _show.skip(), false, "", 17)
 	skip.name = "SkipNightShow"
 	_show_layer.add_child(skip)

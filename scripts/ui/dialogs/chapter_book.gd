@@ -71,7 +71,7 @@ static func _page(sheet: VBoxContainer, which: int) -> void:
 	if page.route != "": headline.add_child(UI.tag(page.route,UI.JADE))
 	headline.add_child(UI.spacer())
 	var stats := []
-	for key in ["回信","街图","同行","公灶","归物"]:
+	for key in ["回信","街图","同行","公灶","归物","接灯"]:
 		if page.counts.has(key): stats.append("%s %d" % [key,page.counts[key]])
 	if not stats.is_empty(): headline.add_child(UI.label("　".join(stats),16,UI.GOLD))
 	if page.duration != "": headline.add_child(UI.label("本幕游玩　"+page.duration,16,UI.DAI))

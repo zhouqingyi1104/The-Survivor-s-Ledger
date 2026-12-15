@@ -10,6 +10,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
+const Lights = preload("res://scripts/core/night_lights.gd")
 const WindowWatch = preload("res://scripts/core/window_watch.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
 const Events = preload("res://scripts/core/events.gd")
@@ -446,6 +447,7 @@ static func resolve_wave(run: Dictionary) -> Dictionary:
 	run.wave_day = run.pday
 	Defense.start_night(run, wave)
 	var rep := Defense.next_round(run)
+	Lights.reach(run,rep)
 	if run.phase == "dead":
 		_interrupt_targeted_device(run)
 	if run.phase == "post":
@@ -463,6 +465,7 @@ static func nod_round(run: Dictionary) -> Dictionary:
 	if not in_night(run):
 		return {}
 	var rep := Defense.next_round(run)
+	Lights.reach(run,rep)
 	if run.phase == "dead":
 		_interrupt_targeted_device(run)
 	if int(rep.get("live_gate", 0)) > 0:
@@ -491,6 +494,7 @@ static func _close_night(run: Dictionary) -> void:
 	run.wave_report = rep
 	if run.phase == "post":
 		State.add_attr(run, "mood", -2)
+		Lights.settle(run,rep)
 
 
 static func ack_wave(run: Dictionary) -> void:
@@ -506,6 +510,7 @@ static func choose_policy(run: Dictionary, id: String) -> String:
 	var p: Dictionary = Data.table("waves").policies.get(id, {})
 	if p.is_empty():
 		return "没有这个方针。"
+	Lights.discard_draft(run)
 	run.night_policy = id
 	run.guard_spot = _spot_for(run, str(p.get("spot", "gate")))
 	run.plan_due = false
@@ -809,6 +814,7 @@ static func damage_raid_target(run: Dictionary, idx: int, plot_index := -1) -> D
 # ---------- 一天的开始 ----------
 
 static func begin_day(run: Dictionary) -> void:
+	Lights.discard_draft(run)
 	run.pday = int(run.pday) + 1
 	# 剧情跳日可越过宵禁；已查明的线索留到新一天可值守的夜晚。
 	if WindowWatch.stage(run) in ["inspected", "committed"]:
