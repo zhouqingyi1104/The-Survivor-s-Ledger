@@ -55,6 +55,13 @@ func _ready() -> void:
 	check(entered, "结果页缺少进入按钮")
 	check(not main.has_modal("save_import_result"), "进入后结果页没有关闭")
 	check(Game.screen == "pre" and str(Game.run.role) == "herbalist", "没有进入导入的备劫存档")
+	# 进入城里后实际绘制一帧，交回文件窗与备荒画面，再让音频完成收尾。
+	for i in 6: await get_tree().process_frame
+	check(main._screen.is_visible_in_tree() and main._screen.world.is_inside_tree(), "导入后的城市场景未显示")
+	check(not is_instance_valid(file_dialog) and not is_instance_valid(bad_dialog), "两个文件选择窗都应随导入结束释放")
+	main.queue_free()
+	await get_tree().process_frame
+	await get_tree().create_timer(0.15,true,false,true).timeout
 	print("[save_pack_ui] 失败 %d 处" % failures)
 	get_tree().quit(0 if failures == 0 else 1)
 
