@@ -32,6 +32,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v24：街图的勘路记号、在途勘记与运送工时。旧百日卷未登记，按已回的信开放。
 ## v25：公灶宴席的菜单、扣下的食材和回礼去处。旧存档沿用原配给，赶得上本期即可参加。
 ## v26：旧街归物的口信、名签及来回路程。旧百日卷可从当前日期回头认领。
+## v27：百日卷重访的门签只在出发时登记。旧档即使身在遗迹也不半途换题。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

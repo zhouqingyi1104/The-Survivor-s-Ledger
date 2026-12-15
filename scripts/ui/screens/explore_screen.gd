@@ -253,7 +253,9 @@ func _interact_feature(feature: String) -> void:
 		if str(res.get("blocked", "")) != "":
 			Game.toast.emit(str(res.blocked))
 			return
-		if str(res.get("text", "")) != "": Game.toast.emit(str(res.text))
+		# 门签的线索就在并排纸条里，只有突发事件抢走页面才另行提示。
+		if str(res.get("text","")) != "" and (_feature_blocked() or not Expedition.Slips.enabled(Game.run,str(Game.run.explore.get("point","")))):
+			Game.toast.emit(str(res.text))
 		if _feature_blocked() or not is_inside_tree() or Game.screen != "explore": return
 	_open_expedition("clue", idx)
 
@@ -270,8 +272,11 @@ func _expedition_panel(body: VBoxContainer, mode: String, idx: int) -> void:
 	if ex.is_empty():
 		body.add_child(UI.label("已离开此处。", 17))
 		return
-	var profile: Dictionary = Expedition.profile(str(ex.point))
+	var profile: Dictionary = Expedition.profile(str(ex.point),Game.run)
 	var progress: Dictionary = Expedition.state(Game.run)
+	if profile.has("slips"):
+		preload("res://scripts/ui/dialogs/gate_slips.gd").fill(body,profile,progress,mode,idx,_answer_expedition)
+		return
 	var clues: Array = profile.get("clues", [])
 	var found: Array = progress.get("clues", [])
 	var contents := UI.vbox(7)
@@ -800,13 +805,15 @@ func build_hud() -> void:
 	_budget_label = UI.label("距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0, Post.CURFEW_AT - Post.day_minute(run)), int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT)
 	v.add_child(_budget_label)
 	if not ex.get("only_investigate", false):
-		var profile: Dictionary = Expedition.profile(str(ex.point))
+		var profile: Dictionary = Expedition.profile(str(ex.point),run)
 		var progress: Dictionary = Expedition.state(run)
 		var found: Array = progress.get("clues", [])
 		var clue_count := 0
 		for known in found:
 			if bool(known): clue_count += 1
 		v.add_child(UI.wrap_line("探索 · %s：线索 %d/%d · %s" % [str(profile.get("title", "现场")), clue_count, profile.get("clues", []).size(), "通路已开" if progress.get("unlocked", false) else "通路待解"], 15, UI.GOLD, 300))
+		if profile.has("slips") and not progress.unlocked:
+			v.add_child(UI.wrap_line("本趟换签　·　"+profile.slips.title,15,UI.JADE,300))
 		var journal := UI.button("查看已发现线索", func(): _open_expedition("journal"))
 		journal.set_meta("expedition_journal", true)
 		v.add_child(journal)

@@ -2013,7 +2013,7 @@ static func _expedition_available(run: Dictionary) -> String:
 static func expedition_inspect(run: Dictionary, idx: int) -> Dictionary:
 	var err := _expedition_available(run)
 	if err != "": return {"blocked": err, "text": err}
-	var profile := Expedition.profile(str(run.explore.point))
+	var profile := Expedition.profile(str(run.explore.point),run)
 	if idx < 0 or idx >= profile.clues.size(): return {"blocked": "没有这条线索。", "text": "没有这条线索。"}
 	var s := Expedition.state(run)
 	if bool(s.clues[idx]): return {"text": str(profile.clues[idx].text)}
@@ -2114,7 +2114,7 @@ static func expedition_answer(run: Dictionary, choice_id: String) -> Dictionary:
 	var err := _expedition_available(run)
 	if err != "": return {"blocked": err, "text": err, "unlocked": false}
 	var pid := str(run.explore.point)
-	var profile := Expedition.profile(pid)
+	var profile := Expedition.profile(pid,run)
 	var s := Expedition.state(run)
 	if bool(s.unlocked): return {"text": "机关已经打开。", "unlocked": true}
 	if not bool(s.clues[0]) or not bool(s.clues[1]): return {"blocked": "先在现场找到两条线索。", "text": "先在现场找到两条线索。", "unlocked": false}
@@ -2125,8 +2125,15 @@ static func expedition_answer(run: Dictionary, choice_id: String) -> Dictionary:
 	err = _expedition_spend(run, int(profile.answer_minutes))
 	if err != "": return {"blocked": err, "text": err, "unlocked": false}
 	s.attempts = int(s.attempts) + 1
-	if Expedition.correct(pid, choice_id):
+	if Expedition.correct(pid,choice_id,run):
 		s.unlocked = true
+		if profile.has("slips"):
+			var relief := mini(Expedition.Slips.QUIET,int(run.explore.exposure)) if s.attempts == 1 else 0
+			run.explore.exposure = int(run.explore.exposure)-relief
+			var result := "%s合上了，通路已开。" % Expedition.Slips.STYLES[profile.slips.kind]
+			if relief > 0: result += "一次解开，阳气外泄减少 %d。" % relief
+			run.explore.notes.append(result)
+			return {"text":result,"unlocked":true,"relief":relief}
 		run.explore.notes.append("解开%s，通道打开。" % profile.title)
 		return {"text": "机关松开，通道打开了。", "unlocked": true}
 	var ex: Dictionary = run.explore

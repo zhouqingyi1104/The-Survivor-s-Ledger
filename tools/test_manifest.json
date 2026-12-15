@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "gate_slips",
+      "entry": "tests/gate_slips.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[gate_slips\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "gate_slips_ui",
+      "entry": "tests/gate_slips_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 400,
+      "success_regex": "(?m)^\\[gate_slips_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "chapter_book",
       "entry": "tests/chapter_book.gd",
       "kind": "script",

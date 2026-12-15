@@ -4,6 +4,7 @@ extends RefCounted
 const INSPECT_MINUTES := 5
 const ANSWER_MINUTES := 10
 const WRONG_EXPOSURE := 8
+const Slips = preload("res://scripts/core/gate_slips.gd")
 const SIGNATURES := {"rice_ruin": "米仓", "city_god": "供桌", "school": "藏书阁", "pharmacy_ruin": "药柜", "lumber": "木垛", "mortuary": "前厅棺木", "granary": "东仓", "taoist_temple": "丹房"}
 
 const PROFILES := {
@@ -19,12 +20,18 @@ const PROFILES := {
 const ANSWERS := {"rice_ruin": "west", "city_god": "water", "school": "know", "pharmacy_ruin": "ginseng", "lumber": "red", "mortuary": "west", "granary": "jia", "taoist_temple": "east"}
 
 
-static func profile(pid: String) -> Dictionary:
+static func profile(pid: String, run := {}) -> Dictionary:
 	if not PROFILES.has(pid): return {}
 	var p: Dictionary = PROFILES[pid].duplicate(true)
 	p["inspect_minutes"] = INSPECT_MINUTES
 	p["answer_minutes"] = ANSWER_MINUTES
 	p["wrong_exposure"] = WRONG_EXPOSURE
+	if Slips.enabled(run,pid):
+		var page := Slips.deal(pid,int(run.explore.revisit),int(run.seed))
+		p["slips"] = page
+		p.choices = page.choices
+		p.question = page.rule
+		for i in 2: p.clues[i].text = page.lines[i]
 	return p
 
 
@@ -50,7 +57,9 @@ static func state(run: Dictionary) -> Dictionary:
 	return s
 
 
-static func correct(pid: String, choice_id: String) -> bool:
+static func correct(pid: String, choice_id: String, run := {}) -> bool:
+	if Slips.enabled(run,pid):
+		return Slips.matches(Slips.deal(pid,int(run.explore.revisit),int(run.seed)),choice_id)
 	return ANSWERS.has(pid) and str(ANSWERS[pid]) == choice_id
 
 

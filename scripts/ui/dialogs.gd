@@ -676,6 +676,8 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 		if not case_file.is_empty():
 			info.add_child(UI.para("%s等你同行 · %s" % [case_file.person, case_file.route.spot], 16, UI.JADE))
 		var investigation_only := Explore.investigation_only(run, pid)
+		var door_tip := Post.Expedition.Slips.preview(run,pid)
+		if door_tip != "" and not investigation_only: head.add_child(UI.tag(door_tip,UI.GOLD))
 		var access := Post.Atlas.access(run, pid)
 		if access == "survey" and not investigation_only:
 			var names := []

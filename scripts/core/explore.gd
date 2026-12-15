@@ -111,6 +111,7 @@ static func begin(run: Dictionary, pid: String) -> void:
 	if not pid in run.points:
 		run.points[pid] = {"looted_until": 0, "visits": 0}
 	run.points[pid].visits = int(run.points[pid].visits) + 1
+	Expedition.Slips.mark(run,pid)
 
 
 static func _exposure_multiplier(run: Dictionary) -> float:
