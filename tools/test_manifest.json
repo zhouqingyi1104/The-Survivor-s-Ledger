@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "shared_meals_ui",
+      "entry": "tests/shared_meals_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 240,
+      "success_regex": "(?m)^\\[shared_meals_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "shared_meals",
+      "entry": "tests/shared_meals.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[shared_meals\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "reopening_campaign",
       "entry": "tests/reopening_campaign.gd",
       "kind": "script",

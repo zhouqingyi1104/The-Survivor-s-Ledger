@@ -25,8 +25,14 @@ static func _cook(body: VBoxContainer) -> void:
 	var stove := UI.hbox(8)
 	var fuel := UI.para("柴 %d 捆 · 木炭 %d 筐（没柴时一筐炭顶两捆）　庖厨 %d 级　每锅另加 %d 份" % [
 		Inv.count(run.home, "firewood"), Inv.count(run.home, "charcoal"), State.prof_level(run, "cook"),
-		Post.cook_servings(run, "congee") - int(Data.table("recipes").congee.out)], 16)
+		Post.cook_servings(run, "millet_cake") - int(Data.table("recipes").millet_cake.out)], 16)
+	if Post.Atlas.branch(run,"waterline") == "labor": fuel.text += "，白粥再加 1 份"
 	stove.add_child(UI.expand(fuel))
+	if not Post.Kitchen.current(run).is_empty():
+		var title := "公灶 · 摆席" if Post.Kitchen.available(run) else "公灶 · 旧席"
+		var table := UI.button(title,Dialogs.shared_meals)
+		table.set_meta("meal_open",true)
+		stove.add_child(table)
 	stove.add_child(UI.button("晒匾 · " + Post.Drying.summary(run), func(): UI.open_modal("drying", "灶边晒匾", _drying, true, 690)))
 	body.add_child(stove)
 	var recipes: Dictionary = Data.table("recipes")

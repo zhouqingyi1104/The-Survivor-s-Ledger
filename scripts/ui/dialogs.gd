@@ -115,6 +115,10 @@ func street_atlas() -> void:
 	preload("res://scripts/ui/dialogs/street_atlas.gd").open()
 
 
+func shared_meals() -> void:
+	preload("res://scripts/ui/dialogs/shared_meals.gd").open()
+
+
 ## 劫余录里的两处延后回调还要一个节点实例，所以这两个壳留在 Dialogs 上，内容在 Journal 里。
 func _journal_log_to_bottom() -> void:
 	Journal._journal_log_to_bottom()

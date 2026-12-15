@@ -40,7 +40,7 @@ func _initialize() -> void:
 	var old := sample(23, "write")
 	old.version = 22
 	var imported := packed(old)
-	check(imported.version == 24 and not imported.hundred_days.has("side_cases") and not imported.hundred_days.has("atlas"), "v22百日旧卷无需新开即可接案，不补授街图")
+	check(imported.version == 25 and not imported.hundred_days.has("side_cases") and not imported.hundred_days.has("atlas") and not imported.hundred_days.has("meals"), "v22百日旧卷无需新开即可接案，不补授街图和公灶")
 	check(Cases.view(imported, "borrowed_address").route.site == "school", "旧信选择让县学可查")
 	var early := sample(22, "mark")
 	check(Cases.view(early, "borrowed_address").is_empty(), "提前泄露来访")

@@ -15,6 +15,7 @@ const SEGS := ["晨", "午", "暮", "夜"]
 const OPEN_HOUR := 3     # 卯时开市
 const CURFEW_HOUR := 9   # 酉时宵禁
 const PRE_DAYS := 3
+const SAVE_VERSION := 25
 const STORY_DAYS := 20
 const CHRONICLE_DAYS := 100
 ## 过了首卷，霜冻与春汛按日历推移；无尽与旧卷沿用原天气表。
@@ -66,7 +67,7 @@ static func new_run(role_id: String, meta: Dictionary, seed_value: int, difficul
 	var hp_max: int = int(round(float(role_data.hp_max) * float(d.get("hp_mul", 1.0))))
 	var silver: int = int(round(float(role_data.silver) * float(d.get("silver_mul", 1.0))))
 	var run := {
-		"version": 24, "seed": seed_value, "rng_n": 0, "role": role_id, "talents": talents,
+		"version": SAVE_VERSION, "seed": seed_value, "rng_n": 0, "role": role_id, "talents": talents,
 		"cycle_inquiry": {},
 		"opening": {},
 		"identity": {},

@@ -3,7 +3,7 @@ extends RefCounted
 
 const TABLES := ["items", "shops", "facilities", "roles", "talents", "recipes", "crops",
 	"devices", "map_points", "waves", "weather", "omens", "wishes", "events", "clues",
-	"furniture", "difficulty", "challenge", "companions", "chores", "hundred_days", "side_cases", "street_atlas"]
+	"furniture", "difficulty", "challenge", "companions", "chores", "hundred_days", "side_cases", "street_atlas", "shared_meals"]
 
 static var _tables: Dictionary = {}
 

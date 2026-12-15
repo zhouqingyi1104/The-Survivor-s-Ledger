@@ -33,7 +33,7 @@ const Agenda = preload("res://scripts/core/agenda.gd")
 const SPEED_LABELS := ["Ⅱ", "▶", "▶▶", "▶▶▶"]
 ## 忙什么就放什么动作
 const WORK_ANIMS := {"cook": "Cook", "garden": "Crouch_Idle", "build": "Fixing_Kneeling", "repair": "Fixing_Kneeling",
-	"window_inspect": "Crouch_Idle", "window_guard": "Idle",
+	"window_inspect": "Crouch_Idle", "window_guard": "Idle", "shared_meal": "Cook",
 	"neighbor_wall": "Fixing_Kneeling", "fix_furniture": "Fixing_Kneeling", "furnish": "Fixing_Kneeling", "attic_build": "Fixing_Kneeling",
 	"expansion_build": "Fixing_Kneeling", "expansion_clear": "Crouch_Idle", "mend": "Fixing_Kneeling", "ward": "PickUp_Table",
 	"read": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "Water_Draw"}
@@ -53,6 +53,7 @@ const WORK_SOUNDS := {
 	"repair": ["creak", "hammer", 0.32], "neighbor_wall": ["creak", "hammer", 0.32], "read": ["book", "book", 1.2], "craft": ["book_place", "cloth", 0.8],
 	"water": ["water_draw", "", 0.0], "rest": ["cloth", "", 0.0], "travel": ["door_open", "", 0.0],
 	"street_run": ["book_place", "cloth", 1.1],
+	"shared_meal": ["pot", "knife", 0.45],
 }
 
 ## 这个界面上弹的窗用夜色（main.gd 看这个）
@@ -172,6 +173,8 @@ func sync_world() -> void:
 				spot = "gate" if Game.run.window_watch.side == "gate" else "broken_window"
 			elif job.get("kind") in ["case_work","street_run"]:
 				spot = "case_work"
+			elif job.get("kind") in ["cook","shared_meal"]:
+				spot = "stove"
 			if spot != "":
 				var info := _spot_info(spot)
 				if not info.is_empty():
@@ -502,7 +505,7 @@ func _work_sounds(run: Dictionary, delta: float) -> void:
 		_busy_beat = 0.0
 		if WORK_SOUNDS.has(kind) and WORK_SOUNDS[kind][0] != "":
 			Sfx.play(WORK_SOUNDS[kind][0], -3.0)
-		if kind == "cook":
+		if kind in ["cook","shared_meal"]:
 			Sfx.ambience("fire_loop", -6.0, 0.4)
 		_scene_audio(run)
 		return
@@ -538,7 +541,7 @@ func _scene_audio(run: Dictionary) -> void:
 	var music_db := -7.0 if fighting else -13.0
 	Sfx.music(track, music_db, 1.2 if fighting else 3.0)
 	Sfx.ambience("wind_loop", -8.0 if night else -15.0, 3.0)
-	var fire: bool = _busy_kind == "cook" or (bool(run.get("heated", false)) and night)
+	var fire: bool = _busy_kind in ["cook","shared_meal"] or (bool(run.get("heated", false)) and night)
 	Sfx.ambience("fire_loop", -9.0 if fire else null, 1.5)
 
 
@@ -612,12 +615,19 @@ func _tick_time(delta: float) -> void:
 func advance(mins: int) -> void:
 	var run: Dictionary = Game.run
 	var busy_before := Post.is_busy(run)
+	var meal_id := str(run.busy.data.id) if run.busy.get("kind") == "shared_meal" else ""
 	var clue := str(run.busy.data.clue) if run.busy.get("kind") == "window_inspect" else ""
 	var watched_before := Post.WindowWatch.stage(run)
 	var sleep_before: bool = run.sleeping
 	var hour_before := Post.clock(run) / 60
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
+	if meal_id != "" and Post.Kitchen.history(run).has(meal_id) and run.phase == "post":
+		Sfx.play("pot",-5.0)
+		if stop == "" and UI.host.modal_count() == 0:
+			preload("res://scripts/ui/dialogs/shared_meals.gd").archive()
+		else:
+			Game.toast.emit("公灶散席了。灶房里可看席间的后话。")
 	if clue != "" and clue in run.get("window_watch", {}).get("clues", []):
 		Game.toast.emit(Post.WindowWatch.CLUES[clue].found)
 	if watched_before in ["inspected", "committed"] and Post.WindowWatch.stage(run) == "resolved":
@@ -1877,8 +1887,16 @@ func _center_bottom(run: Dictionary) -> void:
 			"letter": lead += " · 等你回信"
 		var atlas := Hud.button(lead,Dialogs.street_atlas,false,"开街巷、画送货路，出力和出货能换来不同帮手。",15)
 		atlas.name = "StreetAtlasEntry"
-		v.add_child(atlas)
-		_live["atlas"] = atlas
+		var street := UI.hbox(6)
+		street.add_child(UI.expand(atlas))
+		if Post.Kitchen.available(run):
+			var until := Post.Kitchen.closes(run.pday)
+			var tip := "街坊带柴，自愿摆一桌。第 %d 日 18:00 收桌，错过也照领每日配给。" % until
+			var meals := Hud.button("公灶 · " + ("今日收桌" if until == run.pday else "摆席"),Dialogs.shared_meals,false,tip,15)
+			meals.name = "SharedMealEntry"
+			street.add_child(meals)
+		v.add_child(street)
+		_live["atlas"] = street
 	if not run.wish.is_empty():
 		var wish: Dictionary = Data.table("wishes")[run.wish.id]
 		var t := Hud.text(("【心愿·已了】" if run.wish.done else "【心愿】") + wish.text, 16, Hud.GREEN if run.wish.done else Color("#f0c674"), true)

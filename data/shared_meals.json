@@ -1,0 +1,202 @@
+[
+  {
+    "id": "empty_bowl",
+    "title": "多出来的碗",
+    "story": "罗篙端来四只碗，只落座三个人。他把最后一只摆到空凳子上。",
+    "guests": [
+      {"name":"桂娘","wants":"菜汤","gift":{"firewood":2}},
+      {"name":"石榴","wants":"软菜","gift":{"lamp_oil":1}},
+      {"name":"罗篙","wants":"饱汤","gift":{"wood":1}}
+    ],
+    "result": "吃到一半，渡头响了两声哨。石榴把第四碗扣进藤篮，撒腿跑了。原来还有个轮值的人。",
+    "to": "渡头值夜的小棚"
+  },
+  {
+    "id": "two_tides",
+    "title": "两头的潮",
+    "story": "洪菱和罗篙各说各的潮时。陶婆听烦了，把两只筷子按在桌沿，让他们从两岸各划一次。",
+    "guests": [
+      {"name":"陶婆","wants":"软饱","gift":{"salve":1}},
+      {"name":"洪菱","wants":"饱汤","gift":{"firewood":3}},
+      {"name":"罗篙","wants":"软汤","gift":{"wood":1}}
+    ],
+    "result": "两双筷子在桌心撞了头。他俩记的都对，只差一段逆水的工夫。陶婆添了一根筷子，横架在两岸之间。",
+    "to": "南岸等船的病家"
+  },
+  {
+    "id": "left_shoe",
+    "title": "一只左鞋",
+    "story": "柳纫从船帮捡回一只左脚鞋。鞋底缝着两行字，沾水糊成了一团。",
+    "guests": [
+      {"name":"柳纫","wants":"菜汤","gift":{"wood":1}},
+      {"name":"许墨生","wants":"软汤","gift":{"charcoal":1}},
+      {"name":"石榴","wants":"菜饱","gift":{"lamp_oil":1}}
+    ],
+    "result": "石榴认出了自己拿针扎的点。鞋里写的是「北街找我」，北字被泡掉了两笔。",
+    "to": "北街收留过客的鞋铺"
+  },
+  {
+    "id": "night_ferry",
+    "title": "最后一班渡",
+    "story": "风顶着篷布响，洪菱要把今天最后一船的位置空给一位没到的客人。",
+    "guests": [
+      {"name":"桂娘","wants":"菜汤","gift":{"firewood":2}},
+      {"name":"洪菱","wants":"饱汤","avoid":"软","gift":{"plague_powder":1}},
+      {"name":"石榴","wants":"菜饱","gift":{"charcoal":1}}
+    ],
+    "result": "石榴从兜里摸出半张船票。另一半系在对岸的竹梢上。风一吹，谁都看得见渡船还在等人。",
+    "to": "渡口最后一班船",
+    "prior": "empty_bowl",
+    "echo": "守夜人提着你们那晚留下的藤篮来了，篮底压着一张没淋湿的船票。"
+  },
+  {
+    "id": "back_door",
+    "title": "药铺的后门",
+    "story": "回春堂前门挂了号，后门却总有人敲三下。柳纫说她认得这个声音。",
+    "guests": [
+      {"name":"孟九","wants":"菜饱","gift":{"wood":2}},
+      {"name":"柳纫","wants":"软菜","avoid":"汤","gift":{"lamp_oil":1}},
+      {"name":"陶婆","wants":"软饱","gift":{"salve":1}}
+    ],
+    "result": "送药的孩子推开门，比门槛高不了多少。柳纫把门环往下挪了两掌。",
+    "to": "来不及排号的后巷人家"
+  },
+  {
+    "id": "seam",
+    "title": "缝反的口袋",
+    "story": "药袋的口都缝在里头，孟九提着一袋倒了半天。柳纫也不替他解。",
+    "guests": [
+      {"name":"陶婆","wants":"软汤","gift":{"salt":1}},
+      {"name":"孟九","wants":"饱汤","avoid":"菜","gift":{"firewood":3}},
+      {"name":"柳纫","wants":"软饱","gift":{"wood":1}}
+    ],
+    "result": "孟九拿一只手顶住袋底，药正好滚进另一只手里。柳纫笑道，这是给包着胳膊的人缝的。",
+    "to": "医馆换药的小间"
+  },
+  {
+    "id": "small_script",
+    "title": "最小的一行字",
+    "story": "许墨生把药签写得越来越小。秋禾试着读了一遍，抓回来整整一篮草。",
+    "guests": [
+      {"name":"许墨生","wants":"软饱","avoid":"菜","gift":{"lamp_oil":2}},
+      {"name":"秋禾","wants":"软菜","gift":{"charcoal":1}},
+      {"name":"桂娘","wants":"菜饱","gift":{"firewood":2}}
+    ],
+    "result": "秋禾把三种草叶压在纸下拓了一遍。许墨生把那些小字全划了，明早就拿叶子对。",
+    "to": "城西采药人的歇脚处"
+  },
+  {
+    "id": "footsteps",
+    "title": "谁在外头走",
+    "story": "街静下来，医馆外总有一双脚来回走。陶婆端了碗站在门边听。",
+    "guests": [
+      {"name":"石榴","wants":"软菜","avoid":"汤","gift":{"wood":1}},
+      {"name":"陶婆","wants":"软汤","gift":{"plague_powder":1}},
+      {"name":"洪菱","wants":"饱汤","avoid":"软","gift":{"firewood":2}}
+    ],
+    "result": "门外的伤者正扶着墙练走路。石榴在墙根画了九个圈，每走到一个，就替他喊一声。",
+    "to": "回春堂的长廊",
+    "prior": "back_door",
+    "echo": "小个子送药人够得着新门环了。三声轻响过后，门外的脚步也停了。"
+  },
+  {
+    "id": "brick",
+    "title": "歪了一寸的砖",
+    "story": "孟九带来一块烧歪的砖，想换一顿饭。拿它垫桌腿，倒是刚刚好。",
+    "guests": [
+      {"name":"孟九","wants":"饱汤","avoid":"菜","gift":{"wood":2}},
+      {"name":"罗篙","wants":"软菜","avoid":"饱","gift":{"firewood":3}},
+      {"name":"柳纫","wants":"菜饱","gift":{"salt":1}}
+    ],
+    "result": "吃完谁都舍不得把桌子挪开。孟九抽出炭条，在砖边写了「公灶第一块」。",
+    "to": "窑口搭灶的棚子"
+  },
+  {
+    "id": "shadow",
+    "title": "照在墙上的鱼",
+    "story": "窑工说南墙漏水，墙上整夜都有鱼游过。桂娘提着空桶过去，什么也没接着。",
+    "guests": [
+      {"name":"桂娘","wants":"软汤","gift":{"firewood":3}},
+      {"name":"秋禾","wants":"软菜","avoid":"汤","gift":{"charcoal":1}},
+      {"name":"罗篙","wants":"菜饱","avoid":"软","gift":{"wood":2}}
+    ],
+    "result": "罗篙举高灯。屋瓦缺口映着河面，湿亮的鱼尾在墙上一扫就没了。秋禾替孩子们记下了看鱼的时辰。",
+    "to": "南墙下借住的几户人家"
+  },
+  {
+    "id": "bird_tile",
+    "title": "瓦上的爪印",
+    "story": "猫踩过没干的瓦，孟九说卖不出去。石榴把它们挑出来，按爪印大小摆了一排。",
+    "guests": [
+      {"name":"石榴","wants":"软汤","gift":{"lamp_oil":1}},
+      {"name":"孟九","wants":"菜饱","avoid":"软","gift":{"wood":2}},
+      {"name":"许墨生","wants":"软饱","avoid":"菜","gift":{"plague_powder":1}}
+    ],
+    "result": "许墨生买了最小的一片。他家猫走丢前，一只爪子总少印个趾头。石榴陪他沿着墙根往窑口找。",
+    "to": "给失主留信的小茶摊"
+  },
+  {
+    "id": "rain_song",
+    "title": "听雨的小间",
+    "story": "头炉新瓦落了第一场雨。三人各抱一块，争哪种响声最像小时候的家。",
+    "guests": [
+      {"name":"柳纫","wants":"软菜","gift":{"firewood":2}},
+      {"name":"许墨生","wants":"软饱","avoid":"菜","gift":{"charcoal":2}},
+      {"name":"陶婆","wants":"软汤","avoid":"饱","gift":{"salve":1}}
+    ],
+    "result": "三片瓦最后铺在同一间屋上。雨大雨小，屋里轮流响起三种声音。",
+    "to": "刚上好梁的公灶",
+    "prior": "brick",
+    "echo": "孟九把那块歪砖也砌进了墙。为了不磨掉上头的字，特意将它翻了个面。"
+  },
+  {
+    "id": "weights",
+    "title": "缺一两的秤",
+    "story": "开市头一天，九家铺子的秤都少一两。秋禾把秤砣摆上来，九只一模一样。",
+    "guests": [
+      {"name":"罗篙","wants":"饱汤","avoid":"菜","gift":{"wood":2}},
+      {"name":"秋禾","wants":"菜汤","avoid":"饱","gift":{"charcoal":1}},
+      {"name":"桂娘","wants":"软饱","gift":{"firewood":3}}
+    ],
+    "result": "桂娘解下秤钩上缠着的红布，九杆秤一齐平了。秋禾把布撕成九根，绑到摊头。",
+    "to": "新开张的菜市"
+  },
+  {
+    "id": "until_dusk",
+    "title": "只摆半天的摊",
+    "story": "柳纫的摊子午后就收。有人想买针，追着她走进了半条巷子。",
+    "guests": [
+      {"name":"洪菱","wants":"软汤","avoid":"饱","gift":{"lamp_oil":2}},
+      {"name":"许墨生","wants":"软饱","avoid":"菜","gift":{"salt":1}},
+      {"name":"柳纫","wants":"饱汤","avoid":"软","gift":{"wood":2}}
+    ],
+    "result": "巷里坐着七个学穿针的孩子。洪菱摘下船上的铜铃给他们，往后来客一摇，谁先穿好针谁看摊。",
+    "to": "教小徒弟的布铺"
+  },
+  {
+    "id": "blank_sign",
+    "title": "空着的招牌",
+    "story": "街上最后一块招牌一直空着。许墨生蘸足了墨，三个人却想出三种店名。",
+    "guests": [
+      {"name":"孟九","wants":"菜饱","avoid":"软","gift":{"wood":2}},
+      {"name":"陶婆","wants":"软汤","avoid":"饱","gift":{"plague_powder":1}},
+      {"name":"石榴","wants":"软饱","avoid":"汤","gift":{"firewood":3}}
+    ],
+    "result": "石榴把木板翻过来，请每个路过的人都按个手印。隔着半条街，也认得出自家的铺子。",
+    "to": "没有店名的那家铺子"
+  },
+  {
+    "id": "round_table",
+    "title": "把凳子往里挪",
+    "story": "灶边的长凳坐得满满当当。罗篙提来一只旧碗，说还有人没到。",
+    "guests": [
+      {"name":"罗篙","wants":"菜饱","avoid":"软","gift":{"firewood":3}},
+      {"name":"桂娘","wants":"软菜","avoid":"汤","gift":{"salve":1}},
+      {"name":"石榴","wants":"软汤","avoid":"菜","gift":{"lamp_oil":2}}
+    ],
+    "result": "轮值的人终于换了班。他没坐空位，先朝你招手。石榴把凳子往里挪了挪，说这回你也坐下吃。",
+    "to": "明日接班的街坊",
+    "prior": "weights",
+    "echo": "菜市九家摊主都带来了红布条，打了个结，给长凳缠上一副新坐垫。"
+  }
+]

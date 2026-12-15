@@ -80,6 +80,10 @@ func build() -> void:
 			var album := UI.button("重开 %d 街 · 回音" % atlas.open,preload("res://scripts/ui/dialogs/street_atlas.gd").history)
 			album.set_meta("street_history",true)
 			tail.add_child(album)
+		if not preload("res://scripts/core/street_kitchen.gd").history(run).is_empty():
+			var meals := UI.button("灶边旧席",Dialogs.shared_meals)
+			meals.set_meta("meal_archive",true)
+			tail.add_child(meals)
 		var settled := preload("res://scripts/core/side_cases.gd").list_cases(run).filter(func(entry): return entry.stage == "done")
 		if not settled.is_empty():
 			var latest: Dictionary = settled.back()

@@ -69,7 +69,7 @@ func _initialize() -> void:
 	var old := fixture(22)
 	old.version = 23
 	old = reload_save(old)
-	check(old.version == 24 and not old.hundred_days.has("atlas") and Atlas.phase(old, "ferry") == "offer", "旧档依回信开放，不追发成果")
+	check(old.version == 25 and not old.hundred_days.has("atlas") and not old.hundred_days.has("meals") and Atlas.phase(old, "ferry") == "offer", "旧档依回信开放，不追发成果")
 	old.erase("hundred_days")
 	check(Post.register_street(old, "ferry") != "" and Atlas.phase(old, "ferry") == "locked", "短篇与无尽不开放")
 	var early := fixture(5)

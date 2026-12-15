@@ -32,6 +32,7 @@ const Npcs = preload("res://scripts/core/npc_autonomy.gd")
 const Mainline = preload("res://scripts/core/mainline.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
+const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
 const Cycle = preload("res://scripts/core/cycle_inquiry.gd")
@@ -826,7 +827,7 @@ static func begin_day(run: Dictionary) -> void:
 	run.night_lines = []
 	run.event_result = ""
 	if run.get("hundred_days") is Dictionary and int(run.pday) > State.STORY_DAYS and not run.endless:
-		_street_supplies(run)
+		Kitchen.supply(run)
 	Ledger.draw_omens(run)
 	Ledger.pick_wish(run)
 	var w := State.weather(run)
@@ -835,34 +836,6 @@ static func begin_day(run: Dictionary) -> void:
 		State.note(run, line)
 	trade_refresh(run)
 	Agenda.build(run, agenda_offers(run))
-
-
-## 潮退后由街坊共用井灶。底粮留在家里，玩家仍需进食、补齐粮水与防务。
-static func _street_supplies(run: Dictionary) -> void:
-	var share := {"flatbread": 1, "water": 1, "firewood": 1}
-	if (int(run.pday) - 21) % 3 == 0:
-		share["rice"] = 2
-		share["wood"] = 1
-	if (int(run.pday) - 21) % 5 == 0:
-		match str(run.hundred_days.get("first_route", "")):
-			"escape": share["flatbread"] = 4
-			"ritual": share["talisman"] = 1
-			"hold": share["wood"] = int(share.get("wood", 0)) + 2
-		var neighbors := []
-		if SideCases.completed_choice(run, "raft_measure") == "mark_tare":
-			share["millet"] = 1
-			neighbors.append("渡口按实重拨的杂粮")
-		if SideCases.completed_choice(run, "mixed_seed") == "keep_seed":
-			share["radish"] = 1
-			neighbors.append("公畦头茬的萝卜")
-		if SideCases.completed_choice(run, "rain_spout") == "catch":
-			share.water += 1
-			neighbors.append("檐槽接下的清水")
-		if not neighbors.is_empty():
-			State.note(run, "这一趟还捎来了" + "、".join(neighbors) + "。")
-	if Atlas.branch(run, "market") == "stock": share.flatbread += 2
-	Inv.add_all(run.home, share)
-	State.note(run, "街坊从公灶分来%s，已送进自家储藏间。" % Data.describe_items(share))
 
 
 # ---------- 今日差事 ----------
@@ -930,6 +903,26 @@ static func street_shift(run: Dictionary, id: String) -> String:
 	var blocked_reason := street_shift_block(run, id)
 	if blocked_reason != "": return blocked_reason
 	ChronicleStory.begin_shift(run, id)
+	return ""
+
+
+static func meal_block(run: Dictionary, offer: Dictionary) -> String:
+	if offer.reason != "": return offer.reason
+	var err := can_act(run, int(offer.energy))
+	if err != "": return err
+	if Floors.current(run) != "courtyard": return "先回自家院里的灶房。"
+	if "stove" in run.broken: return "先修好灶台。"
+	if not run.fight.is_empty() or in_night(run) or day_minute(run) + int(offer.minutes) > DUSK_AT:
+		return "街坊要在 18:00 前吃完。少摆一盘，或改天再来。"
+	return ""
+
+
+static func share_meal(run: Dictionary, id: String, plates: Array, share: bool, confirmed: Dictionary) -> String:
+	var offer := Kitchen.plan(run,id,plates)
+	var err := meal_block(run,offer)
+	if err != "": return err
+	if confirmed != offer.spent: return "家里存货变了，回灶房再核对一遍用料。"
+	Kitchen.start(run,id,plates,share,offer)
 	return ""
 
 
@@ -1148,6 +1141,8 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 
 
 static func _cancel_work(run: Dictionary) -> void:
+	if run.busy.get("kind") == "shared_meal":
+		Kitchen.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "street_run":
 		Atlas.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "garden" and run.busy.get("data", {}).get("watered", false):
@@ -1211,6 +1206,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			SideCases.finish_work(run, data)
 		"street_run":
 			Atlas.finish(run, data)
+		"shared_meal":
+			Kitchen.finish(run, data)
 		"cycle_inquiry":
 			var result := Cycle.complete(run, data)
 			if result != "": Director.note_choice(run, "轮回调查 · 工作完成", result)
