@@ -164,7 +164,7 @@ static func _story(sheet: VBoxContainer, row: Dictionary, rec: Dictionary) -> vo
 		return
 	sheet.add_child(UI.para(row.after,18,UI.INK))
 	if rec.kept: sheet.add_child(UI.para(row.find,17,UI.DAI))
-	var reward := "心情 +%d　·　搜寻阅历 +2" % row.people.size()
+	var reward := "心神 +%d　·　搜寻阅历 +2" % row.people.size()
 	if rec.kept: reward += "　·　谢礼 "+Data.describe_items(row.gift)
 	sheet.add_child(UI.para(reward,16,UI.JADE))
 

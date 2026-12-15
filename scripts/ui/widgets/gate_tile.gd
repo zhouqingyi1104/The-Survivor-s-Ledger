@@ -37,7 +37,7 @@ func choice(page: Dictionary, index: int, group: ButtonGroup) -> void:
 	button_group = group
 	custom_minimum_size = Vector2(142,106)
 	var label := accessibility_name
-	accessibility_name = "第%d签　%s" % [index+1,label]
+	accessibility_name = "第 %d 签　%s" % [index+1,label]
 	tooltip_text = accessibility_name
 	set_meta("expedition_choice",item.id)
 	for signal_ref in [mouse_entered,mouse_exited,focus_entered,focus_exited]:

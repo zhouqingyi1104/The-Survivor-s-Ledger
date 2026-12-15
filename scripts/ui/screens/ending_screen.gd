@@ -53,7 +53,7 @@ func build() -> void:
 		var recap := UI.para("　".join(blocks),17,UI.DAI)
 		recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		page_box.add_child(recap)
-	var recap_button := UI.button("本世收支与守宅",_report)
+	var recap_button := UI.button("今世收支与守宅",_report)
 	recap_button.set_meta("ending_review",true)
 	links.add_child(recap_button)
 	page_box.add_child(links)
@@ -145,7 +145,7 @@ func _card(title: String, text: String, label: String, action: Callable) -> Cont
 
 
 func _report() -> void:
-	UI.open_modal("ending_report","本世收支与守宅",_report_page,true,804)
+	UI.open_modal("ending_report","今世收支与守宅",_report_page,true,804)
 
 
 func _report_page(body: VBoxContainer) -> void:
