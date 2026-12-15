@@ -6,6 +6,7 @@ const State = preload("res://scripts/core/state.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
+const Relief = preload("res://scripts/core/market_relief.gd")
 const LEG := 45
 const ASK := 15
 const ENERGY := 8
@@ -139,6 +140,7 @@ static func reopened(run: Dictionary) -> Dictionary:
 	var open := {}
 	for district in REOPEN:
 		if not Atlas.routes(run,district).is_empty(): open[REOPEN[district]] = district
+	for shop in Relief.reopened(run): open[shop] = Relief.PREFIX+shop
 	return open
 
 

@@ -4,13 +4,17 @@ const Story = preload("res://scripts/core/homecoming.gd")
 const Book = preload("res://scripts/core/chapter_book.gd")
 const ScrollArt = preload("res://scripts/ui/widgets/town_scroll.gd")
 const SHOPS = Story.Found.REOPEN
+const Cart = Story.Found.Relief
+const ReliefMenu = preload("res://scripts/ui/dialogs/market_relief.gd")
 const MEET := "market_reunion"
 const HOUSE := "house_story"
 var _synced := ""
 
 
 func _location() -> String:
-	return str(SHOPS.get(Story.record(Game.run).get("place","home"),"home"))
+	var place: String = Story.record(Game.run).get("place","home")
+	var stall := Cart.stall(Game.run,place)
+	return stall if stall!="" else str(SHOPS.get(place,"home"))
 
 
 func build_world() -> void:
@@ -60,7 +64,7 @@ func _leave() -> void:
 func go_to(shop: String) -> void:
 	if not is_inside_tree() or modal_open() or not Story.active(Game.run) or Game.screen!="homecoming": return
 	if skip_walk(shop): return
-	if shop!="home" and not SHOPS.values().has(shop):
+	if shop!="home" and not SHOPS.values().has(shop) and Cart.venue(Game.run,shop).is_empty():
 		Game.toast.emit("这家正忙。今天的约在左边那五处。")
 		return
 	if shop==_location():
@@ -73,7 +77,8 @@ func _arrived(_at: String) -> void:
 	if not is_inside_tree() or Game.screen!="homecoming" or _target=="": return
 	var shop := _target
 	_target = ""
-	var id := "home" if shop=="home" else str(SHOPS.find_key(shop))
+	var id := "home"
+	if shop!="home": id = Cart.PREFIX+shop if Cart.rows().has(shop) else str(SHOPS.find_key(shop))
 	var from: String = Story.record(Game.run).place
 	if Game.act(Story.arrive.bind(Game.run,from,id))!="": return
 	_talk(shop)
@@ -82,6 +87,10 @@ func _arrived(_at: String) -> void:
 func _talk(shop: String) -> void:
 	if shop=="home":
 		_album()
+		return
+	if Cart.rows().has(shop) and shop==_location():
+		Sfx.play("book_place",-9.0)
+		UI.open_modal(MEET,Cart.name_of(shop)+" · 菜车旧事",ReliefMenu.visit.bind(shop),true,580)
 		return
 	var id: String = SHOPS.find_key(shop)
 	if id=="" or shop!=_location(): return
@@ -187,6 +196,15 @@ func _album_page(body: VBoxContainer) -> void:
 	body.add_child(UI.para(Story.welcome(run),18,UI.INK))
 	if rec.heard.size()==SHOPS.size():
 		body.add_child(UI.para("石榴拿松木片垫稳水瓢，灯芯插进瓢里。饼和一把新谷放在旁边。她抬头问，今年这一天，往后能不能就叫回家节。",17,UI.JADE))
+	var stalls := Cart.reopened(run)
+	if not stalls.is_empty():
+		var venues := UI.hbox(8)
+		venues.add_child(UI.label("新招牌",17,UI.GOLD))
+		for shop in stalls:
+			var stall := UI.button(Cart.venue(run,shop).sign,_visit_stall.bind(shop))
+			stall.set_meta("visit_stall",shop)
+			venues.add_child(UI.expand(stall))
+		body.add_child(venues)
 	var bottom := UI.hbox()
 	bottom.add_child(UI.button("继续逛街",UI.close_modal.bind(HOUSE)))
 	bottom.add_child(UI.spacer())
@@ -196,6 +214,11 @@ func _album_page(body: VBoxContainer) -> void:
 	back.name = "ReturnFromAlbum"
 	bottom.add_child(back)
 	body.add_child(bottom)
+
+
+func _visit_stall(shop: String) -> void:
+	UI.close_modal(HOUSE)
+	go_to(shop)
 
 
 func build_hud() -> void:

@@ -105,6 +105,8 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 	var lines := ["回过 %d 封信" % Book.Story.journal(run).size()]
 	if atlas.routes > 0: lines.append("走通 %d 条街，送达 %d 趟" % [atlas.open,atlas.routes])
 	if meals.tables > 0: lines.append("为街坊摆了 %d 桌" % meals.tables)
+	var opened := Book.Found.Relief.reopened(run)
+	if not opened.is_empty(): lines.append("菜车帮 %d 家开张"%opened.size())
 	if lost.tags > 0: lines.append("交还 %d 件旧物" % lost.tags)
 	if lit.nights > 0: lines.append("%d 夜接回 %d 户" % [lit.nights,lit.houses])
 	if patrol.people > 0: lines.append("领 %d 人出雾巷" % patrol.people)
@@ -124,8 +126,8 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 		var album := UI.button("重开 %d 街 · 回音" % atlas.open,preload("res://scripts/ui/dialogs/street_atlas.gd").history)
 		album.set_meta("street_history",true)
 		links.add_child(album)
-	if meals.tables > 0:
-		var old_meals := UI.button("灶边旧席",Dialogs.shared_meals)
+	if meals.tables > 0 or not Book.Found.Relief.book(run).is_empty():
+		var old_meals := UI.button("灶边旧席" if meals.tables>0 else "菜车旧事",Dialogs.shared_meals)
 		old_meals.set_meta("meal_archive",true)
 		links.add_child(old_meals)
 	if not Book.Found.records(run).is_empty():

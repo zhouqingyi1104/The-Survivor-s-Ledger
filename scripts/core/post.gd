@@ -35,6 +35,7 @@ const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
+const Relief = Found.Relief
 const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
@@ -960,6 +961,24 @@ static func visit_old_street(run: Dictionary, id: String, day: int) -> String:
 	var err := old_street_block(run,id)
 	if err != "": return err
 	Found.depart(run,id)
+	return ""
+
+
+static func relief_block(run: Dictionary, offer: Dictionary) -> String:
+	if offer.reason!="": return offer.reason
+	var err := can_act(run,0)
+	if err!="": return err
+	if Floors.current(run)!="courtyard": return "先回自家院里。"
+	if not run.fight.is_empty() or in_night(run) or day_minute(run)>=DUSK_AT: return "菜车只在 18:00 前来。"
+	return ""
+
+
+static func send_relief(run: Dictionary, shop: String, method: String, confirmed: Dictionary) -> String:
+	var offer := Relief.quote(run,shop,method)
+	var err := relief_block(run,offer)
+	if err!="": return err
+	if confirmed!=offer: return "菜车的安排有变，再看一眼用料和去处。"
+	Relief.dispatch(run,offer)
 	return ""
 
 

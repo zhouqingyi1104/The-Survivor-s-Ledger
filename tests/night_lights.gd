@@ -193,7 +193,7 @@ func _boundaries() -> void:
 	old.version = 27
 	# 未带接灯字段的旧卷不补发物资和灯图。
 	old = _reload(old,"旧卷")
-	check(old.version == 31 and not old.hundred_days.has("homecoming") and not old.hundred_days.has("lights"),"兼容旧卷")
+	check(old.version == 32 and not old.hundred_days.has("homecoming") and not old.hundred_days.has("lights"),"兼容旧卷")
 	var early := evening(24)
 	var seen := early.duplicate(true)
 	check(not Light.accessible(early,26) and Light.draft(early,26,3)!="" and early==seen,"望楼外看不到后夜")

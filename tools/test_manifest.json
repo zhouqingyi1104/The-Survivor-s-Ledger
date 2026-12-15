@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "market_relief",
+      "entry": "tests/market_relief.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[market_relief\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "market_relief_ui",
+      "entry": "tests/market_relief_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[market_relief_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "sky_lifetime_ui",
       "entry": "tests/sky_lifetime_ui.tscn",
       "kind": "scene",

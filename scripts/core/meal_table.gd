@@ -74,9 +74,12 @@ static func required(plates: Array) -> Dictionary:
 
 ## 同一个配料顺序给预览和开工。糯米、熟菜及其他高值储备不参与自动替换。
 static func pantry(home: Dictionary, plates: Array) -> Dictionary:
+	return ingredients(home,required(plates))
+
+
+static func ingredients(home: Dictionary, need: Dictionary) -> Dictionary:
 	var cost := {}
 	var missing := {}
-	var need := required(plates)
 	for group in GROUPS:
 		var remaining := int(need.get(group,0))
 		for item in GROUPS[group]:

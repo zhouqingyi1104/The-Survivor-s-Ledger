@@ -9,6 +9,7 @@ const Defense = preload("res://scripts/core/defense.gd")
 const Atlas = Book.Atlas
 const Kitchen = Book.Kitchen
 const Found = Book.Found
+const Cart = Post.Relief
 const Patrol = Book.Patrol
 const Light = Book.Light
 const Cases = Book.Cases
@@ -172,6 +173,7 @@ static func options(run: Dictionary) -> Array:
 		_cases(run,notes)
 		_streets(run,notes,minute)
 		_visits(run,notes)
+		_relief(run,notes)
 		if Kitchen.available(run) and "stove" not in run.broken and State.attr(run,"energy")>=2 and minute+Kitchen.Table.cook_minutes(1)<=Post.DUSK_AT:
 			var current := Kitchen.current(run)
 			var until := Kitchen.closes(run.pday)
@@ -179,3 +181,12 @@ static func options(run: Dictionary) -> Array:
 				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
 	notes.sort_custom(func(a,b): return a.score>b.score)
 	return notes
+
+
+static func _relief(run: Dictionary, notes: Array) -> void:
+	if Cart.tickets(run)<=0 or Cart.used_today(run): return
+	if Cart.Inv.total(run.home,Cart.Table.GROUPS.veg)<16: return
+	var shop := Cart.preferred(run)
+	if Post.relief_block(run,Cart.quote(run,shop,"basket"))!="": return
+	var next := "接着送到%s，省三份菜。"%Cart.name_of(shop) if Cart.helper(run)!="" else "先挑一家帮忙，送三回就能开张。"
+	notes.append(_note("relief",shop,67,"公灶 · 菜车接力","菜车还剩 %d 趟。%s"%[Cart.tickets(run),next],"看菜车"))

@@ -5,6 +5,7 @@ const Data = preload("res://scripts/core/data.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const Board = preload("res://scripts/ui/widgets/meal_board.gd")
+const ReliefMenu = preload("res://scripts/ui/dialogs/market_relief.gd")
 
 
 static func open() -> void:
@@ -23,6 +24,7 @@ static func _fill(body: VBoxContainer) -> void:
 	var head := UI.hbox(8)
 	head.add_child(UI.heading("%02d　%s" % [Kitchen.period(run.pday)+1,seating.title],22,UI.GOLD))
 	head.add_child(UI.spacer())
+	ReliefMenu.add_link(head)
 	head.add_child(UI.label("第 %d 日　·　最晚第 %d 日 18:00 收桌" % [run.pday,Kitchen.closes(run.pday)],16))
 	if not Kitchen.history(run).is_empty():
 		var saved := UI.button("翻看旧席",archive)
@@ -50,14 +52,20 @@ static func _start(id: String, plates: Array, share: bool, cost: Dictionary) -> 
 
 
 static func archive() -> void:
-	if Kitchen.history(Game.run).is_empty(): return
+	if Kitchen.history(Game.run).is_empty():
+		if not Post.Relief.book(Game.run).is_empty(): ReliefMenu.open()
+		return
 	UI.open_modal("meal_history","灶边旧席",_history,true,858)
 
 
 static func _history(body: VBoxContainer) -> void:
 	var run := Game.run
 	var info := Kitchen.summary(run)
-	body.add_child(UI.heading("共开 %d 桌　·　三盘合口 %d　·　转赠 %d" % [info.tables,info.full,info.shared],21,UI.GOLD))
+	var header := UI.hbox()
+	header.add_child(UI.heading("共开 %d 桌　·　三盘合口 %d　·　转赠 %d" % [info.tables,info.full,info.shared],21,UI.GOLD))
+	header.add_child(UI.spacer())
+	ReliefMenu.add_link(header)
+	body.add_child(header)
 	if run.phase == "ending":
 		body.add_child(UI.para(Kitchen.epilogue(run),17))
 	if not info.given.is_empty(): body.add_child(UI.para("捎给街坊　" + Data.describe_items(info.given),16,UI.JADE))

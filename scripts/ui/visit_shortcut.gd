@@ -18,6 +18,7 @@ static func open(kind: String, id: String) -> void:
 		"goods": Goods.open(id)
 		"patrol": Lanes.open(id)
 		"meal": Dialogs.shared_meals()
+		"relief": preload("res://scripts/ui/dialogs/market_relief.gd").open(id)
 		"story": Dialogs.mainline()
 		"stock": Dialogs.inventory()
 		"agenda": Dialogs.agenda()

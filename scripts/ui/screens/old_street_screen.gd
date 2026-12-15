@@ -94,6 +94,10 @@ func _on_arrived(_unused: String) -> void:
 
 
 func _district(body: VBoxContainer, id: String) -> void:
+	var stall := Found.Relief.stall(Game.run,id)
+	if stall!="":
+		preload("res://scripts/ui/dialogs/market_relief.gd").visit(body,stall)
+		return
 	var district: Dictionary = Found.Atlas.districts()[id]
 	var branch := Found.Atlas.branch(Game.run,id)
 	body.add_child(UI.heading("%s已通　·　走过 %d 条货路" % [district.title,Found.Atlas.routes(Game.run,id).size()],21,UI.GOLD))
@@ -115,8 +119,12 @@ func _statement(body: VBoxContainer, index: int, learned: bool) -> void:
 	body.add_child(UI.tag("已收入归物单　·　记一刻" if learned else "重听证词　·　不另记时",UI.JADE))
 	body.add_child(UI.para(Found.Logic.testimony(_row,entry.rule),20,UI.DAI))
 	if _opened.has(entry.shop):
-		var district: Dictionary = Found.Atlas.districts()[_opened[entry.shop]]
-		body.add_child(UI.para(district.title+"的路通了，铺子终于又开门了。",16))
+		var venue := Found.Relief.venue(Game.run,entry.shop)
+		if venue.is_empty():
+			var district: Dictionary = Found.Atlas.districts()[_opened[entry.shop]]
+			body.add_child(UI.para(district.title+"的路通了，铺子终于又开门了。",16))
+		else:
+			body.add_child(UI.para("门上多了一块新招牌，写着「"+venue.sign+"」。",16,UI.JADE))
 	var done: bool = rec.heard.size() == _row.witnesses.size()
 	body.add_child(UI.para("证词都在手上了。对着物件，替他们把名签放回去。" if done else "还差 %d 句。到别家再问问，随时可以翻看归物单。" % (_row.witnesses.size()-rec.heard.size()),16))
 	body.add_child(UI.sep())

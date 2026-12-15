@@ -48,14 +48,15 @@ static func keeper(run: Dictionary) -> String:
 	return str(record(run).get("keeper",""))
 
 
-static func _valid_path(rec: Dictionary) -> bool:
+static func _valid_path(run: Dictionary, rec: Dictionary) -> bool:
 	if rec.size()!=4 or not rec.get("out") is bool or not rec.get("heard") is Array: return false
 	if rec.heard.size()>rows().size(): return false
 	var seen := {}
 	for id in rec.heard:
 		if not id is String or id not in rows() or seen.has(id): return false
 		seen[id] = true
-	if not rec.get("place") is String or (rec.place!="home" and rec.place not in seen): return false
+	if not rec.get("place") is String: return false
+	if rec.place!="home" and rec.place not in seen and Found.Relief.stall(run,rec.place)=="": return false
 	if not rec.get("keeper") is String or (rec.keeper!="" and rec.keeper not in seen): return false
 	return true
 
@@ -64,7 +65,7 @@ static func valid_saved(run: Dictionary) -> bool:
 	var h = run.get("hundred_days")
 	if not h is Dictionary or not h.has("homecoming"): return true
 	if int(run.get("version",0))<30: return false
-	if not available(run) or not h.homecoming is Dictionary or not _valid_path(h.homecoming): return false
+	if not available(run) or not h.homecoming is Dictionary or not _valid_path(run,h.homecoming): return false
 	var id := keeper(run)
 	var ending := _ending(run)
 	if id=="": return ending.get("title")=="百日之后"
@@ -96,6 +97,9 @@ static func page(run: Dictionary, id: String) -> Dictionary:
 
 static func speakers(run: Dictionary) -> Dictionary:
 	var list := {}
+	for shop in Found.Relief.reopened(run):
+		var venue := Found.Relief.venue(run,shop)
+		list[shop] = {"person":Found.Relief.rows()[shop].person,"heard":true,"sign":venue.sign}
 	for id in rows():
 		var scene := page(run,id)
 		if scene.is_empty(): continue
@@ -114,10 +118,10 @@ static func open(run: Dictionary) -> String:
 
 static func arrive(run: Dictionary, from: String, id: String) -> String:
 	if not active(run) or record(run).place!=from: return "已经换了地方。"
-	if id!="home" and not rows().has(id): return "这里无人相约。"
+	if id!="home" and not rows().has(id) and Found.Relief.stall(run,id)=="": return "这里无人相约。"
 	var rec := record(run)
 	rec.place = id
-	if id!="home" and id not in rec.heard: rec.heard.append(id)
+	if rows().has(id) and id not in rec.heard: rec.heard.append(id)
 	return ""
 
 
