@@ -1,0 +1,84 @@
+extends SceneTree
+## 实习时不能借用当前局。重新开一本手册，上一桌的摆法、名签和银两都要消失。
+const Book = preload("res://scripts/core/handbook.gd")
+const Data = preload("res://scripts/core/data.gd")
+var checks := 0
+var failures := 0
+
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if ok: return
+	failures += 1
+	push_error(label)
+
+
+func _initialize() -> void:
+	Data.ensure()
+	for id in Book.TITLES:
+		check(Book.GOALS.has(id) and Book.LESSONS.has(id) and not Book.GOALS[id].is_empty(),id)
+	var a := Book.new("cart")
+	var b := Book.new("cart")
+	var before: Dictionary = b.run.duplicate(true)
+	a.take("rice")
+	check(a.message!="" and a.run.cart.is_empty(),"在家买不到米")
+	a.take("rice_shop")
+	for i in 3: a.take("rice")
+	a.take("grocery")
+	a.take("firewood")
+	check(Book.Pre.cart_weight(a.run)==Book.Pre.capacity(a.run),"满车")
+	var now := a.run.duplicate(true)
+	a.take("firewood")
+	check(a.message.contains("回家") and now==a.run,"超载未扣钱")
+	a.take("home")
+	check(not a.unpacked() and a.cart_hint().contains("杂货"),"分两趟拉货")
+	a.take("grocery")
+	for i in 2: a.take("firewood")
+	a.take("home")
+	check(a.unpacked(),"分两次入库")
+	check(before==b.run,"另一册未变")
+	var heavy := Book.new("cart")
+	heavy.take("grocery")
+	for i in 6: heavy.take("firewood")
+	check(Book.Pre.cart_weight(heavy.run)==30 and heavy.cart_hint().contains("回家"),"余五斤不可再添一斗米")
+	for action in ["rice_shop","rice","rice","grocery","firewood","firewood","firewood"]:
+		b.take(action)
+		check(b.message=="" and not b.unpacked(),"上车还没入仓 "+action)
+	b.take("home")
+	check(b.unpacked() and b.run.cart.is_empty(),"一趟办齐")
+	var repair := Book.new("repair")
+	before = repair.run.duplicate(true)
+	for where in ["wall","door","window","door","window"]:
+		repair.mend(where)
+		check(repair.before.enter>0 and (repair.after.enter==0)==(where=="window"),"试补 "+where)
+		check(repair.run==before,"补过再试仍从头算")
+	var route := Book.Route.new(Book.JOB)
+	var path := route.solve([route.start],true)
+	check(route.inspect(path).complete and route.inspect(path).bonus and route.inspect(path).key,"九步能捎")
+	check(not route.inspect([0,1,2,7]).valid,"不能跨格跳过钥匙")
+	var cook := Book.new("meal")
+	check(not cook.din().full,"空盘不能入座")
+	for i in 3:
+		var suggest := Book.Table.suggest(Book.GUESTS,cook.plates,Book.PANTRY)
+		check(suggest.has("slot") and cook.meal_hint()!="","能提示下一盘")
+		Book.Table.place(cook.plates,suggest.slot,suggest.dish)
+	check(cook.din().full and cook.din().reason=="","能用练习桌食材让三人吃好")
+	check(Book.new("meal").plates==["","",""],"合上再开是空桌")
+	var page := Book.new("claim")
+	var solution := Book.Claim.possibilities(Book.LOST,Book.HEARD)
+	check(solution==[[1,2,0]] and page.note().hint!="","两人证词只给一组正确名签")
+	for heard in [[0],[1]]: check(Book.Claim.possibilities(Book.LOST,heard).size()>1,"不能缺线索")
+	page.order = [0,1,2]
+	check(page.note().reason!="" and page.note().remaining==0,"错签会矛盾")
+	page.order = [1,2,0]
+	check(page.note().reason=="","交还")
+	var light := Book.Light.new(Book.LAMPS.rows)
+	check(light.solution()==3 and light.trace(0).lit!=7,"练习灯图需转两面")
+	var mask := 0
+	for i in 2:
+		var next := light.hint(mask)
+		check(light.slots.has(next),"只提示在光路上的镜子")
+		mask = light.turn(mask,next)
+	check(light.trace(mask).lit==7,"三户有光")
+	print("[handbook] %d checks, %d failures" % [checks,failures])
+	quit(int(failures>0))

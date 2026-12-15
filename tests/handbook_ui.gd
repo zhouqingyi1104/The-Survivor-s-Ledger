@@ -1,0 +1,159 @@
+extends "res://tests/side_case_field_ui.gd"
+## 从标题打开整册，按实机控件逐题犯错、纠正，再从一局里打开。要能回到原窗口的同一控件。
+const Lesson = preload("res://scripts/ui/widgets/lesson.gd")
+const PreviewDialog = preload("res://scripts/ui/dialogs/night_preview.gd")
+var guide
+
+
+func _ready() -> void:
+	Game.no_save = true
+	Game.meta = State.new_meta()
+	Game.speed = 0
+	StoryDirector.set_process(false)
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await frames(8)
+	await _from_title()
+	if not failed: await _in_game()
+	main.queue_free()
+	await frames(6)
+	print("[handbook_ui] %d checks, %d failures" % [checks,int(failed)])
+	get_tree().quit(int(failed))
+
+
+func _take(id: String) -> void:
+	var path := OS.get_environment("JY_TEST_SHOTS")
+	if path.is_empty(): return
+	await RenderingServer.frame_post_draw
+	check(get_viewport().get_texture().get_image().save_png(path.path_join("handbook-"+id+".png"))==OK,"保存手册"+id)
+
+
+func _fit(id: String) -> bool:
+	if not check(main.has_modal("manual"),"已打开手册 "+id): return false
+	guide = main._modals.manual.find_child("Handbook",true,false)
+	if not check(guide!=null and guide._active==id and guide._tabs[id].button_pressed,"翻到 "+id): return false
+	var view := get_viewport().get_visible_rect()
+	for b in guide.find_children("*","Button",true,false):
+		if not b.is_visible_in_tree(): continue
+		if not check(view.encloses(b.get_global_rect()),"屏外按钮 %s %s"%[b.text,b.get_global_rect()]): return false
+	return check(view.encloses(guide.get_global_rect()),"手册全部可见 "+id+str(guide.get_global_rect()))
+
+
+func _lesson() -> Lesson:
+	return guide._pages.get_child(0)
+
+
+func _do(ids: Array, tag := "practice") -> void:
+	for id in ids:
+		if failed: return
+		await click(button_named("manual",tag,str(id)))
+
+
+func _from_title() -> void:
+	var entry: Button
+	for b in main._screen.find_children("*","Button",true,false):
+		if b.text=="玩法说明": entry = b
+	await click(entry)
+	if not _fit("start"): return
+	await _take("00-start")
+	await _do(["day"],"lesson")
+	if not _fit("day"): return
+	await _take("01-day")
+	await _do(["keys"],"lesson")
+	if not _fit("keys"): return
+	await _take("02-keys")
+	await _do(["cart"],"lesson")
+	if not _fit("cart"): return
+	await _do(["rice_shop","rice","rice","rice","grocery","firewood","firewood"])
+	if not check(not _lesson().done and _lesson()._status.text.contains("回家"),"超载时提示回家"): return
+	await _take("03-full")
+	await _do(["reset","rice_shop","rice","rice","grocery","firewood","firewood","firewood"])
+	if not check(not _lesson().done and _lesson()._next.disabled,"还没卸车"): return
+	await _do(["home"])
+	if not check(_lesson().done,"回家入仓"): return
+	await _take("04-home")
+	await _do(["next"])
+	if not _fit("repair"): return
+	await _do(["repair_door"])
+	if not check(not _lesson().done and _lesson().book.after.enter>0,"试补错位置"): return
+	await _take("05-work")
+	await _do(["repair_window","next"])
+	if not _fit("route"): return
+	await _do(["hint"])
+	await _do([1,2,3,7,11,10,9,8,12],"street_cell")
+	if not check(_lesson().done and _lesson().board.status.bonus,"九步连线带回捎货"): return
+	await _take("06-route")
+	await _do(["next"])
+	if not _fit("meal"): return
+	await _do(["serve_porridge","serve_rice","serve_roll"])
+	if not check(not _lesson().done,"挑夫没吃饱"): return
+	await _do([1],"meal_slot")
+	await _do(["serve_soup"])
+	await _do([2],"meal_slot")
+	await _do(["serve_cake"])
+	if not check(_lesson().done,"三人都喜欢"): return
+	await _take("07-meal")
+	await _do(["next"])
+	if not _fit("claim"): return
+	await _do(["who_0","item_0","item_1","item_2"])
+	if not check(not _lesson().done and _lesson().book.note().remaining==0,"名签放错有矛盾"): return
+	await _take("08-wrong")
+	await _do(["reset","who_1","item_0","who_2","item_1","who_0","item_2","next"])
+	if not _fit("light"): return
+	await _do(["hint"])
+	if not check(_lesson().board.marked==6,"先看第一面薄镜"): return
+	await _do([6,16],"mirror")
+	if not check(_lesson().done and guide._seen.size()==6,"六个练习都能做完"): return
+	await _take("09-lights")
+	await _do(["next"])
+	if not _fit("start"): return
+	await key(KEY_ESCAPE)
+	check(main.modal_count()==0 and entry.has_focus(),"合上回到标题入口")
+
+
+func _in_game() -> void:
+	Game.run = State.new_run("scholar",Game.meta,5000,"normal",[],[],[],true)
+	Pre.start_disaster(Game.run)
+	Neighbor.state(Game.run).stage = "closed"
+	Director.state(Game.run).enabled = false
+	Game.run.pday = 20
+	Game.run.t = 19*Post.DAY+150
+	Post.ensure_agenda(Game.run)
+	Game.go("post")
+	await frames(12)
+	Dialogs.journal()
+	await frames()
+	var before := Game.run.duplicate(true)
+	var records := Game.snapshots.duplicate(true)
+	var meta := Game.meta.duplicate(true)
+	var entry := button_named("journal","handbook_entry","journal")
+	await click(entry)
+	if not _fit("start"): return
+	check(guide._seen.is_empty(),"上次练习没有记进卷里")
+	await _do(["claim"],"lesson")
+	await _do(["item_0","item_1"])
+	await _take("10-dark")
+	await key(KEY_ESCAPE)
+	if not check(main.has_modal("journal") and entry.has_focus(),"返回劫余录"): return
+	if not check(Game.run==before and Game.meta==meta and records==Game.snapshots,"练习不改动原局、传承和回溯"): return
+	await key(KEY_ESCAPE)
+	Dialogs.settings(true)
+	await frames()
+	await click(button_named("settings","handbook_entry","settings"))
+	if not _fit("start"): return
+	await key(KEY_ESCAPE)
+	if not check(main.has_modal("settings"),"返回设置"): return
+	await key(KEY_ESCAPE)
+	PreviewDialog.open()
+	await frames()
+	await _take("11-preview")
+	entry = button_named("night_preview","handbook_entry","repair")
+	before = Game.run.duplicate(true)
+	await click(entry)
+	if not _fit("repair"): return
+	await _do(["repair_door","hint","repair_window"])
+	if not check(_lesson().done,"局内试修成功"): return
+	await _take("12-repair")
+	await key(KEY_ESCAPE)
+	check(main.has_modal("night_preview") and entry.has_focus() and not main.has_modal("manual"),"回到原推演")
+	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"守夜练习也与正式局隔离")

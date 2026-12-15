@@ -130,6 +130,9 @@ static func _fill_journal_now(page: VBoxContainer) -> void:
 	var entries := UI.grid(2, 8, 6)
 	preload("res://scripts/ui/first_steps_card.gd").journal_entry(entries)
 	if run.get("hundred_days") is Dictionary:
+		var handbook := UI.button("劫余手册 · 规则与练习",Dialogs.manual)
+		handbook.set_meta("handbook_entry","journal")
+		entries.add_child(UI.expand(handbook))
 		if preload("res://scripts/core/chapter_book.gd").current(run) >= 0:
 			var album := UI.button("临川长卷 · 翻五幕回音",Dialogs.chapter_book)
 			album.set_meta("chapter_book","journal")

@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "handbook",
+      "entry": "tests/handbook.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[handbook\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "handbook_ui",
+      "entry": "tests/handbook_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[handbook_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "first_clear_pacing",
       "entry": "tests/first_clear_pacing.gd",
       "kind": "script",

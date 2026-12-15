@@ -34,7 +34,7 @@ const Opening = preload("res://scripts/core/opening.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const VideoCfg = preload("res://scripts/core/video_cfg.gd")
 const Brief = preload("res://scripts/core/brief.gd")
-const Manual = preload("res://scripts/core/manual.gd")
+const Handbook = preload("res://scripts/ui/dialogs/handbook.gd")
 const Agenda = preload("res://scripts/core/agenda.gd")
 const PlaytestFeedback = preload("res://scripts/ui/playtest_feedback.gd")
 const InventoryArt = preload("res://scripts/ui/inventory_art.gd")
@@ -1271,19 +1271,14 @@ func _ready() -> void:
 	add_child(_capture)
 
 
-## 玩法说明：规则讲清楚，但不给"该买什么"这种建议（那是策略，因人而异）。
-func manual() -> void:
-	UI.open_modal("manual", "玩法说明", _manual, true, 760)
+func manual(page := "start") -> void:
+	UI.open_modal("manual","玩法说明　·　劫余手册",_manual.bind(page),true,1060)
 
 
-func _manual(body: VBoxContainer) -> void:
-	var content := UI.vbox(10)
-	for section in Manual.sections():
-		content.add_child(UI.heading(str(section.title), 20, UI.CINNABAR))
-		for row in section.rows:
-			content.add_child(UI.para(Manual.render_row(row), 16))
-		content.add_child(UI.sep())
-	body.add_child(UI.scroll(content, 520))
+func _manual(body: VBoxContainer, page: String) -> void:
+	var desk := Handbook.new()
+	body.add_child(desk)
+	desk.setup(page)
 
 
 ## 快速和自选开局共用此最终确认。
@@ -1438,6 +1433,10 @@ func settings(in_game := false) -> void:
 func _settings(body: VBoxContainer, in_game: bool) -> void:
 	# 十八行按键加音量，720 高放不下：内容进滚动容器，底部按钮露在外面
 	var content := UI.vbox(8)
+	if in_game:
+		var handbook := UI.button("劫余手册　·　查规则、练一手",manual)
+		handbook.set_meta("handbook_entry","settings")
+		content.add_child(handbook)
 	if in_game and not Game.run.is_empty() and StoryDirector.offline_build():
 		var offline := UI.button("动态世情：本包离线", func(): pass, true)
 		offline.set_meta("director_offline", true)

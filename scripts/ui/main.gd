@@ -206,7 +206,7 @@ func _process(_delta: float) -> void:
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return
 	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
-	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback")
+	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback") and not has_modal("manual")
 	if Game.screen in ["post", "explore"] and Game.speed == 0 and _modals.is_empty():
 		active = false
 	_play_time.sample(Game.run, Time.get_ticks_msec(), active)
@@ -299,6 +299,12 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 	var head := UI.hbox(8)
 	head.add_child(_title_slip(title))
 	head.add_child(UI.spacer())
+	if key in Dialogs.Handbook.SHORTCUTS:
+		var page: String = Dialogs.Handbook.SHORTCUTS[key]
+		var practice := UI.button("练一手",Dialogs.manual.bind(page))
+		practice.set_meta("handbook_entry",page)
+		practice.tooltip_text = "用练习题试试规则，回来接着做"
+		head.add_child(practice)
 	if closable:
 		head.add_child(UI.button("合上", func(): close_modal(key)))
 	outer.add_child(head)

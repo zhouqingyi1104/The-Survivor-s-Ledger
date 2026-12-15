@@ -1916,7 +1916,7 @@ func _first_run_hint() -> void:
 		return
 	Game.meta["seen_manual"] = true
 	Game.save_meta()
-	Game.toast.emit("按 %s 挑今日差事、%s 看今日要务；标题界面有「玩法说明」。" % [_hotkey_text("agenda"), _hotkey_text("journal")])
+	Game.toast.emit("按 %s 排差事，%s 看今日要务。打开设置里的「劫余手册」可以练一手。" % [_hotkey_text("agenda"), _hotkey_text("journal")])
 
 
 func _set_speed(k: int) -> void:
