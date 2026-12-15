@@ -38,14 +38,15 @@ func click(button: Button) -> void:
 	if not check(visible.has_area(), "按钮滚动后仍被裁切：" + button.text): return
 	var motion := InputEventMouseMotion.new()
 	motion.position = visible.get_center()
-	get_viewport().push_input(motion)
+	# global_rect 已经是视口内的位置，窗口缩放或无头显示时不能再当成物理屏幕像素。
+	get_viewport().push_input(motion, true)
 	# 同一次点击的按下与抬起打在同一可见像素，避免两者之间窗口收到别处的光标移动。
 	for down in [true, false]:
 		var edge := InputEventMouseButton.new()
 		edge.button_index = MOUSE_BUTTON_LEFT
 		edge.position = motion.position
 		edge.pressed = down
-		get_viewport().push_input(edge)
+		get_viewport().push_input(edge, true)
 	await frames(6)
 
 

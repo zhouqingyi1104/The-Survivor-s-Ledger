@@ -6,10 +6,11 @@ const Post = preload("res://scripts/core/post.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
 
 
-static func open() -> void:
+static func open(preferred := "") -> void:
 	if not Found.enabled(Game.run): return
 	var pending := Found.open_pages(Game.run) if Game.screen == "post" else []
 	var first := str(pending.back().id) if not pending.is_empty() else ""
+	if preferred != "" and pending.any(func(row): return row.id == preferred): first = preferred
 	if first == "" and not Found.records(Game.run).is_empty(): first = str(Found.records(Game.run).keys().back())
 	if first == "": return
 	UI.open_modal("lost_book","旧街归物",_fill.bind({"id":first}),true,956)

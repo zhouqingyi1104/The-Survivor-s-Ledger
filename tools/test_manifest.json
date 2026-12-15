@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "chapter_book",
+      "entry": "tests/chapter_book.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[chapter_book\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "chapter_book_ui",
+      "entry": "tests/chapter_book_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 270,
+      "success_regex": "(?m)^\\[chapter_book_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "found_goods",
       "entry": "tests/found_goods.gd",
       "kind": "script",

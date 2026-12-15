@@ -18,6 +18,7 @@ const RiceStory = preload("res://scripts/ui/dialogs/rice_story.gd")
 const RiceRain = preload("res://scripts/ui/dialogs/rice_rain.gd")
 const ApothecaryStory = preload("res://scripts/ui/dialogs/apothecary_story.gd")
 const Chronicle = preload("res://scripts/ui/dialogs/chronicle.gd")
+const Chapter = preload("res://scripts/core/chapter_book.gd")
 const Casebook = preload("res://scripts/ui/dialogs/side_cases.gd")
 const Home = preload("res://scripts/core/home.gd")
 const Floors = preload("res://scripts/core/home_floor.gd")
@@ -121,6 +122,10 @@ func shared_meals() -> void:
 
 func found_goods() -> void:
 	preload("res://scripts/ui/dialogs/found_goods.gd").open()
+
+
+func chapter_book() -> void:
+	preload("res://scripts/ui/dialogs/chapter_book.gd").open()
 
 
 ## 劫余录里的两处延后回调还要一个节点实例，所以这两个壳留在 Dialogs 上，内容在 Journal 里。
@@ -1124,7 +1129,7 @@ func _ack_wave() -> String:
 
 
 func dawn_report() -> void:
-	UI.open_modal("dawn", "第 %d 夜已过 · 卯时晨报" % int(_run().pday), _dawn_report, false, 720)
+	UI.open_modal("dawn", "第 %d 夜已过 · 卯时晨报" % int(_run().pday), _dawn_report, false,780 if Chapter.landmark(_run()) else 720)
 	# 青云观的晨钟
 	Sfx.strikes(["bell", "bell", "bell"], 1.6, -9.0)
 
@@ -1135,32 +1140,53 @@ func _dawn_report(body: VBoxContainer) -> void:
 	if not run.dawn_due or rep.is_empty():
 		UI.close_modal("dawn")
 		return
+	var chapter_end := Chapter.landmark(run)
+	if chapter_end:
+		var panorama := preload("res://scripts/ui/widgets/town_scroll.gd").new()
+		panorama.setup(Chapter.landscape(run),Chapter.current(run),116)
+		body.add_child(panorama)
+		var section := Chapter.page(run,Chapter.current(run))
+		body.add_child(UI.heading("%s将尽　·　%s" % [section.name,section.title],22,UI.GOLD))
+	# 只滚动夜报细账，让翻页和回信始终落在页脚。
+	var notes := UI.vbox(6)
 	if rep.has("window_watch"):
 		var incident: Dictionary = rep.window_watch
-		body.add_child(UI.label("昨夜守院 · 破窗", 22, UI.CINNABAR))
-		body.add_child(UI.para(incident.line, 17, UI.INK))
-		body.add_child(UI.para(Post.WindowWatch.damage_text(incident), 16))
-		body.add_child(UI.sep())
+		notes.add_child(UI.label("昨夜守院 · 破窗", 21, UI.GOLD))
+		notes.add_child(UI.para(incident.line, 17, UI.INK))
+		notes.add_child(UI.para(Post.WindowWatch.damage_text(incident), 16))
+		notes.add_child(UI.sep())
 	for l in rep.get("night", []):
-		body.add_child(UI.para(l, 17, UI.INK))
+		notes.add_child(UI.para(l, 17, UI.INK))
 	if rep.get("night", []).is_empty() and not rep.has("window_watch"):
-		body.add_child(UI.para("一夜无事。", 17, UI.INK))
+		notes.add_child(UI.para("一夜无事。", 17, UI.INK))
 	# 同院的人一早干的活（没带人就没有这一段）
 	if not rep.get("help", []).is_empty():
-		body.add_child(UI.sep())
-		body.add_child(UI.label("院里的人", 22, UI.CINNABAR))
+		notes.add_child(UI.sep())
+		notes.add_child(UI.label("院里的人", 21, UI.GOLD))
 		for l in rep.help:
-			body.add_child(UI.para(l, 17, UI.INK))
-	body.add_child(UI.sep())
-	body.add_child(UI.label("功过格", 22, UI.CINNABAR))
+			notes.add_child(UI.para(l, 17, UI.INK))
+	notes.add_child(UI.sep())
+	notes.add_child(UI.label("功过格", 21, UI.GOLD))
 	var g := UI.grid(2, 30, 2)
 	for l in rep.settle.lines:
 		g.add_child(UI.label(l[0], 17))
 		g.add_child(UI.label("+%d" % l[1], 17, UI.JADE))
-	body.add_child(g)
-	body.add_child(UI.label("今日积功德 %d，共 %d" % [rep.settle.total, rep.settle.merit], 18))
-	var row := UI.hbox()
+	notes.add_child(g)
+	var limit := 300 if chapter_end else 428
+	var lines: int = rep.get("night",[]).size() + rep.get("help",[]).size()
+	var height := clampi(121 + 31*lines + 25*rep.settle.lines.size() + (142 if rep.has("window_watch") else 0),185,limit)
+	var scroll := UI.scroll(notes,height)
+	scroll.name = "DawnDetails"
+	scroll.set_meta("preserve_scroll",true)
+	body.add_child(scroll)
+	body.add_child(UI.sep())
+	var row := UI.hbox(10)
+	row.add_child(UI.label("今日功德 +%d　·　现有 %d" % [rep.settle.total,rep.settle.merit],17,UI.JADE))
 	row.add_child(UI.spacer())
+	if chapter_end:
+		var review := UI.button("看本幕回音", chapter_book)
+		review.set_meta("chapter_book","dawn")
+		row.add_child(review)
 	if Chronicle.Story.current_event(run).is_empty():
 		row.add_child(UI.seal_button("翻过这一页", func(): _act(_ack_dawn)))
 	else:
@@ -1170,11 +1196,13 @@ func _dawn_report(body: VBoxContainer) -> void:
 
 func _ack_dawn() -> String:
 	Post.ack_dawn(Game.run)
-	# 一睁眼先知道今天有多少事、只有多少工夫：不弹窗，免得和事件抢注意力
-	if str(Game.run.get("phase", "")) == "post":
-		var s := Agenda.summary(Game.run)
-		Game.toast.emit("今日差事 %d 件、共 %s 小时，醒着只有 %s 小时——按 %s 挑着做。" % [
-			int(s.count), Agenda.hours_text(int(s.need)), Agenda.hours_text(int(s.left)), InputCfg.first_key_name("agenda")])
+	if str(Game.run.get("phase", "")) == "post" and not Game.run.dawn_due:
+		var message := Chapter.morning(Game.run)
+		if message == "":
+			var plan := Agenda.summary(Game.run)
+			message = "今日有 %d 件差事，醒着还有 %s 小时。按 %s 选几件顺路做。" % [
+				int(plan.count),Agenda.hours_text(int(plan.left)),InputCfg.first_key_name("agenda")]
+		UI.host.show_morning(message)
 	return ""
 
 

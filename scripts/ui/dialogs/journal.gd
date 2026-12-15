@@ -130,6 +130,10 @@ static func _fill_journal_now(page: VBoxContainer) -> void:
 	var entries := UI.grid(2, 8, 6)
 	preload("res://scripts/ui/first_steps_card.gd").journal_entry(entries)
 	if run.get("hundred_days") is Dictionary:
+		if preload("res://scripts/core/chapter_book.gd").current(run) >= 0:
+			var album := UI.button("临川长卷 · 翻五幕回音",Dialogs.chapter_book)
+			album.set_meta("chapter_book","journal")
+			entries.add_child(UI.expand(album))
 		entries.add_child(UI.expand(UI.button("百日街坊 · 来信与旧事", Dialogs.chronicle)))
 		if preload("res://scripts/core/street_atlas.gd").available(run) and Game.screen == "post":
 			entries.add_child(UI.expand(UI.button("临川街图 · 探路与运送", Dialogs.street_atlas)))

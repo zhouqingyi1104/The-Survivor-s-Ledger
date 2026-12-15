@@ -16,7 +16,14 @@ static func _fill(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	var event := Story.current_event(run)
 	var chapter := Story.chapter(run, event)
-	body.add_child(UI.label("%s　·　%s" % [chapter.days, chapter.title], 20, UI.GOLD))
+	var caption_row := UI.hbox(10)
+	caption_row.add_child(UI.label("%s　·　%s" % [chapter.days, chapter.title], 20, UI.GOLD))
+	if preload("res://scripts/core/chapter_book.gd").current(run) >= 0:
+		caption_row.add_child(UI.spacer())
+		var scroll := UI.button("临川长卷",Dialogs.chapter_book)
+		scroll.set_meta("chapter_book","letters")
+		caption_row.add_child(scroll)
+	body.add_child(caption_row)
 	if event.is_empty():
 		body.add_child(UI.para(str(chapter.intro), 18))
 	else:

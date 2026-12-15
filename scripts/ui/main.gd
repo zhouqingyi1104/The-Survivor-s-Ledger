@@ -23,6 +23,7 @@ var _holder: Control
 var _modal_layer: Control
 var _toasts: VBoxContainer
 var _toast_entries := {}
+var _morning_hint := ""
 var _modals := {}
 var _screen: Control
 var _backdrop: Control
@@ -184,6 +185,7 @@ func quit_game() -> void:
 
 
 func _show(target: String) -> void:
+	_clear_morning()
 	Sfx.on_screen(target)
 	for key in _modals.keys():
 		close_modal(key)
@@ -273,6 +275,7 @@ func _unhandled_key_input(_event: InputEvent) -> void:
 func open_modal(key: String, title: String, build: Callable, closable := true, width := 760.0) -> void:
 	if _modals.has(key):
 		return
+	_clear_morning()
 	var m := Modal.new()
 	var previous := _focus_scope()
 	m.opener = MenuFocus.remember(previous)
@@ -363,7 +366,23 @@ func modal_count() -> int:
 	return _modals.size()
 
 
-func show_toast(text: String) -> void:
+## 翻晨报后给一眼当天要事。玩家翻开新一页就收起，单独保留存档失败等提示。
+func show_morning(text: String) -> void:
+	_clear_morning()
+	_morning_hint = text
+	show_toast(text,4.6)
+
+
+func _clear_morning() -> void:
+	if _morning_hint == "": return
+	var entry: ToastEntry = _toast_entries.get(_morning_hint)
+	if entry != null:
+		if entry.tween != null: entry.tween.kill()
+		_expire_toast(_morning_hint,entry.panel)
+	_morning_hint = ""
+
+
+func show_toast(text: String, duration := 2.2) -> void:
 	# 按原文合并；计数后缀只是显示内容，不能成为下一次查找的键。
 	var entry: ToastEntry = _toast_entries.get(text)
 	if entry != null and entry.tween != null:
@@ -387,7 +406,7 @@ func show_toast(text: String) -> void:
 	# 淡出中的同句也复用原条，取消旧回调，再从完整驻留时间开始。
 	entry.panel.modulate.a = 1.0
 	entry.tween = create_tween()
-	entry.tween.tween_interval(2.2)
+	entry.tween.tween_interval(duration)
 	entry.tween.tween_property(entry.panel, "modulate:a", 0.0, 0.6)
 	entry.tween.tween_callback(_expire_toast.bind(text, entry.panel))
 
@@ -397,6 +416,7 @@ func _expire_toast(text: String, panel: PanelContainer) -> void:
 	var entry: ToastEntry = _toast_entries.get(text)
 	if entry != null and entry.panel == panel:
 		_toast_entries.erase(text)
+		if text == _morning_hint: _morning_hint = ""
 	if is_instance_valid(panel):
 		panel.queue_free()
 

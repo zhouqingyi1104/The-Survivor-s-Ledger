@@ -89,12 +89,16 @@ static func pantry(home: Dictionary, plates: Array) -> Dictionary:
 	return {"spent":cost,"missing":missing}
 
 
+static func cook_minutes(portions: int) -> int:
+	return 15 + 20 * portions
+
+
 static func evaluate(seating: Dictionary, plates: Array, home: Dictionary) -> Dictionary:
 	if seating.is_empty() or not valid(plates): return {"reason":"这桌的盘子摆错了。"}
 	var result := diners(seating,plates)
 	result.merge(pantry(home,plates))
 	var n := 3 - plates.count("")
-	result.minutes = 15 + 20 * n
+	result.minutes = cook_minutes(n)
 	result.energy = 2 * n
 	result.reason = ""
 	if result.names.is_empty(): result.reason = "先让一位街坊吃到合口的菜。"
