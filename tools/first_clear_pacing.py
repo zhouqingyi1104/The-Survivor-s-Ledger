@@ -17,7 +17,11 @@ SECONDS = {
     "tags": 7, "tables": 112, "turns": 12, "lit": 54, "waves": 124,
     "originals": 62, "slips": 59, "searches": 9, "supply_actions": 12,
     "outings": 22, "patrols": 30, "fog_actions": 6, "retrieved": 6,
+    # 排入时令差事、重逢、发车、开张的阅读和选项。工时已由游戏时钟另计。
+    "seasonal": 24, "echoes": 7, "relief": 26, "reopened": 13,
 }
+# 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
+AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 对应 Post.SPEEDS[1]、BUSY_RATE、SLEEP_RATE 和 Walker 的距离与等风。
 # 空等可由「等一刻」跳过，不计入内容。井边完整动作等局部差异未精算。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1}
@@ -34,8 +38,23 @@ def validate(trace: dict) -> None:
         raise ValueError("缺少来信或守夜记录")
     for key in (SECONDS | FIXED).keys() - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
-        if any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
+        if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
             raise ValueError(f"分幕计数与总数不符 {key}")
+    if total.get("relief", 0) > 12 or total.get("reopened", 0) * 3 > total.get("relief", 0):
+        raise ValueError("菜车数量或开张次数不符")
+    if total.get("seasonal", 0) > 20 or total.get("echoes", 0) * 2 > total.get("seasonal", 0):
+        raise ValueError("时令差事或回访次数不符")
+    if "epilogue" in trace:
+        ep = trace["epilogue"]
+        if not isinstance(ep, dict) or any(type(ep.get(k)) is not int or ep[k] < 0
+                                           for k in ("seen", "echoes", "visits", "stalls", "chars")):
+            raise ValueError("归市统计字段缺失或无效")
+        if ep["seen"] != total.get("seasonal", 0) or ep["echoes"] != total.get("echoes", 0):
+            raise ValueError("尝试的差事和实际完成的差事不符")
+        if not 1 <= ep["visits"] <= 5 or ep["stalls"] > min(4, total.get("relief", 0)) or not ep["chars"]:
+            raise ValueError("走访人数、铺面或文本长度不符")
+        if not isinstance(ep.get("keeper"), str) or not ep["keeper"]:
+            raise ValueError("缺少托付记录")
 
 
 def parse(text: str) -> list[dict]:
@@ -85,10 +104,17 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         for k, seconds in duration.items():
             parts[k] = parts.get(k, 0) + seconds
         minutes.append(round(sum(duration.values()) / 60, 2))
+    first_clear = sum(parts.values())
+    extra = 0.0
+    if "epilogue" in trace:
+        extra = scale * sum(seconds * (1 if k == "keeper" else trace["epilogue"][k])
+                            for k, seconds in AFTERWARDS.items())
     return {
         "role": trace["role"], "guide": trace["guide"], "selective": trace["selective"],
         "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
-        "total_minutes": round(sum(parts.values()) / 60, 2),
+        "total_minutes": round(first_clear / 60, 2),
+        "epilogue_minutes": round(extra / 60, 2),
+        "with_epilogue_minutes": round((first_clear + extra) / 60, 2),
         "contributions_minutes": {k: round(v / 60, 2) for k, v in parts.items()},
     }
 
@@ -110,15 +136,15 @@ def main() -> int:
         parser.error(str(exc))
     if args.json:
         print(json.dumps({"source": "model", "seconds": SECONDS | weights, "fixed": FIXED,
-                          "scale": args.scale, "runs": rows}, ensure_ascii=False, indent=2))
+                          "afterwards_seconds": AFTERWARDS, "scale": args.scale, "runs": rows}, ensure_ascii=False, indent=2))
         return 0
     print("预计分钟（含备荒，不计空等与失败重开）。未经过真人首玩标定。")
-    print("身份 / 种子 / 手记备荒 / 支线  |  备荒  |  五幕  |  合计")
+    print("身份 / 种子 / 手记备荒 / 支线  |  备荒  |  五幕  |  首通  |  可选归市")
     for r in rows:
         guide = "按手记" if r["guide"] else "自选"
         mode = "择做" if r["selective"] else "常参与"
         acts = "  ".join(f"{m:.1f}" for m in r["acts_minutes"])
-        print(f"{r['role']} / {r['seed']} / {guide} / {mode}  |  {r['prep_minutes']:.1f}  |  {acts}  |  {r['total_minutes']:.1f}")
+        print(f"{r['role']} / {r['seed']} / {guide} / {mode}  |  {r['prep_minutes']:.1f}  |  {acts}  |  {r['total_minutes']:.1f}  |  +{r['epilogue_minutes']:.1f}")
     return 0
 
 

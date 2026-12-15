@@ -48,3 +48,35 @@ class Pacing(unittest.TestCase):
         for speed in (0, -1, math.nan, math.inf):
             with self.subTest(speed=speed), self.assertRaises(ValueError):
                 estimate(sample(), {}, speed)
+
+    def test_epilogue_after_first_clear(self):
+        trace = sample()
+        base = estimate(trace, {})
+        measured = dict(seasonal=4, echoes=2, relief=3, reopened=1)
+        trace["total"].update(measured)
+        trace["acts"][3].update(measured)
+        without = estimate(trace, {})
+        self.assertEqual(without["epilogue_minutes"], 0)
+        self.assertAlmostEqual(without["total_minutes"] - base["total_minutes"], (4*24+2*7+3*26+13)/60, delta=0.01)
+        trace["epilogue"] = dict(seen=4, echoes=2, chars=660, visits=3, stalls=1, keeper="market")
+        with_visit = estimate(parse(log(trace))[0], {})
+        self.assertEqual(with_visit["total_minutes"], without["total_minutes"])
+        self.assertAlmostEqual(with_visit["epilogue_minutes"], (110+42+12+26)/60, delta=0.01)
+        # 总秒数相加后才保留两位。相减两个已舍入的分钟数会差一分位。
+        seconds = 900 + 2800 + 30*44 + 18*124 + 10 + 80 + 20 + 10 + 4*24 + 2*7 + 3*26 + 13
+        self.assertEqual(with_visit["total_minutes"], round(seconds/60, 2))
+        self.assertEqual(with_visit["with_epilogue_minutes"], round((seconds+110+42+12+26)/60, 2))
+        self.assertAlmostEqual(estimate(trace, {}, 0.5)["epilogue_minutes"], with_visit["epilogue_minutes"]/2, delta=0.01)
+
+    def test_reject_unearned_content(self):
+        for key, value in [("reopened", 1), ("relief", 13), ("seasonal", 21), ("echoes", 1), ("letters", 30.0)]:
+            trace = sample()
+            trace["total"][key] = trace["acts"][0][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                parse(log(trace))
+        for key, value in [("chars", -1), ("visits", 6), ("keeper", ""), ("seen", 1), ("stalls", 2), ("echoes", True)]:
+            trace = sample()
+            trace["epilogue"] = dict(seen=0, echoes=0, chars=180, visits=1, stalls=0, keeper="ferry")
+            trace["epilogue"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                parse(log(trace))

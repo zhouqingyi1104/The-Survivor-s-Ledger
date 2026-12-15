@@ -1,6 +1,9 @@
 extends "res://tests/reopening_campaign.gd"
 ## 用日程、可达门洞、供需和玩家相同的规则，按天推进百日卷。
 ## 脚本知道解谜答案，路径耗时按距离估算。真人的思考、阅读和失误在工具端另算。
+const Cart = Post.Relief
+const Visit = preload("res://scripts/core/homecoming.gd")
+const Terms = preload("res://scripts/core/seasonal_work.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const Table = preload("res://scripts/core/meal_table.gd")
 const Patrol = Post.Patrol
@@ -36,6 +39,7 @@ var scene: Positions
 var position := Vector3.ZERO
 var sample_life := false
 var light_tally := {}
+var epilogue := {}
 
 
 func _init() -> void:
@@ -44,26 +48,28 @@ func _init() -> void:
 	pacing = true
 	# 工具用这三个换算率，游戏调速后须同步校准。
 	check(Post.SPEEDS[1]==4.0 and Post.BUSY_RATE==40.0 and Post.SLEEP_RATE==150.0,"时钟已变，请校准估算器")
-	# 身份选择、手记备荒、固定种子、是否跳过三分之一的支线。
+	# 身份、种子、按手记备荒、择做支线、采用另一种选择顺序。
 	var scenarios := [
-		[false,true,5000,false],[true,true,5001,false],
-		[false,false,5000,false],[true,false,5001,false],
-		[false,true,5000,true],[true,true,5001,true]]
+		["scholar",5000,true,false,false], ["escort",5001,true,false,true],
+		["herbalist",5002,true,false,false], ["watchman",5003,true,false,true],
+		["scholar",5000,false,false,false], ["escort",5001,false,false,true],
+		["scholar",5000,true,true,false], ["escort",5001,true,true,true],
+		["herbalist",5012,true,true,true], ["watchman",5013,true,true,false]]
 	for details in scenarios:
-		var role := "escort" if details[0] else "scholar"
-		guided = details[1]
+		var role: String = details[0]
+		guided = details[2]
 		selective = details[3]
-		_reset_strategy(details[0])
+		_reset_strategy(details[4])
 		sample_life = not selective and guided and role=="scholar" and "--first-clear-samples" in OS.get_cmdline_user_args()
 		checked_watch = false
-		var days := _journey(true,role,details[2])
+		var days := _journey(true,role,details[1])
 		if failures==0: _assert_journey(days)
 		var stats := {
-			"role":role, "guide":guided, "selective":selective, "seed":details[2],
+			"role":role, "guide":guided, "selective":selective, "seed":details[1],
 			"days":days, "failed":balance_first_error, "low":low, "total":result,
 			"pantry":latest, "home":sum_home, "meals":launched, "picks":picks,
 			"arrival":arrival, "market":market, "lamps":light_tally, "watch":checked_watch,
-			"cases":finished.size(), "fog":fog
+			"cases":finished.size(), "fog":fog, "epilogue":epilogue
 		}
 		print("PACE ",JSON.stringify(stats))
 		print("PACE_CH ",JSON.stringify(chapters))
@@ -85,6 +91,12 @@ func _assert_journey(days: int) -> void:
 	check(market.solved==(11 if selective else 16) and result.tags==market.tags,"走过旧街，实交旧物")
 	check(light_tally.nights>=(5 if selective else 8) and light_tally.houses==result.lit*3,"接灯实收")
 	check(fog.done==(13 if selective else 20) and result.escorted==fog.people,"走过雾巷又收队")
+	check(result.seasonal == (12 if selective else 20) and epilogue.seen == result.seasonal, "时令差事全数办完")
+	check(result.echoes == (4 if selective else 10) and epilogue.echoes == result.echoes, "旧事重逢")
+	check(result.relief == (8 if selective else 12) and result.relief == result.get("pots",0)+result.get("baskets",0), "依库存实际送菜")
+	check(result.get("reopened",0) == (2 if selective else 4) and result.sent_veg >= 4 * result.relief, "按先后复市")
+	check(epilogue.visits == (2 if selective else 5) and epilogue.stalls == (1 if selective else 4), "百日之后沿街见人")
+	check(epilogue.keeper != "" and epilogue.chars > 0, "走访后托付前屋")
 	check(fog.kept==(0 if second_route else fog.done) and result.fog_seconds>result.fog_wait,"两种拾遗和风口过法")
 	for i in chapters.size():
 		var c: Dictionary = chapters[i]
@@ -112,6 +124,7 @@ func _reset_strategy(toggle: bool) -> void:
 	launched = 0
 	calendar.clear()
 	latest.clear()
+	epilogue.clear()
 	last_attempt = ""
 
 
@@ -161,9 +174,91 @@ func _prepare(run: Dictionary) -> bool:
 	return false
 
 
+func _relief(run: Dictionary) -> bool:
+	var n := Cart.tickets(run)
+	if n < 1 or Cart.used_today(run) or Post.day_minute(run) >= Post.DUSK_AT: return false
+	var given := Cart.book(run).size()
+	if selective and n <= (given+n)/3: return false
+	var shop := Cart.preferred(run)
+	var veg := Inv.total(run.home,Table.GROUPS.veg)
+	var basket_first := veg >= 36 or second_route
+	# 有限的车次在相邻两家交替派送，对照沿街平均分配。
+	if selective: basket_first = given%2 == int(second_route)
+	var methods := ["basket","pot"] if basket_first else ["pot","basket"]
+	for method in methods:
+		var cart := Cart.quote(run,shop,method)
+		if Post.relief_block(run,cart)!="" or int(cart.need.veg)>veg-12: continue
+		if method=="pot" and (Inv.count(run.home,"water")<12 or Inv.count(run.home,"firewood")<6): continue
+		if Post.send_relief(run,shop,method,cart)!="": continue
+		_hit("relief")
+		_hit("sent_veg",cart.need.veg)
+		_hit("pots" if method=="pot" else "baskets")
+		if not cart.finish.is_empty(): _hit("reopened")
+		return true
+	return false
+
+
+## 百日结局已经结算。另用一份卷宗游逛，不把尾声记入初通，不碰原卷与玩家档案。
+func _afterwards(run: Dictionary) -> void:
+	var end := _reload(run.duplicate(true))
+	var seen := 0
+	var echoes := 0
+	for arc in Data.table("seasonal_work").values():
+		var count_done := 0
+		for page in arc:
+			for option in page.options:
+				if not run.agenda.used.has(option.id): continue
+				seen+=1
+				count_done+=1
+		if count_done==2: echoes+=1
+	var recap := {"seen":seen,"echoes":echoes,"stalls":0,"visits":0,"chars":0,"keeper":""}
+	check(Visit.open(end)=="","进入归市")
+	if not Visit.active(end): return
+	var folks := Visit.rows().keys()
+	if second_route: folks.reverse()
+	if selective: folks=folks.slice(0,2)
+	for person in folks:
+		var scene := Visit.page(end,person)
+		check(Visit.arrive(end,Visit.record(end).place,person)=="","到店 "+person)
+		recap.visits+=1
+		recap.chars+=scene.opening.length()+scene.memory.length()+scene.street.length()+scene.last.length()
+		if sample_life and recap.visits==1: _save_chapter(end,"day-100-homecoming")
+	var key: String = folks.back()
+	check(Visit.give(end,key)=="" and Visit.keeper(end)==key,"亲手托付前屋")
+	recap.keeper=Visit.keeper(end)
+	recap.chars+=Visit.rows()[key].answer.length()
+	for shop in Cart.speakers(end):
+		if selective and recap.stalls>0: break
+		check(Visit.arrive(end,Visit.record(end).place,Cart.PREFIX+shop)=="","开张 "+shop)
+		recap.stalls+=1
+		recap.chars+=Cart.storefront(end,shop).ending.length()
+	end=_reload(end)
+	check(Visit.leave(end)=="" and Visit.keeper(end)==key and not Visit.active(end),"重载后回到卷末")
+	check(Visit.record(run).is_empty(),"原卷停在百日结局前屋未定")
+	epilogue=recap
+
+
+func _chance(run: Dictionary) -> bool:
+	if Post.day_minute(run)>=Post.DUSK_AT or State.attr(run,"energy")<32: return false
+	var page := Terms.notice(run)
+	if page.is_empty() or page.picked!="" or Post.day_minute(run)>page.deadline: return false
+	if selective and page.day%3==1: return false
+	var ids: Array = page.pair.duplicate()
+	if second_route: ids.reverse()
+	for id in ids:
+		var task := DayWork.preview(run,["chore/"+id],Post.DUSK_AT)
+		if task.reason!="" or DayWork.begin(run,task.items[0],Post.DUSK_AT)!="": continue
+		_hit("seasonal")
+		if page.echo!="": _hit("echoes")
+		return true
+	return false
+
+
 func choose_action(run: Dictionary) -> bool:
 	if _watch(run): return true
 	if _night_plan(run): return true
+	if _chance(run): return true
+	if _relief(run): return true
 	if _depart(run): return true
 	if _light_out(run): return true
 	if Post.day_minute(run) < 480 and _prepare(run): return true
@@ -213,7 +308,9 @@ func play_day(run: Dictionary) -> void:
 	if failures>0: return
 	light_tally = Lights.tally(run)
 	fog = Patrol.tally(run)
-	if run.phase=="ending" and sample_life: _save_chapter(run,"day-100-ending")
+	if run.phase=="ending":
+		if sample_life: _save_chapter(run,"day-100-ending")
+		_afterwards(run)
 	market = Found.totals(run)
 	var today: Dictionary = chapters.back() if day % 20 == 0 and not chapters.is_empty() else count
 
@@ -517,7 +614,7 @@ func _start_field(run: Dictionary) -> void:
 
 
 func _read_today(run: Dictionary) -> void:
-	if sample_life and int(run.pday) in [1,2,4,6,7,17,20,21,26,40,46,60,80,96,100]:
+	if sample_life and int(run.pday) in [1,2,4,6,7,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
 
