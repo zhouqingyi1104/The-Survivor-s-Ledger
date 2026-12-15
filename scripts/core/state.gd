@@ -15,7 +15,7 @@ const SEGS := ["晨", "午", "暮", "夜"]
 const OPEN_HOUR := 3     # 卯时开市
 const CURFEW_HOUR := 9   # 酉时宵禁
 const PRE_DAYS := 3
-const SAVE_VERSION := 25
+const SAVE_VERSION := 26
 const STORY_DAYS := 20
 const CHRONICLE_DAYS := 100
 ## 过了首卷，霜冻与春汛按日历推移；无尽与旧卷沿用原天气表。
@@ -326,6 +326,8 @@ static func check_death(run: Dictionary, cause: String) -> bool:
 	if attr(run, "hp") > 0 or run.phase == "dead":
 		return run.phase == "dead"
 	run.phase = "dead"
+	# 过桥恰遇晨事时也可能身亡。只收起这趟走访，保留归物记录供卷末和回溯使用。
+	if run.get("hundred_days") is Dictionary: run.hundred_days.erase("street_visit")
 	run.death_cause = cause
 	note(run, "气血已尽。%s" % cause)
 	return true

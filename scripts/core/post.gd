@@ -33,6 +33,7 @@ const Mainline = preload("res://scripts/core/mainline.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
+const Found = preload("res://scripts/core/found_goods.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
 const Cycle = preload("res://scripts/core/cycle_inquiry.gd")
@@ -118,7 +119,7 @@ static func is_busy(run: Dictionary) -> bool:
 ## 有没有卡住时间的事（事件、布防、尸潮、天亮结算、战报没看完）。
 ## 注意：夜战进行中**不**卡时间——轮与轮之间要给玩家做事。
 static func blocked(run: Dictionary) -> bool:
-	return run.phase != "post" or run.pending_event != "" or run.plan_due or run.wave_due or run.dawn_due or not run.wave_report.is_empty()
+	return run.phase != "post" or run.pending_event != "" or run.plan_due or run.wave_due or run.dawn_due or not run.wave_report.is_empty() or Found.away(run)
 
 
 ## 今天要停下的时刻（含夜战的每轮结算点）。
@@ -181,6 +182,7 @@ static func advance(run: Dictionary, minutes: int) -> String:
 	while left > 0:
 		if run.phase != "post":
 			return "ending" if run.phase == "ending" else "dead"
+		if Found.away(run): return "blocked"
 		trade_refresh(run)
 		if Neighbor.poll(run) != "":
 			return "event"
@@ -220,6 +222,7 @@ static func advance(run: Dictionary, minutes: int) -> String:
 		var stop := _checkpoint(run, m + step)
 		if stop != "":
 			return stop
+		if Found.away(run): return "arrival"
 		if Neighbor.poll(run) != "":
 			return "event"
 	return ""
@@ -906,6 +909,27 @@ static func street_shift(run: Dictionary, id: String) -> String:
 	return ""
 
 
+static func old_street_block(run: Dictionary, id: String) -> String:
+	var row := Found.page(id)
+	if not Found.unlocked(run,row): return "这桩失物还没有人报来。"
+	if Found.record(run,id).get("outcome","") != "": return "已经物归原主。"
+	if Found.went_today(run): return "一天过桥一趟，明天再去。"
+	var err := can_act(run,Found.ENERGY)
+	if err != "": return err
+	if Floors.current(run) != "courtyard": return "先回自家院里，再从院门过桥。"
+	if not run.fight.is_empty() or in_night(run): return "先守过这一轮。"
+	if day_minute(run)+Found.travel_minutes(run,row) > DUSK_AT: return "来不及在 18:00 前问完回家。"
+	return ""
+
+
+static func visit_old_street(run: Dictionary, id: String, day: int) -> String:
+	if day != int(run.pday): return "换了一天，再看一回告示。"
+	var err := old_street_block(run,id)
+	if err != "": return err
+	Found.depart(run,id)
+	return ""
+
+
 static func meal_block(run: Dictionary, offer: Dictionary) -> String:
 	if offer.reason != "": return offer.reason
 	var err := can_act(run, int(offer.energy))
@@ -1076,6 +1100,7 @@ static func trade_action(run: Dictionary, actor: String, action: String, quote_i
 static func can_act(run: Dictionary, energy_needed := 5, allow_guest := false) -> String:
 	if run.phase != "post":
 		return "现在不能做这个。"
+	if Found.away(run): return "先从旧街回家。"
 	if not allow_guest and Floors.current(run) == "guest_zhou":
 		return "先回自家院里再做这件事。"
 	if run.pending_event != "" or run.dawn_due or run.wave_due or run.plan_due or not run.wave_report.is_empty():
@@ -1200,6 +1225,10 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			Agenda.complete(run, data)
 		"street_shift":
 			ChronicleStory.finish_shift(run, str(data.get("id", "")))
+		Found.OUT:
+			Found.arrive(run,data.id)
+		Found.BACK:
+			Found.finish(run,data)
 		"case_search":
 			SideCases.finish_search(run, data)
 		"case_work":
@@ -2157,6 +2186,7 @@ static func answer_street_errand(run: Dictionary, pid: String, answer: String) -
 static func use_item(run: Dictionary, id: String) -> String:
 	if run.phase != "post":
 		return "现在不能用。"
+	if Found.away(run): return "先从旧街回家。"
 	if not run.explore.is_empty():
 		return "人在外头，只能取用随身背囊里的物资。"
 	if Floors.current(run) == "guest_zhou":

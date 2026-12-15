@@ -135,6 +135,8 @@ static func _fill_journal_now(page: VBoxContainer) -> void:
 			entries.add_child(UI.expand(UI.button("临川街图 · 探路与运送", Dialogs.street_atlas)))
 			if not preload("res://scripts/core/street_kitchen.gd").current(run).is_empty():
 				entries.add_child(UI.expand(UI.button("公灶 · 围桌分菜", Dialogs.shared_meals)))
+			if preload("res://scripts/core/found_goods.gd").enabled(run):
+				entries.add_child(UI.expand(UI.button("旧街归物 · 过桥访证", Dialogs.found_goods)))
 	entries.add_child(UI.expand(UI.button("尸劫来历 · 调查与出路", Dialogs.mainline)))
 	entries.add_child(UI.expand(UI.button("风声与危机 · 查验与筹备", Dialogs.crisis)))
 	var opening_entry := UI.button("这一世的开局 · 行囊、人情与风声", Dialogs.opening_info)

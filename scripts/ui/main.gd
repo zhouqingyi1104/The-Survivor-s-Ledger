@@ -16,6 +16,7 @@ const SCREENS := {
 	"dead": "res://scripts/ui/screens/dead_screen.gd",
 	"ending": "res://scripts/ui/screens/ending_screen.gd",
 	"explore": "res://scripts/ui/screens/explore_screen.gd",
+	"old_street": "res://scripts/ui/screens/old_street_screen.gd",
 }
 
 var _holder: Control
@@ -199,7 +200,7 @@ func _show(target: String) -> void:
 
 
 func _process(_delta: float) -> void:
-	if Game.no_save or Game.screen not in ["pre", "post", "explore"]:
+	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street"]:
 		return
 	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
 	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback")

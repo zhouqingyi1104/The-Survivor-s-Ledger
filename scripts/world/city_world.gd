@@ -56,6 +56,7 @@ var _shop_facing := 0.0
 var walker: Node3D
 var walking := false
 var _crowds := {}
+var _witnesses := {}
 var _labels := {}
 var _boards := {}
 var _rice_hoist: GrainHoist
@@ -371,7 +372,6 @@ func sync(run: Dictionary) -> void:
 
 func _sync_place(run: Dictionary, id: String) -> void:
 	var label: Label3D = _labels[id]
-	var crowd: Node3D = _crowds[id]
 	if id == "home":
 		label.text = "家" + ("（在此）" if run.loc == "home" else "")
 		label.modulate = Color("#f4ead6")
@@ -392,6 +392,11 @@ func _sync_place(run: Dictionary, id: String) -> void:
 	var n: int = {"正常": 1, "拥挤": 5, "哄抢": 10, "关门": 0}.get(status, 0)
 	if Pre.shop(id).kind != "goods":
 		n = mini(n, 2)
+	_set_crowd(id,n)
+
+
+func _set_crowd(id: String, n: int) -> void:
+	var crowd: Node3D = _crowds[id]
 	while crowd.get_child_count() > n:
 		var departing := crowd.get_child(-1)
 		crowd.remove_child(departing)
@@ -407,6 +412,52 @@ func _sync_place(run: Dictionary, id: String) -> void:
 		next.wait_with(front, false)
 	elif n > 1:
 		(crowd.get_child(1) as Customer).wait_with(null, true)
+
+
+## 重游时只看已经修通的街和本次约好的人。沿用备劫的街道、桥、铺面和行走路径，
+## 不触发旧银两、采买、雨粮或备劫时钟。证人站在铺面一侧，给主角留出街道。
+func sync_visit(place: String, speakers: Dictionary, open: Dictionary, minute: int) -> void:
+	_rice_hoist.show_grain(false,{})
+	_labels.home.text = "桥头 · 回家"
+	for id in _boards:
+		var label: Label3D = _labels[id]
+		var shop: String = Pre.shop(id).name
+		var has_person := speakers.has(id)
+		var restored := open.has(id)
+		_boards[id].visible = not restored and not has_person
+		_set_crowd(id,1 if restored and not has_person else 0)
+		label.font_size = 46
+		label.visible = has_person or restored
+		label.modulate = Color("#ccece5")
+		label.text = shop + " · 复市" if restored else ""
+		if not has_person: continue
+		var entry: Dictionary = speakers[id]
+		label.modulate = Color("#b0f0bc") if entry.heard else Color("#ffe1a1")
+		label.text = shop + (" · 已问" if entry.heard else " · 待问")
+		if not _witnesses.has(id):
+			var person := Figure.new()
+			add_child(person)
+			person.position = PLACES[id][0] + Vector3(-1.32,0,0.35)
+			person.position.y = _street_height(person.position)
+			var hue := fposmod(float(hash(entry.person))*0.00031,1.0)
+			person.setup("villager",Color.from_hsv(hue,0.39,0.57))
+			person.face(PLACES[id][0] - person.position)
+			K.text3d(person,entry.person,Vector3(0,2.3,0),36,Color("#ffe5ac"),true,0.008)
+			_witnesses[id] = person
+	if not walking:
+		_place_walker(place)
+		if _witnesses.has(place):
+			var dir: Vector3 = _witnesses[place].position - walker.position
+			_shop_facing = atan2(dir.x,dir.z)
+			walker.face(dir)
+	var t := clampf(minute/720.0,0.0,1.0)
+	if t < 0.5: SkyKit.blend(sky,"dawn","noon",t*2.0,220)
+	else: SkyKit.blend(sky,"noon","dusk",(t-0.5)*2.0,220)
+
+
+func speaker_active(place: String, active: bool) -> void:
+	for id in _witnesses:
+		_witnesses[id].set_conversation(active and id == place)
 
 
 func _street_height(pos: Vector3) -> float:

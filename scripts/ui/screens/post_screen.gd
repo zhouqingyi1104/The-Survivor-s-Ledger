@@ -56,6 +56,8 @@ const WORK_SOUNDS := {
 	"repair": ["creak", "hammer", 0.32], "neighbor_wall": ["creak", "hammer", 0.32], "read": ["book", "book", 1.2], "craft": ["book_place", "cloth", 0.8],
 	"water": ["water_draw", "", 0.0], "rest": ["cloth", "", 0.0], "travel": ["door_open", "", 0.0],
 	"street_run": ["book_place", "cloth", 1.1],
+	"street_out": ["door_open", "step_stone", 0.6],
+	"street_back": ["door_close", "step_stone", 0.6],
 	"shared_meal": ["pot", "knife", 0.45],
 }
 
@@ -181,6 +183,8 @@ func sync_world() -> void:
 				spot = "gate" if Game.run.window_watch.side == "gate" else "broken_window"
 			elif job.get("kind") in ["case_work","street_run"]:
 				spot = "case_work"
+			elif job.get("kind") in [Post.Found.OUT,Post.Found.BACK]:
+				spot = "gate"
 			elif job.get("kind") in ["cook","shared_meal"]:
 				spot = "stove"
 			elif job.get("kind") == "chore":
@@ -275,6 +279,7 @@ func _process(delta: float) -> void:
 		# 院门口打着的时候，时辰先不走，免得下一轮叠上来
 		if run.fight.is_empty():
 			_tick_time(delta)
+			if not is_inside_tree(): return
 	_update_live()
 	_update_tags()
 
@@ -632,6 +637,7 @@ func advance(mins: int) -> void:
 	var run: Dictionary = Game.run
 	var busy_before := Post.is_busy(run)
 	var meal_id := str(run.busy.data.id) if run.busy.get("kind") == "shared_meal" else ""
+	var parcel := str(run.busy.data.id) if run.busy.get("kind") == Post.Found.BACK else ""
 	var clue := str(run.busy.data.clue) if run.busy.get("kind") == "window_inspect" else ""
 	var watched_before := Post.WindowWatch.stage(run)
 	var sleep_before: bool = run.sleeping
@@ -639,6 +645,16 @@ func advance(mins: int) -> void:
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
 	if stop != "": _day_queue.stop(self,"先忙眼前的事，余下的差事已撤。")
+	if Post.Found.away(run):
+		Game.refresh()
+		return
+	if parcel != "" and not Post.is_busy(run) and run.phase == "post":
+		if Post.Found.record(run,parcel).get("outcome","") == "":
+			Game.toast.emit("归物单收好了。明天可接着问。" if int(run.pday) < State.CHRONICLE_DAYS else "归物单收进了卷末。")
+		elif stop == "" and UI.host.modal_count() == 0:
+			preload("res://scripts/ui/dialogs/found_goods.gd").receipt(parcel)
+		else:
+			Game.toast.emit("失物已交还。在旧街归物里翻看回音。")
 	if meal_id != "" and Post.Kitchen.history(run).has(meal_id) and run.phase == "post":
 		Sfx.play("pot",-5.0)
 		if stop == "" and UI.host.modal_count() == 0:
@@ -1088,6 +1104,8 @@ func actions_for(id: String) -> Array:
 				list.append(["答复捎货的街坊…", Dialogs.street_errand_return, ""])
 			else:
 				list.append(["出门搜寻…", Dialogs.explore_pick, out])
+			if Post.Found.enabled(run):
+				list.append(["旧街归物 · 看告示…", Dialogs.found_goods, can])
 			var letter_stage := Mainline.Lane.status(run.get("mainline", {}), int(run.t))
 			var messages := {"offer": "看看巷口的白布…", "waiting": "查看巷口的灯…", "reply": "读船匠的回信…"}
 			if messages.has(letter_stage): list.append([messages[letter_stage], Dialogs.mainline, ""])
@@ -1392,7 +1410,10 @@ func _update_tags() -> void:
 			_show_tag("busy", head, "熟睡中")
 			used["busy"] = true
 		elif Post.is_busy(run):
-			_show_tag("busy", head, "%s中 %s" % [run.busy.label, Hud.duration(int(run.busy.end) - int(run.t))], Post.busy_progress(run), Hud.GOLD)
+			var caption := "%s中" % run.busy.label
+			if run.busy.kind in [Post.Found.OUT,Post.Found.BACK]:
+				caption = ("已暂停 · " if Game.speed == 0 else "") + str(run.busy.label)
+			_show_tag("busy", head, "%s %s" % [caption, Hud.duration(int(run.busy.end) - int(run.t))], Post.busy_progress(run), Hud.GOLD)
 			used["busy"] = true
 		if int(run.door.cur) < int(run.door.max):
 			_show_tag("gate", HomeWorld.SPOTS.gate.tag, "门 %d/%d" % [run.door.cur, run.door.max], float(run.door.cur) / float(run.door.max), Hud.RED)
@@ -1587,6 +1608,11 @@ func _left_top(run: Dictionary) -> void:
 	var quest_row := HBoxContainer.new()
 	quest_row.add_child(Hud.title("邻里事务", 18, Hud.GOLD))
 	quest_row.add_child(Hud.button("查看 / 处理", Dialogs.neighbor))
+	if Post.Found.enabled(run):
+		var todo := Post.Found.open_pages(run).size()
+		var lost := Hud.button("归物 · %d" % todo if todo > 0 else "归物单",Dialogs.found_goods,false,"过桥回旧街，访证人、排物签。第 21 日起每天可去一趟。",14)
+		lost.set_meta("goods_entry",true)
+		quest_row.add_child(lost)
 	quest.add_child(quest_row)
 	if Floors.current(run) == "courtyard":
 		var west := Hud.button("走到西邻 · 隔墙交谈", func(): do_at("neighbor_home", func(): preload("res://scripts/ui/neighbor_home.gd").open()), false, "人物会走到西侧院墙后交谈。", 13)
