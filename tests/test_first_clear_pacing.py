@@ -20,6 +20,30 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_followups_count_only_extra_thinking(self):
+        trace = sample()
+        base = estimate(trace, {})["total_minutes"]
+        for data in [trace["total"], trace["acts"][4]]:
+            data.update(events=15, visitors=15, quizzes=5, right=2, kites=3)
+        trace["epilogue"] = dict(seen=0, echoes=0, visits=2, stalls=0, chars=125, keeper="ward",
+                                 visitors=15, kites=3, news=1)
+        self.assertEqual(estimate(parse(log(trace))[0], {})["total_minutes"], base + 7)
+        self.assertEqual(estimate(trace, {"quizzes": 0})["total_minutes"], base + 6)
+        for k, v in [("events", 14), ("right", 6), ("kites", 6), ("quizzes", 7), ("visitors", 10)]:
+            bad = json.loads(json.dumps(trace))
+            bad["total"][k] = bad["acts"][4][k] = v
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                parse(log(bad))
+        for k, v in [("news", 3), ("visitors", 14), ("kites", 2), ("news", True)]:
+            bad = json.loads(json.dumps(trace))
+            bad["epilogue"][k] = v
+            with self.subTest(key=k), self.assertRaises(ValueError):
+                parse(log(bad))
+        trace["acts"][4], trace["acts"][0] = trace["acts"][0], trace["acts"][4]
+        trace["acts"][0]["through"], trace["acts"][4]["through"] = 20, 100
+        with self.assertRaises(ValueError):
+            parse(log(trace))
+
     def test_promises_require_actual_reunions(self):
         trace = sample()
         first = estimate(trace, {})["total_minutes"]

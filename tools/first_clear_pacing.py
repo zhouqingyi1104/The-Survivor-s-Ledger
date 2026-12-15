@@ -21,6 +21,8 @@ SECONDS = {
     "seasonal": 24, "echoes": 7, "relief": 26, "reopened": 13,
     # 每次叙旧约 180 字，按每秒 6 字、再给阅读条件和确认选择 12 秒估算。
     "promises": 42,
+    # 三次串门都已经计入普通事件。只给中间那次的回忆、比较三答另留十二秒。
+    "quizzes": 12,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -38,7 +40,8 @@ def validate(trace: dict) -> None:
     total = trace["total"]
     if total.get("letters") != 30 or total.get("waves") != 18:
         raise ValueError("缺少来信或守夜记录")
-    for key in (SECONDS | FIXED).keys() - {"prep", "day"}:
+    audit = {"visitors", "right", "kites"}
+    for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
             raise ValueError(f"分幕计数与总数不符 {key}")
@@ -51,6 +54,13 @@ def validate(trace: dict) -> None:
         answered += act.get("promises", 0)
         if answered > index:
             raise ValueError("旧约出现在重逢之前")
+        visits, quizzes = act.get("visitors", 0), act.get("quizzes", 0)
+        if not 0 <= visits <= min(act.get("events", 0), 15 if index else 0):
+            raise ValueError("串门须计入当天事件，首卷没有串门")
+        if not act.get("right", 0) <= quizzes <= min(5, visits // 2):
+            raise ValueError("问答需有来访前情，不能多记答对次数")
+        if act.get("kites", 0) > min(quizzes, visits - 2 * quizzes):
+            raise ValueError("需要三次串门才能留下回礼")
     if "epilogue" in trace:
         ep = trace["epilogue"]
         if not isinstance(ep, dict) or any(type(ep.get(k)) is not int or ep[k] < 0
@@ -62,6 +72,11 @@ def validate(trace: dict) -> None:
             if (type(ep.get("promises")) is not int or ep["promises"] != answered
                     or type(ep.get("last_word")) is not int or not 0 <= ep["last_word"] <= int(answered == 4)):
                 raise ValueError("旧约与归市叙旧次数不符")
+        if total.get("visitors", 0) or any(k in ep for k in ("visitors", "kites", "news")):
+            if (any(type(ep.get(k)) is not int or ep[k] != total.get(k, 0) for k in ("visitors", "kites"))
+                    or type(ep.get("news")) is not int
+                    or not 0 <= ep["news"] <= min(ep["visits"], trace["acts"][-1].get("kites", 0))):
+                raise ValueError("串门记录、纸鸢和归市消息不能脱节")
         if not 1 <= ep["visits"] <= 5 or ep["stalls"] > min(4, total.get("relief", 0)) or not ep["chars"]:
             raise ValueError("走访人数、铺面或文本长度不符")
         if not isinstance(ep.get("keeper"), str) or not ep["keeper"]:

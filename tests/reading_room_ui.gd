@@ -2,7 +2,7 @@ extends "res://tests/quick_start.gd"
 ## 真正打开书签，经过暂停、重读和退出。所有存档和试读样本都在隔离目录。
 const Sample = preload("res://tests/support/reading_pages.gd")
 const Book = Sample.Room
-const PICKS := {"004-fog":"fog","021-market":"old_street","026-night":"post","042-ruin":"explore","100-ending":"ending","100-homecoming":"homecoming","001":"post"}
+const PICKS := {"004-fog":"fog","021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore","100-ending":"ending","100-homecoming":"homecoming","001":"post"}
 var _disk := ""
 var _finished := 0
 
@@ -124,6 +124,13 @@ func _open_sample(code: String) -> void:
 	check(Book.matches(Game.run,code),"原场景对应 "+code)
 	check("试读已合上，原卷未动。" not in main._toast_entries,"不把上一段的结束提示带进新卷")
 	check(Game.screen!="post" or Game.speed==0,"院内时辰暂停")
+	if code=="029-guest":
+		if not check(main.has_modal("event"),"停在第二次串门的题上"): return
+		var panel = main._modals.event
+		var reply = panel.find_child("EarlierWords",true,false)
+		if not check(reply!=null and not reply.is_visible_in_tree(),"前情默认收起"): return
+		await click(panel.find_child("RecallWords",true,false))
+		if not check(reply.is_visible_in_tree() and reply.text==Book.Post.Events.entry(Game.run).memory,"试读可翻上回的话"): return
 	await _capture("page-"+code)
 	if code=="004-fog":
 		Game.run.log.append("一次性的记号")

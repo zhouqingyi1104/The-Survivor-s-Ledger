@@ -40,7 +40,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_shelf = Room.pages(_dir)
-	check(_shelf.size()==30,"随卷样本应有 30 个入口")
+	check(_shelf.size()==31,"随卷样本应有 31 个入口")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
 	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_record()
 	_errors()
 	if failures==0: _exercise()
-	check(_done==30,"逐页进入、重读和离开")
+	check(_done==31,"逐页进入、重读和离开")
 	print("[reading_room] %d checks, %d failures" % [checks,failures])
 	get_tree().quit(int(failures>0))
 
@@ -108,6 +108,11 @@ func _exercise() -> void:
 		var err := Game.try_reading(row.path,row.code)
 		if not check(err=="" and Game.reading() and Game.no_save,row.code+" "+err): return
 		check(Room.matches(Game.run,row.code),"进入对应日子")
+		if row.code=="029-guest":
+			var pending := Game.run.duplicate(true)
+			check(Room.Post.Events.entry(pending).get("memory","")!="","能读到当初自己给街坊的办法")
+			pending.pending_event = ""
+			check(not Room.matches(pending,row.code),"不能用普通清晨冒充答题")
 		for peer in _shelf:
 			if peer.code!=row.code: check(not Room.matches(Game.run,peer.code),"试读页不能串到 "+peer.code)
 		check(not Game.has_save() and Game.meta.daoxin==0 and Game.meta.clues.is_empty(),"隔离原卷")
@@ -135,4 +140,4 @@ func _exercise() -> void:
 		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
 		_untouched()
 		_done += 1
-	check(groups==[8,7,5,3,5,2],"按五幕分开，每个卷尾另列 "+str(groups))
+	check(groups==[8,8,5,3,5,2],"按五幕分开，每个卷尾另列 "+str(groups))

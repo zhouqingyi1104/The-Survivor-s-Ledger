@@ -3,6 +3,7 @@ extends "res://tests/reopening_campaign.gd"
 ## 脚本知道解谜答案，路径耗时按距离估算。真人的思考、阅读和失误在工具端另算。
 const Cart = Post.Relief
 const Promises = Post.Promises
+const Calls = Post.Events.Calls
 const Visit = preload("res://scripts/core/homecoming.gd")
 const Terms = preload("res://scripts/core/seasonal_work.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
@@ -84,6 +85,10 @@ func _assert_journey(days: int) -> void:
 	check(checked_watch and result.get("taught",0)>=4,"按手记走过首日窗口")
 	if guided: check(arrival.stops>0,"实际走过城里各铺子")
 	check(result.letters==30 and result.waves==18,"来信或守夜缺失")
+	check(result.get("visitors",0)==60 and result.get("quizzes",0)==20 and result.events>=60,"二十条串门前后共六十回")
+	check(epilogue.visitors==60 and epilogue.kites==result.get("kites",0),"串门次数和留礼去向读回一致")
+	check(result.right<20 if second_route else result.right==20,"一条路重读前情，另一条路凭直觉回答")
+	check(epilogue.news==0 if second_route else epilogue.news>0,"街坊分过礼才带来后话")
 	check(result.landmarks==10 and totals.complete==5 and totals.routes==25,"五街需实地查证并复市")
 	check(result.get("stock",0)+result.get("labor",0)==totals.routes,"送货均有实付")
 	check(finished.size()>=12 and result.case_visits>=finished.size(),"两条同行分支均有回报")
@@ -215,7 +220,12 @@ func _afterwards(run: Dictionary) -> void:
 				count_done+=1
 		if count_done==2: echoes+=1
 	var recap := {"seen":seen,"echoes":echoes,"stalls":0,"visits":0,"chars":0,"keeper":"",
+		"visitors":0,"kites":0,"news":0,
 		"promises":Promises.history(end).size(),"last_word":0}
+	for chain in Calls.book(end).values():
+		check(chain.size()==3,"串门三回有头有尾")
+		recap.visitors+=chain.size()
+		if chain.size()==3 and chain[2].answer==1: recap.kites+=1
 	check(Visit.open(end)=="","进入归市")
 	if not Visit.active(end): return
 	var folks := Visit.rows().keys()
@@ -226,6 +236,9 @@ func _afterwards(run: Dictionary) -> void:
 		check(Visit.arrive(end,Visit.record(end).place,person)=="","到店 "+person)
 		recap.visits+=1
 		recap.chars+=scene.opening.length()+scene.memory.length()+scene.street.length()+scene.last.length()
+		if scene.visitor!="":
+			recap.news+=1
+			recap.chars+=scene.visitor.length()
 		if not scene.reunion.is_empty():
 			recap.last_word+=1
 			recap.chars+=scene.reunion.length()
@@ -259,6 +272,36 @@ func _chance(run: Dictionary) -> bool:
 		if page.echo!="": _hit("echoes")
 		return true
 	return false
+
+
+func handle_event(run: Dictionary) -> bool:
+	if not str(run.pending_event).begins_with(Calls.PREFIX): return super.handle_event(run)
+	var e := Calls.entry(run)
+	if e.is_empty():
+		check(false,"不能跳过来客")
+		return false
+	var a: Dictionary = e.appointment
+	if sample_life and int(run.pday)==29:
+		check(a.part==1 and not Post.is_busy(run) and run.explore.is_empty(),"第二幕能在院里回想上回")
+		_save_chapter(run,"day-029-guest")
+	var pick := -1
+	if not second_route:
+		if a.part==1:
+			var first: int = Calls.book(run)[a.id][0].answer
+			var choice: Array = Calls.row(a.act,a.guest).ways[first]
+			check(choice[1] in e.memory,"能翻到那天的旧话")
+			pick = e.choices.find_custom(func(c): return c.answer==first)
+			check(pick>=0,"可从题面选到正确答案")
+		if a.part==2: pick = int((a.act+a.guest)%3==1)
+	if not BalanceRunner.handle_event(self,run,pick): return false
+	_hit("decisions")
+	_hit("visitors")
+	var chain: Array = Calls.book(run)[a.id]
+	if a.part==1:
+		_hit("quizzes")
+		_hit("right",int(chain[0].answer==chain[1].answer))
+	if a.part==2 and chain.back().answer==1: _hit("kites")
+	return true
 
 
 func choose_action(run: Dictionary) -> bool:

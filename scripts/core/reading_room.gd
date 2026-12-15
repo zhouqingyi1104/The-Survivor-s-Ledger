@@ -22,6 +22,7 @@ const PAGES := [
 	["022-ruin","水线以上","已到县学。找一找座次图的散页，书架背面还有另一半。带着勘记回院。"],
 	["026","月黑的早晨","试排一张灯图，留点米水或柴火给等灯的人。"],
 	["026-night","二更接灯","已到二更。定守夜方针前把光引到窗前。"],
+	["029-guest","认得上次的记号吗","街坊第二次来串门。猜猜该认哪个记号，忘了可以点「回想上回」。"],
 	["030-fog","一个名字两个人答","接着巡巷。算好灯油，找回同名的两个人。"],
 	["040","最后一趟船","白天翻翻渡口旧信，入夜看看接灯的人。"],
 	["041","菜车上路","从公灶看菜车。送一筐菜，或给街坊支一口锅。"],
@@ -75,6 +76,10 @@ static func matches(r: Dictionary, code: String) -> bool:
 	if not r.has("hundred_days") or r.get("endless",false) or int(r.pday)!=code.to_int(): return false
 	if chapter(code)==5:
 		return r.phase=="ending" and Home.active(r)==code.ends_with("-homecoming")
+	if code=="029-guest":
+		return r.phase=="post" and Post.day_minute(r)==Post.EVENT_AT and not Post.is_busy(r) \
+			and r.explore.is_empty() and not Post.Patrol.away(r) and not Post.Found.away(r) \
+			and Post.Events.Calls.entry(r).get("appointment",{}).get("part",-1)==1
 	if SURVEYS.has(code):
 		var id: String = SURVEYS[code]
 		return r.phase=="post" and r.explore.get("point","")==Post.Atlas.districts()[id].site \

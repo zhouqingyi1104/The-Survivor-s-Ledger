@@ -27,6 +27,10 @@ static func write_pages(parent: String, source := "") -> bool:
 
 static func prepare(code: String) -> Dictionary:
 	var day := code.to_int()
+	if code=="029-guest":
+		var visit := preload("res://tests/morning_calls.gd").before(day)
+		if Post.advance(visit,1)!="event": return {}
+		return visit
 	if Room.chapter(code)==5:
 		var end := Finale.ended("hold","names",true)
 		if code.ends_with("-homecoming") and Finale.Home.open(end)!="": return {}

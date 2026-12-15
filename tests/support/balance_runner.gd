@@ -74,7 +74,7 @@ static func _configure(host, arm: String) -> void:
 
 
 ## 与旧机器人相同：始终选择第一个当前可用项；失败绝不算作一次已回答事件。
-static func handle_event(host, run: Dictionary) -> bool:
+static func handle_event(host, run: Dictionary, requested := -1) -> bool:
 	if host.balance_active and host.balance_first_error != "":
 		return false
 	var id := str(run.get("pending_event", ""))
@@ -86,11 +86,15 @@ static func handle_event(host, run: Dictionary) -> bool:
 	if choices.is_empty():
 		host.check(false, "事件没有选项：" + id)
 		return false
-	var pick := -1
-	for idx in choices.size():
-		if Events.choice_ok(run, choices[idx]):
-			pick = idx
-			break
+	var pick := requested
+	if requested == -1:
+		for idx in choices.size():
+			if Events.choice_ok(run, choices[idx]):
+				pick = idx
+				break
+	elif pick < 0 or pick >= choices.size() or not Events.choice_ok(run,choices[pick]):
+		host.check(false, "指定选项不可用：%s day=%d choice=%d" % [id, int(run.pday), requested])
+		return false
 	if pick < 0:
 		host.check(false, "事件没有可用选项：%s day=%d" % [id, int(run.pday)])
 		return false
