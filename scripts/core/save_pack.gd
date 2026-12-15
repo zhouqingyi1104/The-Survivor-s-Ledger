@@ -147,6 +147,7 @@ static func _playable_run(value: Dictionary) -> bool:
 	if not preload("res://scripts/core/claim_save.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/gate_slips.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/light_save.gd").valid_saved(value): return false
+	if not preload("res://scripts/core/fog/save.gd").valid_saved(value): return false
 	if not WindowWatch.valid_saved(value): return false
 	if value.has("furniture") and not value.furniture is Array: return false
 	return true

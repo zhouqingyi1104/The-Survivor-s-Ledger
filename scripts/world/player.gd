@@ -45,14 +45,23 @@ func setup(kind: String) -> void:
 
 ## 寻路走到 pos，到了发 arrived。导航网格还没烘好时就直线走。
 func walk_to(pos: Vector3, focus := Vector3.INF) -> void:
-	_goal = pos
+	var path := NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, pos, true)
+	path.append(pos)
+	follow_path(path, focus)
+
+
+## 已知门洞的路径也逐段走，仍用相同的加减速、手动接管和碰撞。
+func follow_path(path: PackedVector3Array, focus := Vector3.INF) -> void:
+	if path.is_empty():
+		stop()
+		return
+	_goal = path[-1]
 	_approach_focus = focus
 	_settling = false
 	_auto = true
 	_walk_time = 0.0
 	_stuck_time = 0.0
-	_path = NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, pos, true)
-	_path.append(pos)
+	_path = path
 	_idx = 0
 
 
@@ -104,6 +113,7 @@ func _physics_process(delta: float) -> void:
 		var waypoint_tolerance := maxf(0.075, SPEED * delta)
 		while _idx < _path.size() - 1 and _flat_dist(_path[_idx]) < waypoint_tolerance:
 			_idx += 1
+			_walk_time = 0.0  # 超时只看本段，远处的房间可能要走十几道门。
 		# 到了；或者被挡住一秒多没挪窝、走了太久，就地算到
 		var remaining := _flat_dist(_goal)
 		var radius := ARRIVAL_RADIUS if _approach_focus == Vector3.INF else 0.04

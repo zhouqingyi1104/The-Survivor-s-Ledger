@@ -17,6 +17,7 @@ const SCREENS := {
 	"ending": "res://scripts/ui/screens/ending_screen.gd",
 	"explore": "res://scripts/ui/screens/explore_screen.gd",
 	"old_street": "res://scripts/ui/screens/old_street_screen.gd",
+	"fog": "res://scripts/ui/screens/fog_screen.gd",
 }
 
 var _holder: Control
@@ -202,7 +203,7 @@ func _show(target: String) -> void:
 
 
 func _process(_delta: float) -> void:
-	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street"]:
+	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return
 	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
 	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback")
@@ -257,8 +258,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	# 玩家在世界里按空格暂停或翻找，方向键走动；Enter 仍能使用已聚焦的 HUD。
-	if top == _screen and Game.screen in ["post", "explore"] and owner != null:
-		var field_accept := "speed_pause" if Game.screen == "post" else "confirm"
+	if top == _screen and Game.screen in ["post", "explore", "fog"] and owner != null:
+		var field_accept := {"post":"speed_pause","explore":"confirm","fog":"interact"}.get(Game.screen,"") as String
 		if event.is_action(field_accept) and event.is_action("ui_accept"):
 			owner.release_focus()
 		for movement in ["move_left", "move_right", "move_up", "move_down"]:

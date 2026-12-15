@@ -125,4 +125,5 @@ static func _go(which: int, action: Array) -> void:
 		"case": Cases.open(action[1])
 		"atlas": Places.open(action[1])
 		"goods": Goods.open(action[1])
+		"patrol": preload("res://scripts/ui/dialogs/fog_patrol.gd").open(action[1])
 		"meal": Dialogs.shared_meals()

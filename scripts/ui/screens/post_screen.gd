@@ -58,6 +58,8 @@ const WORK_SOUNDS := {
 	"street_run": ["book_place", "cloth", 1.1],
 	"street_out": ["door_open", "step_stone", 0.6],
 	"street_back": ["door_close", "step_stone", 0.6],
+	"fog_out": ["door_open", "step_stone", 0.6],
+	"fog_back": ["door_close", "step_stone", 0.6],
 	"shared_meal": ["pot", "knife", 0.45],
 }
 
@@ -183,7 +185,7 @@ func sync_world() -> void:
 				spot = "gate" if Game.run.window_watch.side == "gate" else "broken_window"
 			elif job.get("kind") in ["case_work","street_run"]:
 				spot = "case_work"
-			elif job.get("kind") in [Post.Found.OUT,Post.Found.BACK]:
+			elif job.get("kind") in [Post.Found.OUT,Post.Found.BACK,Post.Patrol.OUT,Post.Patrol.BACK]:
 				spot = "gate"
 			elif job.get("kind") in ["cook","shared_meal"]:
 				spot = "stove"
@@ -638,6 +640,7 @@ func advance(mins: int) -> void:
 	var busy_before := Post.is_busy(run)
 	var meal_id := str(run.busy.data.id) if run.busy.get("kind") == "shared_meal" else ""
 	var parcel := str(run.busy.data.id) if run.busy.get("kind") == Post.Found.BACK else ""
+	var patrol := str(run.busy.data.id) if run.busy.get("kind") == Post.Patrol.BACK else ""
 	var clue := str(run.busy.data.clue) if run.busy.get("kind") == "window_inspect" else ""
 	var watched_before := Post.WindowWatch.stage(run)
 	var sleep_before: bool = run.sleeping
@@ -645,9 +648,14 @@ func advance(mins: int) -> void:
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
 	if stop != "": _day_queue.stop(self,"先忙眼前的事，余下的差事已撤。")
-	if Post.Found.away(run):
+	if Post.visiting(run):
 		Game.refresh()
 		return
+	if patrol != "" and not Post.is_busy(run) and run.phase == "post":
+		if stop == "" and UI.host.modal_count() == 0:
+			preload("res://scripts/ui/dialogs/fog_patrol.gd").receipt(patrol)
+		else:
+			Game.toast.emit("提灯的人回院了。点「雾巷」看回音。")
 	if parcel != "" and not Post.is_busy(run) and run.phase == "post":
 		if Post.Found.record(run,parcel).get("outcome","") == "":
 			Game.toast.emit("归物单收好了。明天可接着问。" if int(run.pday) < State.CHRONICLE_DAYS else "归物单收进了卷末。")
@@ -1110,6 +1118,8 @@ func actions_for(id: String) -> Array:
 				list.append(["答复捎货的街坊…", Dialogs.street_errand_return, ""])
 			else:
 				list.append(["出门搜寻…", Dialogs.explore_pick, out])
+			if Post.Patrol.enabled(run):
+				list.append(["雾巷引路 · 提灯接人…", Dialogs.fog_patrol, can])
 			if Post.Found.enabled(run):
 				list.append(["旧街归物 · 看告示…", Dialogs.found_goods, can])
 			var letter_stage := Mainline.Lane.status(run.get("mainline", {}), int(run.t))
@@ -1417,7 +1427,7 @@ func _update_tags() -> void:
 			used["busy"] = true
 		elif Post.is_busy(run):
 			var caption := "%s中" % run.busy.label
-			if run.busy.kind in [Post.Found.OUT,Post.Found.BACK]:
+			if run.busy.kind in [Post.Found.OUT,Post.Found.BACK,Post.Patrol.OUT,Post.Patrol.BACK]:
 				caption = ("已暂停 · " if Game.speed == 0 else "") + str(run.busy.label)
 			_show_tag("busy", head, "%s %s" % [caption, Hud.duration(int(run.busy.end) - int(run.t))], Post.busy_progress(run), Hud.GOLD)
 			used["busy"] = true
@@ -1623,7 +1633,14 @@ func _left_top(run: Dictionary) -> void:
 	if Floors.current(run) == "courtyard":
 		var west := Hud.button("走到西邻 · 隔墙交谈", func(): do_at("neighbor_home", func(): preload("res://scripts/ui/neighbor_home.gd").open()), false, "人物会走到西侧院墙后交谈。", 13)
 		west.set_meta("neighbor_home_entry", true)
-		quest.add_child(west)
+		var visits := UI.hbox(5)
+		visits.add_child(UI.expand(west))
+		if Post.Patrol.enabled(run):
+			var remaining := Post.Patrol.open_pages(run).size()
+			var patrol := Hud.button("雾巷 · %d" % remaining if remaining>0 else "雾巷簿",Dialogs.fog_patrol,false,"提灯领街坊回家。停步不费油，没接完的明天再来。",14)
+			patrol.set_meta("patrol_entry",true)
+			visits.add_child(patrol)
+		quest.add_child(visits)
 	var task := Hud.text(Neighbor.summary(run), 14)
 	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	task.custom_minimum_size.x = 280

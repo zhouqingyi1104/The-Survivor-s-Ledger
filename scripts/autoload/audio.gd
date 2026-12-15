@@ -95,7 +95,7 @@ func on_screen(screen: String) -> void:
 			music("lotus_pond", -11.0)
 			ambience("wind_loop", -17.0)
 			ambience("fire_loop", null)
-		"explore":
+		"explore", "fog":
 			music("")
 			ambience("wind_loop", -9.0)
 			ambience("fire_loop", null)

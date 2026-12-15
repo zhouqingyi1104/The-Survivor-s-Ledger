@@ -206,11 +206,15 @@ static func guest_tea(root: Node3D) -> void:
 	var shelves := Props.bookshelf(root, Vector3(3.73, 0.12, -0.82))
 	shelves.rotation_degrees.y = -90
 	var settee := K.node(root, Vector3(-2.4, 0.13, -2.55))
-	var table := Props._fitted(settee, "chinese_tea_table", Vector3(1.47, 0.68, 0.92))
-	var top := K.Assets.local_aabb(table).end.y
+	tea_table(settee)
 	var stool := K.node(root, Vector3(-1.52, 0.13, -1.70), Vector3(0, -26, 0))
 	Props._fitted(stool, "folding_wooden_stool", Vector3(0.49, 0.45, 0.41))
 	House._woven_mat(root, Vector3(-2.23, 0.146, -2.03), 1.93)
+
+
+static func tea_table(settee: Node3D) -> void:
+	var table := Props._fitted(settee, "chinese_tea_table", Vector3(1.47, 0.68, 0.92))
+	var top := K.Assets.local_aabb(table).end.y
 	var tea := K.node(settee, Vector3(0, top+0.002, 0))
 	K.cyl(tea, 0.203, 0.194, 0.017, K.WOOD, Vector3(0, 0.010, 0), Vector3.ZERO, 32)
 	var celadon := K.mat(Color("#869a87"), 0.39)

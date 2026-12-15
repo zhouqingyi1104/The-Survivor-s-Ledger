@@ -11,12 +11,13 @@ const CELL := Layout.CELL
 const FLOOR_HEIGHT := 0.06
 
 
-static func build(root: Node3D, point: String, cells: Array, names: Array = [], locked := false) -> void:
-	K.box(root, Vector3(80, 0.2, 80), YardMaterials.snow(5.5, Color("#bcc5c7")), Vector3(0, -0.1, 0))
+static func build(root: Node3D, point: String, cells: Array, names: Array = [], locked := false, extent := 80.0) -> void:
+	var ground := Vector3(extent,0.2,extent)
+	K.box(root, ground, YardMaterials.snow(5.5, Color("#bcc5c7")), Vector3(0, -0.1, 0))
 	var floor_body := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(80, 0.2, 80)
+	shape.size = ground
 	cs.shape = shape
 	floor_body.position.y = -0.1
 	floor_body.add_child(cs)

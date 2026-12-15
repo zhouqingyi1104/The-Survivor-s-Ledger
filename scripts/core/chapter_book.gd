@@ -9,6 +9,7 @@ const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const Cases = preload("res://scripts/core/side_cases.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
+const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const Night = preload("res://scripts/core/night_preview.gd")
 const Light = preload("res://scripts/core/night_lights.gd")
@@ -75,6 +76,11 @@ static func _routes(run: Dictionary, id: String, notes: Array) -> void:
 
 
 static func _people(run: Dictionary, which: int, notes: Array) -> void:
+	for row in Patrol.pages():
+		if index(row.day)!=which or row.day>run.pday or not Patrol.complete(run,row): continue
+		var rec := Patrol.record(run,row.id)
+		var after: String = row.find if rec.kept else ""
+		notes.append(_note(row.day,"引路",row.title,"第 %d 日接回 %d 人。%s" % [rec.day,rec.safe.size(),row.after],after))
 	for row in Light.pages():
 		var rec := Light.record(run,row.day)
 		if index(row.day)!=which or not rec.has("gain") or row.day>run.pday: continue
@@ -161,6 +167,13 @@ static func errands(run: Dictionary, which: int) -> Array:
 			if index(row.day) == which and Post.old_street_block(run,row.id) == "":
 				list.append(["goods",row.id,"归物　·　"+row.title])
 				break
+	if not Patrol.today(run):
+		var lanes := Patrol.open_pages(run)
+		lanes.reverse()
+		for row in lanes:
+			if index(row.day)==which and Post.patrol_block(run,row.id)=="":
+				list.append(["patrol",row.id,"引路　·　"+row.title])
+				break
 	return list
 
 
@@ -173,6 +186,7 @@ static func morning(run: Dictionary) -> String:
 	if day > 1 and (day-1)%State.STORY_DAYS == 0:
 		return "%s　%s　·　%s" % [ACT[which],chapters()[which].title,chapters()[which].intro]
 	if Night.target(run) == day: return "今夜有潮。点院里的「推演」，看看哪一面最先吃紧。"
+	if day==Patrol.pages()[0].day and not Patrol.today(run): return "井绳那头有人。点「雾巷」，跟桂娘去接他们。今天忙的话，可以改日再去。"
 	if Kitchen.available(run) and Kitchen.closes(day) == day: return "公灶「%s」今天 18:00 收桌。愿意入席，记得留些粮菜。" % Kitchen.current(run).title
 	var event := Story.current_event(run)
 	if not event.is_empty(): return "%s送来「%s」。白天找街坊回信，或留到晨报再答。" % [event.person,event.title]
@@ -183,6 +197,8 @@ static func morning(run: Dictionary) -> String:
 		if not job.is_empty() and int(job.day) == day: return "%s有新货要送。翻开街图看「%s」。" % [Atlas.districts()[id].title,job.name]
 	for row in Found.open_pages(run):
 		if int(row.day) == day: return "旧街新帖「%s」。从院门过桥，今天没空也可以改日去。" % row.title
+	for row in Patrol.open_pages(run):
+		if int(row.day)==day: return "%s捎来一张巷图「%s」。点「雾巷」提灯接人。" % [row.person,row.title]
 	for story in Cases.list_cases(run):
 		if story.stage == "offered" and int(story.day) == day: return "%s在等你同行。点「百日街坊」看「%s」。" % [story.person,story.title]
 	return ""

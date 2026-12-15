@@ -135,6 +135,8 @@ static func _fill_journal_now(page: VBoxContainer) -> void:
 			album.set_meta("chapter_book","journal")
 			entries.add_child(UI.expand(album))
 		entries.add_child(UI.expand(UI.button("百日街坊 · 来信与旧事", Dialogs.chronicle)))
+		if Game.screen == "post" and preload("res://scripts/core/fog/patrol.gd").enabled(run):
+			entries.add_child(UI.expand(UI.button("雾巷引路 · 提灯接人", Dialogs.fog_patrol)))
 		if preload("res://scripts/core/street_atlas.gd").available(run) and Game.screen == "post":
 			entries.add_child(UI.expand(UI.button("临川街图 · 探路与运送", Dialogs.street_atlas)))
 			if not preload("res://scripts/core/street_kitchen.gd").current(run).is_empty():

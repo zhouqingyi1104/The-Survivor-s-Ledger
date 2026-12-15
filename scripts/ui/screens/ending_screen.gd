@@ -87,12 +87,14 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 	var meals := Book.Kitchen.summary(run)
 	var lost := Book.Found.totals(run)
 	var lit := Book.Light.tally(run)
+	var patrol := Book.Patrol.tally(run)
 	var settled := Book.Cases.list_cases(run).filter(func(entry): return entry.stage == "done")
 	var lines := ["回过 %d 封信" % Book.Story.journal(run).size()]
 	if atlas.routes > 0: lines.append("走通 %d 条街，送达 %d 趟" % [atlas.open,atlas.routes])
 	if meals.tables > 0: lines.append("为街坊摆了 %d 桌" % meals.tables)
 	if lost.tags > 0: lines.append("交还 %d 件旧物" % lost.tags)
 	if lit.nights > 0: lines.append("%d 夜接回 %d 户" % [lit.nights,lit.houses])
+	if patrol.people > 0: lines.append("领 %d 人出雾巷" % patrol.people)
 	if not settled.is_empty(): lines.append("同行办妥 %d 案" % settled.size())
 	var lived := UI.para("　 · 　".join(lines),17,UI.DAI)
 	lived.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -113,6 +115,10 @@ func _neighborhood(page_box: VBoxContainer, links: HBoxContainer, run: Dictionar
 		var old_tags := UI.button("归物单",Dialogs.found_goods)
 		old_tags.set_meta("goods_archive",true)
 		links.add_child(old_tags)
+	if not Book.Patrol.history(run).is_empty():
+		var book := UI.button("雾巷簿",Dialogs.fog_patrol)
+		book.set_meta("patrol_archive",true)
+		links.add_child(book)
 	if not settled.is_empty():
 		links.add_child(UI.button("街坊的去向（%d）" % settled.size(), Dialogs.street_cases))
 

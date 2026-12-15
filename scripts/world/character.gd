@@ -501,6 +501,13 @@ func _pick(name: String, key: String) -> String:
 
 
 ## 冠帽、黄符、灯笼：挂在头骨 / 手骨上。头骨原点在后脑勺下沿，头顶约在 +0.24。
+func carry_lantern() -> void:
+	if lantern_light != null: return
+	var hand := _bone("hand_r")
+	var lan := Gear.attach(hand, "field_gear", "HandLantern", Vector3(0, 0.02, 0.05))
+	lantern_light = K.light(lan, Color("#ffbd82"), 0.63, 3.2, Vector3(0, -0.07, 0))
+
+
 func _accessories() -> void:
 	var head := _bone("head")
 	var top := Vector3(0, _head_top(), 0.015)
@@ -516,9 +523,7 @@ func _accessories() -> void:
 			K.sphere(head, 0.055, K.ROOF_EDGE, top + Vector3(0, 0.02, -0.03))
 		"watchman":
 			Gear.attach(head, "headwear", "PlaitedRainHat", top + Vector3(0, -0.017, 0))
-			var hand := _bone("hand_r")
-			var lan := Gear.attach(hand, "field_gear", "HandLantern", Vector3(0, 0.02, 0.05))
-			lantern_light = K.light(lan, Color("#ffbd82"), 0.63, 3.2, Vector3(0, -0.07, 0))
+			carry_lantern()
 		"jiangshi":
 			Gear.attach(head, "headwear", "OfficialCap", top + Vector3(0, -0.012, -0.010))
 			var tal := Gear.sewn_panel(head, "ward_paper", Vector2(0.080, 0.166), Vector3(0.008, 0.142, 0.128))

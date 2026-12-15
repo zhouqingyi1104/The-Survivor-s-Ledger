@@ -49,7 +49,8 @@ static func option_for(event: Dictionary, choice_id: String) -> Dictionary:
 
 static func reply_block(run: Dictionary, option: Dictionary) -> String:
 	if not run.get("dawn_due", false):
-		if not run.get("explore", {}).is_empty() or run.get("hundred_days",{}).has("street_visit") or str(run.get("home_floor", "")).begins_with("guest_"):
+		var story: Dictionary = run.get("hundred_days",{})
+		if not run.get("explore", {}).is_empty() or story.has("street_visit") or story.has("fog_visit") or str(run.get("home_floor", "")).begins_with("guest_"):
 			return "回家再回信。"
 		if not run.get("busy", {}).is_empty() or run.get("sleeping", false):
 			return "等手头的事结束再回信。"

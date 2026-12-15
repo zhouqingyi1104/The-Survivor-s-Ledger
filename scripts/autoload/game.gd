@@ -143,6 +143,7 @@ func _screen_for_phase() -> String:
 		"pre":
 			return "pre"
 		"post":
+			if Post.Patrol.away(run): return "fog"
 			if Post.Found.away(run): return "old_street"
 			return "explore" if not run.explore.is_empty() else "post"
 		"dead":

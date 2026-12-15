@@ -123,6 +123,10 @@ func found_goods() -> void:
 	preload("res://scripts/ui/dialogs/found_goods.gd").open()
 
 
+func fog_patrol() -> void:
+	preload("res://scripts/ui/dialogs/fog_patrol.gd").open()
+
+
 func chapter_book() -> void:
 	preload("res://scripts/ui/dialogs/chapter_book.gd").open()
 
