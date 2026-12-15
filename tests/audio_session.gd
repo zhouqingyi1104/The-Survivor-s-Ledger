@@ -2,6 +2,7 @@ extends Node
 ## Dummy 输出检查播放器、渐变和主画面生命周期，不能代替听审。
 var checks := 0
 var failures := 0
+var _requested_ms := -1
 
 
 func verify(ok: bool, what: String) -> void:
@@ -46,8 +47,22 @@ func _ready() -> void:
 	verify(not Sfx._streams.has(Sfx.SFX % "ling") and not Sfx._streams.has(Sfx.SFX % "genggu"),"上一场没敲完的声音不能串进来")
 	Sfx.ambience("wind_loop",-17)
 	Sfx.play("bell")
+	verify(main._release_ms(8000,200)==100,"标题单独退出")
+	main._world_started_frame = 123
+	main._world_started_ms = 150
+	verify(main._release_ms(8200,145)==1600,"慢场景尚在首批绘制")
+	verify(main._release_ms(850,200)==900,"快场景只留余下时间")
+	verify(main._release_ms(8200,200)==100,"正常玩过不等场景")
+	main._world_started_frame = -1
+	main._world_started_ms = -1
+	_requested_ms = Time.get_ticks_msec()
 	main.quit_game()
 	main.quit_game()
 	verify(main._quitting and Sfx._streams.is_empty() and Sfx.play("bell") == null,"连续退出停止播放和新声音")
-	print("[audio_session] %d checks, %d failures" % [checks,failures])
 	if failures != 0: get_tree().quit(1)
+
+
+func _exit_tree() -> void:
+	var elapsed := Time.get_ticks_msec()-_requested_ms
+	verify(_requested_ms>=0 and elapsed>=100 and elapsed<1200,"从退出请求开始保留混音收尾时间，标题不等待新场景 "+str(elapsed))
+	print("[audio_session] %d checks, %d failures" % [checks,failures])

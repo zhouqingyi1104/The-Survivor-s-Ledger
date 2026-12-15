@@ -32,6 +32,11 @@ var _backdrop: Control
 var _reading_wash: ColorRect
 var _play_time := preload("res://scripts/core/play_time.gd").new()
 var _quitting := false
+var _world_started_ms := -1
+var _world_started_frame := -1
+const MIXER_RELEASE_MS := 100
+const WORLD_RELEASE_MS := 1600
+const WORLD_STARTUP_FRAMES := 48
 
 
 class ToastEntry extends RefCounted:
@@ -181,12 +186,27 @@ func quit_game() -> void:
 	if _quitting: return
 	_quitting = true
 	process_mode = Node.PROCESS_MODE_DISABLED
+	var tree := get_tree()
+	var started := Time.get_ticks_msec()
 	Sfx.end_session()
-	await get_tree().create_timer(0.10,true,false,true).timeout
-	if is_inside_tree(): get_tree().quit()
+	var until := started+_release_ms(started,Engine.get_frames_drawn())
+	# create_timer 会把按下退出前已经过去的慢帧也算进去。按真实时钟让混音和绘制继续。
+	while Time.get_ticks_msec()<until:
+		await tree.process_frame
+		if not is_inside_tree(): return
+	if _world_started_frame>=0: RenderingServer.force_sync()
+	tree.quit()
+
+
+func _release_ms(now: int, frame: int) -> int:
+	if _world_started_frame<0: return MIXER_RELEASE_MS
+	# 连续换景时首批绘制本身就可能耗费数秒。此时仍要让后台材质有完整的收尾时间。
+	if frame-_world_started_frame<WORLD_STARTUP_FRAMES: return WORLD_RELEASE_MS
+	return maxi(MIXER_RELEASE_MS,_world_started_ms+WORLD_RELEASE_MS-now)
 
 
 func _show(target: String) -> void:
+	if _quitting: return
 	_clear_morning()
 	Sfx.on_screen(target)
 	for key in _modals.keys():
@@ -198,6 +218,9 @@ func _show(target: String) -> void:
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
 	_holder.add_child(_screen)
+	if "uses_world" in _screen and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
+		_world_started_frame = Engine.get_frames_drawn()
+		_world_started_ms = Time.get_ticks_msec()
 	_play_time.enter(Time.get_ticks_msec())
 	if _modals.is_empty() and not ("uses_world" in _screen):
 		MenuFocus.restore(_screen)
