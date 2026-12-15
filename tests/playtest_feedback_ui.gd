@@ -58,6 +58,8 @@ func _ready() -> void:
 		if dir not in starting_dirs: cleanup_report(dir)
 	main.queue_free()
 	await frames(4)
+	await get_tree().create_timer(0.16,true,false,true).timeout
+	check(not is_instance_valid(main) and Sfx._streams.is_empty(),"关闭反馈页后释放场景与音乐")
 	print("[playtest_feedback_ui] %d 项检查，失败 %d 处" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
 
@@ -178,15 +180,17 @@ func click(control: Control) -> void:
 	check(control.is_visible_in_tree() and get_viewport().get_visible_rect().has_point(pos), "按钮/输入框不在可点击视口内")
 	var motion := InputEventMouseMotion.new()
 	motion.position = pos
-	get_viewport().push_input(motion)
-	await frames(1)
+	# pos 是视口坐标。用同一帧的完整单击，避免桌面指针在按住期间另行移动。
+	get_viewport().push_input(motion,true)
+	if control is Button:
+		check(get_viewport().gui_get_hovered_control()==control,"点中反馈按钮 "+control.text+" "+str(control.get_global_rect()))
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = MOUSE_BUTTON_LEFT
 		event.position = pos
 		event.pressed = pressed
-		get_viewport().push_input(event)
-		await frames(1)
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		get_viewport().push_input(event,true)
 	await frames(5)
 
 
@@ -410,7 +414,7 @@ func test_scroll() -> void:
 		var pos := scroll.get_global_rect().position + Vector2(5, 5)
 		var motion := InputEventMouseMotion.new()
 		motion.position = pos
-		get_viewport().push_input(motion)
+		get_viewport().push_input(motion,true)
 		await frames(1)
 		for k in 8:
 			for pressed in [true, false]:
@@ -418,7 +422,7 @@ func test_scroll() -> void:
 				event.button_index = MOUSE_BUTTON_WHEEL_DOWN
 				event.position = pos
 				event.pressed = pressed
-				get_viewport().push_input(event)
+				get_viewport().push_input(event,true)
 				await frames(1)
 		await frames(4)
 		check(scroll.scroll_vertical > 0, "鼠标滚轮不能查看第三问")
