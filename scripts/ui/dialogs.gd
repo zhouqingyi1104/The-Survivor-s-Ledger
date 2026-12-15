@@ -7,7 +7,6 @@ const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Explore = preload("res://scripts/core/explore.gd")
-const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const Events = preload("res://scripts/core/events.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
 const Defense = preload("res://scripts/core/defense.gd")
@@ -618,116 +617,7 @@ func agenda() -> void:
 # ---------- 外出 ----------
 
 func explore_pick(preferred := "") -> void:
-	UI.open_modal("explore_pick", "出门去哪？", _explore_pick.bind({"provision": "", "preferred": preferred}), true, 900)
-
-
-func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
-	var run := _run()
-	body.add_child(UI.para("去程、返程各 60 分钟；翻找会增加阳气外泄，满 100 会被尸群发现。各地特别行动的代价以现场提示为准；21:00 后处理完当前事务即强制返程。", 16))
-	var available := maxi(0, Post.CURFEW_AT - Post.day_minute(run) - int(Post.ACTIONS.travel[1]))
-	body.add_child(UI.para("预计完整探索含行走、机关和翻找，不含往返；实际随路线与事件变化。现在出发，抵达后距 21:00 约 %d 分钟；返程另需 60 分钟。" % available, 15, UI.GOLD))
-	var supplies := UI.hbox(8)
-	supplies.add_child(UI.label("随身行粮", 17))
-	var picker := OptionButton.new()
-	picker.set_meta("field_provisions", true)
-	picker.add_item("空手出门")
-	picker.set_item_metadata(0, "")
-	for id: String in run.home:
-		var item := Data.item(id)
-		if not item.has("eat") and not item.has("use"): continue
-		if Inv.count(run.home, id) < 1 or float(item.weight) > Explore.carry(run): continue
-		picker.add_item("%s ×1 · %.1f 斤" % [item.name, item.weight])
-		var idx := picker.item_count - 1
-		picker.set_item_metadata(idx, id)
-		if selection.provision == id: picker.select(idx)
-	selection.provision = picker.get_item_metadata(picker.selected)
-	picker.item_selected.connect(func(idx): selection.provision = picker.get_item_metadata(idx))
-	supplies.add_child(picker)
-	supplies.add_child(UI.label("出发时从家中取一份，到遗迹后点「翻背囊」取用。", 15, UI.INK_SOFT))
-	body.add_child(supplies)
-	var v := UI.vbox(8)
-	var visible := Explore.visible_points(run)
-	var preferred := str(selection.get("preferred", ""))
-	if preferred in visible:
-		visible.erase(preferred)
-		visible.push_front(preferred)
-	if not "taoist_temple" in visible: visible.append("taoist_temple")
-	for pid in visible:
-		var p: Dictionary = Data.table("map_points")[pid]
-		var h := UI.hbox(10)
-		var info := UI.vbox(2)
-		UI.expand(info)
-		var head := UI.hbox(8)
-		head.add_child(TradeMarks.icon(pid, 26))
-		head.add_child(UI.label(p.name, 20))
-		head.add_child(UI.label("险 " + "★".repeat(int(p.danger)) + "☆".repeat(4 - int(p.danger)), 16, UI.CINNABAR))
-		var warn := Explore.fall_warning(run, pid)
-		if warn != "":
-			head.add_child(UI.tag(warn, UI.CINNABAR))
-		if int(run.points.get(pid, {}).get("visits", 0)) == 0:
-			head.add_child(UI.tag("未到访", UI.DAI))
-		info.add_child(head)
-		info.add_child(UI.para(p.desc, 15))
-		if pid == "rice_ruin" and run.get("flags", {}).get("rain_grain") == "beam" and int(run.pday) < int(p.fall_day):
-			info.add_child(UI.para("你吊的两袋粮在后院「查验漏雨」处，共 20 斤。", 15, UI.GOLD))
-		var trail_note := SiteJourney.Trails.map_note(run, pid)
-		if trail_note != "": info.add_child(UI.para(trail_note, 16, UI.GOLD))
-		var case_file := Casebook.Cases.at_site(run, pid)
-		if not case_file.is_empty():
-			info.add_child(UI.para("%s等你同行 · %s" % [case_file.person, case_file.route.spot], 16, UI.JADE))
-		var investigation_only := Explore.investigation_only(run, pid)
-		var door_tip := Post.Expedition.Slips.preview(run,pid)
-		if door_tip != "" and not investigation_only: head.add_child(UI.tag(door_tip,UI.GOLD))
-		var access := Post.Atlas.access(run, pid)
-		if access == "survey" and not investigation_only:
-			var names := []
-			for stage in SiteJourney.profile(pid).stages:
-				if stage.id in Post.Atlas.districts()[Post.Atlas.site_id(pid)].signs: names.append(stage.title)
-			info.add_child(UI.para("街图勘路 · " + "、".join(names) + "。安全回院才算。",16,UI.JADE))
-		elif access == "open":
-			head.add_child(UI.tag("街坊重开",UI.JADE))
-		if not investigation_only:
-			var journey: Dictionary = SiteJourney.profile(str(pid))
-			var grades := {"easy": "简单", "medium": "中等", "hard": "困难"}
-			info.add_child(UI.para("%s · 完整现场约%s（游戏时间）" % [grades.get(str(journey.get("grade", "")), "探索"), str(journey.get("estimated", ""))], 15, UI.GOLD))
-		var site_tip := "此行只沿线索查访，不开放普通搜寻。" if investigation_only else "现场特色：" + Explore.site_brief(str(pid)) + " 先查找两处线索，解开机关进入后区。"
-		info.add_child(UI.para(site_tip, 15, UI.GOLD))
-		if not investigation_only:
-			var possible := []
-			for entry in p.loot:
-				possible.append(str(Data.item(str(entry[0])).name))
-			info.add_child(UI.para("可能找到：" + "、".join(possible) + "；实际收获随机。", 15, UI.INK_SOFT))
-		var main_objective := Mainline.objective(run, pid)
-		if not main_objective.is_empty():
-			info.add_child(UI.para("今世调查：" + str(main_objective.name) + " · " + str(main_objective.get("hint", "")), 15, UI.GOLD))
-		h.add_child(info)
-		var block := "尚未找到进山路线，可先在尸劫来历中调查义庄。" if not pid in Explore.visible_points(run) else Explore.point_block(run, pid)
-		if block == "":
-			block = Post.can_act(run, 10)
-		if block == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
-			block = "天快黑了"
-		var offered := block == "" and not investigation_only and Post.StreetErrands.offer(run, pid)
-		if offered:
-			var job: Dictionary = Post.StreetErrands.JOBS[pid]
-			info.add_child(UI.para("%s：%s" % [job.person, job.request], 16, UI.INK))
-			var accept := UI.button("接单出发 · %s ×1 换%s" % [Data.item_name(job.item), Data.describe_items(job.fee)],
-				func(): _go_explore(pid, str(selection.provision), "accept"))
-			accept.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			accept.set_meta("street_errand_offer", pid)
-			info.add_child(accept)
-		elif Post.StreetErrands.JOBS.has(pid):
-			var outcome := Post.StreetErrands.outcome(run, pid)
-			if outcome != "": info.add_child(UI.para(outcome, 15, UI.INK_SOFT))
-		_action(h, "这趟不接 · 出发" if offered else "出发", func(): _go_explore(pid, str(selection.provision), "decline" if offered else ""), block)
-		var depart := h.get_child(-1) as Button
-		depart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		depart.set_meta("explore_depart", pid)
-		v.add_child(h)
-	body.add_child(UI.scroll(v, 416))
-
-
-func _go_explore(pid: String, provision: String, errand := "") -> void:
-	_start("explore_pick", func(): return Post.act_explore(Game.run, pid, provision, errand))
+	preload("res://scripts/ui/dialogs/outings.gd").open(preferred)
 
 
 func street_errand_return() -> void:

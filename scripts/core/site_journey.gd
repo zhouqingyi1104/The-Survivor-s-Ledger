@@ -70,7 +70,8 @@ static func profile(pid: String) -> Dictionary:
 	var grade := "easy" if pid in ["rice_ruin", "city_god", "school"] else ("medium" if pid in ["pharmacy_ruin", "lumber"] else "hard")
 	# 行走时间由真实现场时钟推进；这里只列一次行动本身的游戏内耗时。
 	var minutes := 15 if grade == "easy" else (30 if grade == "medium" else 43)
-	var estimated := "3–5 小时" if grade == "easy" else ("4–8 小时" if grade == "medium" else "8–12 小时")
+	var hours := Vector2i(3,5) if grade == "easy" else (Vector2i(4,8) if grade == "medium" else Vector2i(8,12))
+	var estimated := "%d–%d 小时" % [hours.x,hours.y]
 	var stages := []
 	for i in CONTENT[pid].size():
 		var row: Array = CONTENT[pid][i]
@@ -86,7 +87,7 @@ static func profile(pid: String) -> Dictionary:
 		if pid == "school" and i == 2:
 			stages.back().choices.append({"id": "rest", "text": "放下背囊，靠窗歇脚", "minutes": REST_MINUTES, "effect": "rest",
 				"description": "歇满 %d 分钟回补 %d 点精力（上限 100）。这趟就把笔记留在枕下。" % [REST_MINUTES, REST_ENERGY]})
-	return {"grade": grade, "estimated": estimated, "stages": stages}
+	return {"grade": grade, "estimated": estimated, "min_minutes": hours.x*60, "stages": stages}
 
 
 static func state(run: Dictionary) -> Dictionary:

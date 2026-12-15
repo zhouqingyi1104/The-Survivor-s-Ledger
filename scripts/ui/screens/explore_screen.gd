@@ -18,12 +18,12 @@ const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const Marks = preload("res://scripts/ui/travel_marks.gd")
 const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
+const FieldGuide = preload("res://scripts/ui/field_guide.gd")
 var _guide_line: Label
 var _guide_minute := -1
-var _street_targets := {}
-var _street_focus := ""
-var _street_pos := Vector3.INF
-var _street_yaw := INF
+var field_pin := ""
+var chart_folded := false
+var _guide: FieldGuide
 
 ## 这个界面上弹的窗用夜色（main.gd 看这个）
 var dark_ui := true
@@ -43,6 +43,8 @@ var _resume_button: Button
 var _work_label: Label
 var _work_hint := false
 var _budget_label: Label
+var _remaining: Label
+var _remaining_value := -9999
 var _conversation_idx := -1
 
 
@@ -56,7 +58,8 @@ func build_world() -> void:
 	player.setup(Game.run.role)
 	player.figure.position.y = RuinWorld.FLOOR_HEIGHT
 	player.figure.step_sound = "step_wood"
-	player.position = RuinWorld.ENTRY + Vector3(0, 0, -1.2)
+	# 到达时不站在出口的交互圈里，第一次按查看不会把自己又送回家。
+	player.position = RuinWorld.Layout.center(Vector2i.ZERO)
 	player.figure.rotation.y = PI
 	K.light(player, Color("#ffb36b"), 3.2, 11.0, Vector3(0.3, 1.8, 0.3), true)
 	world.player_ref = player
@@ -86,7 +89,7 @@ func sync_world() -> void:
 func _process(delta: float) -> void:
 	if world == null or Game.run.explore.is_empty():
 		return
-	var blocked := modal_open()
+	var blocked := modal_open() or (is_instance_valid(_guide) and _guide.choosing())
 	if Game.run.explore.get("curfew_due", false) and not Game.run.explore.get("caught", false) and not blocked and not _fleeing and not Post.is_busy(Game.run) and not Post.blocked(Game.run):
 		Game.toast.emit("天快黑透了，得赶紧回家！")
 		finish()
@@ -113,7 +116,7 @@ func _process(delta: float) -> void:
 		_clock.text = "%s  %s" % [Post.shichen(Game.run), Post.clock_text(Game.run)]
 		_dial.minutes = Post.clock(Game.run)
 	if is_instance_valid(_budget_label):
-		_budget_label.text = "距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])]
+		_return_hint(Game.run)
 	if is_instance_valid(_return_button): _return_button.disabled = Post.is_busy(Game.run)
 	if is_instance_valid(_guide_line) and _guide_minute != int(Game.run.t):
 		_guide_minute = int(Game.run.t)
@@ -146,8 +149,13 @@ func _process(delta: float) -> void:
 	player.cam_yaw = rig.yaw
 	var feature: String = "" if blocked else world.nearest_feature(player.global_position)
 	var journey: String = "" if blocked or feature != "" else world.nearest_journey(player.global_position)
-	if not _street_targets.is_empty() and not blocked: _directions(journey)
 	var near: int = -1 if blocked or feature != "" or journey != "" else world.nearest(player.global_position)
+	if not blocked and is_instance_valid(_guide):
+		var focus := feature
+		if journey!="": focus = "journey:"+journey
+		elif near==-2: focus = "exit"
+		elif near>=0: focus = "spot:%d" % near
+		_guide.track(player.global_position,rig.yaw,focus)
 	if near != _near or feature != _near_feature or journey != _near_journey or Post.is_busy(Game.run) or _work_hint:
 		_near = near
 		_near_feature = feature
@@ -780,6 +788,19 @@ func _use_bag_item(id: String) -> void:
 	if typeof(result) == TYPE_STRING and result == "": Sfx.use_item(id)
 
 
+func _return_hint(run: Dictionary) -> void:
+	var travel := int(Post.ACTIONS.travel[1])
+	var left := Post.CURFEW_AT-Post.day_minute(run)-travel
+	if left==_remaining_value: return
+	_remaining_value = left
+	_budget_label.text = "距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0,left+travel),travel]
+	var soon := left<=int(Post.ACTIONS.search[1])
+	_remaining.add_theme_color_override("font_color",UI.CINNABAR if soon else UI.DAI)
+	if left<=0: _remaining.text = "该赶路了，点右上角回家。"
+	elif soon: _remaining.text = "留好回程，只剩 %d 分钟，别再翻找了。" % left
+	else: _remaining.text = "留好回程，还能待 %d 分钟。" % left
+
+
 func build_hud() -> void:
 	var run: Dictionary = Game.run
 	var ex: Dictionary = run.explore
@@ -797,13 +818,16 @@ func build_hud() -> void:
 		var grades := {"easy": "简单", "medium": "中等", "hard": "困难"}
 		var done: Dictionary = SiteJourney.state(run).get("completed", {})
 		v.add_child(UI.label("%s路线 · 完整现场约%s（游戏时间）" % [grades.get(str(journey_profile.get("grade", "")), "探索"), str(journey_profile.get("estimated", ""))], 15, UI.GOLD))
-		v.add_child(UI.label("含走动、机关与翻找；不含返程", 14, UI.INK_SOFT))
-		v.add_child(UI.label("耗时为参考，随选择与走动变化", 14, UI.INK_SOFT))
+		v.add_child(UI.label("含走动、机关与翻找，随选路变化，不含返程", 14, UI.INK_SOFT))
 		v.add_child(UI.label("现场行动 %d / %d 处" % [done.size(), journey_profile.get("stages", []).size()], 15, UI.INK_SOFT))
 		var trail_note := SiteJourney.Trails.map_note(run, str(ex.point))
 		if trail_note != "": v.add_child(UI.wrap_line(trail_note, 15, UI.GOLD, 300))
-	_budget_label = UI.label("距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0, Post.CURFEW_AT - Post.day_minute(run)), int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT)
+	_budget_label = UI.label("", 15, UI.INK_SOFT)
 	v.add_child(_budget_label)
+	_remaining = UI.label("",15,UI.DAI)
+	_remaining_value = -9999
+	_return_hint(run)
+	v.add_child(_remaining)
 	if not ex.get("only_investigate", false):
 		var profile: Dictionary = Expedition.profile(str(ex.point),run)
 		var progress: Dictionary = Expedition.state(run)
@@ -835,12 +859,12 @@ func build_hud() -> void:
 		elif Explore.site_options(run, i).size() > 1: site_target = str(spot.name)
 	if ex.get("only_investigate", false):
 		v.add_child(UI.wrap_line("专程查访 · 这里暂时翻不出物资，要查的地方照样能查。", 15, UI.GOLD, 300))
-		v.add_child(UI.label("返程需 %d 分钟" % int(Post.ACTIONS.travel[1]), 15, UI.INK_SOFT))
 	else:
-		v.add_child(UI.label("搜寻 %d / %d 处 · 返程需 %d 分钟" % [searched, ordinary, int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT))
+		v.add_child(UI.label("搜寻 %d / %d 处" % [searched, ordinary], 15, UI.INK_SOFT))
 	if site_target != "": v.add_child(UI.label("特色行动：" + site_target, 15, UI.GOLD))
 	v.add_child(UI.wrap_line("带着：" + (Data.describe_items(ex.bag) if not ex.bag.is_empty() else "空手"), 15, UI.INK_SOFT, 300))
-	v.add_child(UI.wrap_line(Neighbor.summary(run), 16, UI.INK_SOFT, 300))
+	if Neighbor.state(run).get("stage","") != "closed":
+		v.add_child(UI.wrap_line(Neighbor.summary(run), 16, UI.INK_SOFT, 300))
 	if Neighbor.state(run).stage in ["fetch", "carrying"]:
 		v.add_child(UI.label("送药截止：第 4 日 18:00（含返程）", 15, UI.GOLD))
 	if Neighbor.state(run).medicine:
@@ -863,13 +887,15 @@ func build_hud() -> void:
 	var row := UI.hbox(10)
 	row.add_child(Marks.icon(&"exposure", 25))
 	row.add_child(UI.label("阳气外泄", 20, UI.CINNABAR))
-	row.add_child(UI.bar(int(ex.exposure), Explore.EXPOSURE_MAX, UI.CINNABAR, 360, 20))
+	row.add_child(UI.bar(int(ex.exposure), Explore.EXPOSURE_MAX, UI.CINNABAR, 328, 20))
 	row.add_child(UI.label("%d / %d" % [ex.exposure, Explore.EXPOSURE_MAX], 18))
 	e.add_child(row)
 	var risk := Explore.exposure_range(run, str(ex.point))
-	var tip := "被尸群嗅到了！快逃！" if ex.caught else "翻找基础外泄 +%d～%d；具体行动耗时与风险见现场选择。21:00 后返程需 %d 分钟。" % [risk.x, risk.y, int(Post.ACTIONS.travel[1])]
-	if not case_file.is_empty() and ex.get("only_investigate", false) and not ex.caught:
-		tip = "现场查证外泄 +%d。若被尸群追上，来不及带走证物。" % case_file.route.risk
+	var tip := "普通翻找 +%d～%d，外泄满 %d 会被追上。记得留 %d 分钟回家。" % [risk.x, risk.y, Explore.EXPOSURE_MAX, int(Post.ACTIONS.travel[1])]
+	if ex.caught: tip = "被尸群嗅到了！快逃！"
+	elif ex.get("only_investigate", false):
+		tip = "若被尸群追上，来不及带走证物。"
+		if not case_file.is_empty(): tip = "现场查证外泄 +%d。" % case_file.route.risk + tip
 	e.add_child(UI.label(tip, 15, UI.CINNABAR if ex.caught else UI.INK_SOFT))
 	corner_panel(e, Control.PRESET_CENTER_TOP, 14, 0.9)
 
@@ -893,13 +919,20 @@ func build_hud() -> void:
 	_resume_button.visible = Game.speed == 0
 	readings.add_child(_resume_button)
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
+	_guide = FieldGuide.new()
+	_guide.build(self,run)
 	if FirstSteps.showing():
 		_guide_line = UI.wrap_line(FirstSteps.Guide.field_hint(run), 16, UI.INK, 224)
 		_guide_line.name = "FirstFieldHint"
-		corner_panel(_guide_line, Control.PRESET_CENTER_RIGHT)
+		_guide.add_child(UI.sep())
+		_guide.add_child(_guide_line)
 	elif Post.Atlas.access(run,ex.point) == "survey" and not ex.get("only_investigate",false):
 		_street_signs(run)
-	corner_panel(UI.log_lines(ex.notes, 4, 15, 560), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
+	var right := corner_panel(_guide, Control.PRESET_CENTER_RIGHT, 14, 0.94)
+	right.grow_vertical = Control.GROW_DIRECTION_BOTH
+	right.position.y += 46
+	if not ex.notes.is_empty():
+		corner_panel(UI.log_lines(ex.notes, 3, 15, 340), Control.PRESET_BOTTOM_LEFT, 14, 0.86)
 	var movement := PackedStringArray()
 	for action in ["move_up", "move_left", "move_down", "move_right"]:
 		movement.append(InputCfg.first_key_name(action))
@@ -913,10 +946,8 @@ func build_hud() -> void:
 
 
 func _street_signs(run: Dictionary) -> void:
-	_street_targets.clear()
-	_street_pos = Vector3.INF
 	var d: Dictionary = Post.Atlas.districts()[Post.Atlas.site_id(run.explore.point)]
-	var col := UI.vbox(5)
+	var col := UI.vbox(2)
 	col.name = "FieldStreetMarks"
 	col.add_child(UI.heading("%s · 勘记" % d.title,18,UI.GOLD))
 	var completed: Dictionary = run.explore.get("journey",{}).get("completed",{})
@@ -925,27 +956,10 @@ func _street_signs(run: Dictionary) -> void:
 		var has_mark := Post.Atlas.sign(run,stage.id) == "" or completed.has(stage.id)
 		var label := UI.label(("✓ " if has_mark else "○ ") + stage.title,16,UI.JADE if has_mark else UI.INK)
 		col.add_child(label)
-		if not has_mark and not run.explore.caught:
-			_street_targets[stage.id] = {"node":label,"name":stage.title}
 	col.add_child(UI.wrap_line("被追上，本趟勘记就没了。" if run.explore.caught else "平安回院才记账，可分两趟。",15,UI.INK_SOFT,200))
-	corner_panel(col, Control.PRESET_CENTER_RIGHT)
+	_guide.add_child(UI.sep())
+	_guide.add_child(col)
 
-
-## 方位相对镜头，墙与锁住的门仍需自己绕行。角色站到可交互位置才显示按键。
-func _directions(near: String) -> void:
-	var here := player.global_position
-	if here.is_equal_approx(_street_pos) and _street_focus == near and is_equal_approx(_street_yaw,rig.yaw): return
-	_street_pos = here
-	_street_focus = near
-	_street_yaw = rig.yaw
-	for id in _street_targets:
-		var row: Dictionary = _street_targets[id]
-		if not world.journey_positions.has(id) or not is_instance_valid(row.node): continue
-		var delta: Vector3 = (world.journey_positions[id] - here).rotated(Vector3.UP,-rig.yaw)
-		var direction := Vector2(delta.x,delta.z)
-		var arrow: String = ["→","↘","↓","↙","←","↖","↑","↗"][posmod(roundi(direction.angle() * 4.0 / PI),8)]
-		var marker := "[%s]" % InputCfg.first_key_name("interact") if id == near else "%s %d" % [arrow,ceili(direction.length())]
-		row.node.text = "%s　%s" % [row.name,marker]
 
 
 ## 废墟里也可能碰上早上的事件。

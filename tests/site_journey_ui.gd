@@ -17,6 +17,8 @@ var main: Control
 var checks := 0
 var failed := false
 var messages: Array[String] = []
+const WALK_KEYS := {KEY_W:"move_up", KEY_S:"move_down", KEY_A:"move_left", KEY_D:"move_right"}
+var held_walk: Key = KEY_NONE
 
 
 func check(ok: bool, msg: String) -> bool:
@@ -32,11 +34,19 @@ func frames(n := 5) -> void:
 
 
 func key_event(code: Key, pressed: bool) -> void:
+	if code in WALK_KEYS: held_walk = code if pressed else KEY_NONE
 	var ev := InputEventKey.new()
 	ev.keycode = code
 	ev.physical_keycode = code
 	ev.pressed = pressed
 	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+
+func _physics_process(_delta: float) -> void:
+	# 窗口切走焦点会清掉尚未松开的按键。只补发原按键，移动、碰撞和到达仍由实景判定。
+	if held_walk != KEY_NONE and not Input.is_action_pressed(WALK_KEYS[held_walk]):
+		key_event(held_walk,true)
 
 
 func key(code: Key) -> void:

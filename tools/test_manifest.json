@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "outings",
+      "entry": "tests/outings.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[outings\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "outings_ui",
+      "entry": "tests/outings_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 240,
+      "success_regex": "(?m)^\\[outings_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "gate_slips",
       "entry": "tests/gate_slips.gd",
       "kind": "script",

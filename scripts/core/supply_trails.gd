@@ -56,13 +56,15 @@ static func destination(source: String) -> String:
 	return "%s · %s" % [Data.table("map_points")[trail.dest].name, trail.landmark]
 
 
-static func map_note(run: Dictionary, pid: String) -> String:
+static func map_note(run: Dictionary, pid: String, brief := false) -> String:
 	for source: String in TRAILS:
 		var trail: Dictionary = TRAILS[source]
 		var rec := record(run, source)
 		var status := str(rec.get("status", ""))
-		if status == "found" and pid == source: return "%s尚未定夺，可再查原处。" % trail.name
+		if status == "found" and pid == source:
+			return trail.name+"未定" if brief else "%s尚未定夺，可再查原处。" % trail.name
 		if status not in ["marked", "open"] or pid != trail.dest: continue
+		if brief: return "留货 · "+trail.landmark
 		var fall_day := int(Data.table("map_points")[pid].get("fall_day", 0))
 		if fall_day > 0 and int(run.pday) >= fall_day and Atlas.access(run, pid) == "": return "%s留在%s，地点已沦陷。" % [trail.name, trail.landmark]
 		return "%s在%s%s。" % [trail.name, trail.landmark, "，箱中还有" + Data.describe_items(rec.remaining) if status == "open" else "，寻到记号便能取物"]

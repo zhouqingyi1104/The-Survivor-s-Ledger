@@ -97,7 +97,19 @@ func _ready() -> void:
 		space = world.get_world_3d().direct_space_state
 		var start := Vector2i(0,8)
 		check(clear_at(start), site + ": entrance obstructed")
+		var landing := World.Layout.center(Vector2i.ZERO)
+		var landing_cell := Vector2i(roundi(landing.x/STEP),roundi(landing.z/STEP))
+		check(clear_at(landing_cell) and world.nearest(landing)==-1 and world.nearest_feature(landing)=="" and world.nearest_journey(landing)=="",site+" 抵达不碰物件或误触出口")
+		var wall := World.Layout.obstacle(site,{})
+		var rooms: Array = World.FOOTPRINTS[site]
+		for room in rooms:
+			for other in rooms:
+				if rooms.find(other)<=rooms.find(room) or other==rooms.back() or not World.Layout.connected(room,other,wall): continue
+				var movement := World.Layout.center(other)-World.Layout.center(room)
+				body.position = World.Layout.center(room)+Vector3.UP*Y+movement/3
+				check(body.move_and_collide(movement/3)==null,site+" 指路图标出的门洞可走 "+str(room)+" 到 "+str(other))
 		var before := flood(start)
+		check(before.has(landing_cell),site+" 新旧落脚点连通")
 		var profile: Dictionary = Journey.profile(site)
 		var stations: Array = profile.stages
 		check(stations.size() == (3 if profile.grade == "easy" else (5 if profile.grade == "medium" else 8)), site + ": wrong station count")

@@ -1899,15 +1899,15 @@ static func draw_water(run: Dictionary) -> String:
 
 # ---------- 外出 ----------
 
-## 出门：赶路一个时辰。天黑以后不敢出门。
-static func act_explore(run: Dictionary, pid: String, provision := "", errand := "") -> String:
+## 地图和出发用同一套检查。地图看快照，点出发时重查实际局面。
+static func explore_block(run: Dictionary, pid: String, provision := "", errand := "") -> String:
 	var err := can_act(run, 10)
 	if err != "":
 		return err
 	err = Explore.point_block(run, pid)
 	if err != "":
 		return err
-	if day_minute(run) + 60 >= CURFEW_AT:
+	if day_minute(run) + int(ACTIONS.travel[1]) >= CURFEW_AT:
 		return "天快黑了，这时候出门是送死。"
 	if StreetErrands.pending(run) != "": return "街坊还在院门等回话，先结清上趟的托付。"
 	if errand != "" and (errand not in ["accept", "decline"] or not StreetErrands.offer(run, pid) or Explore.investigation_only(run, pid)):
@@ -1917,6 +1917,12 @@ static func act_explore(run: Dictionary, pid: String, provision := "", errand :=
 		if not item.has("eat") and not item.has("use"): return "只能带一份能当场吃喝或取用的物资。"
 		if Inv.count(run.home, provision) < 1: return "家中已经没有%s了。" % item.name
 		if float(item.weight) > Explore.carry(run): return "这份行粮超出背囊负重。"
+	return ""
+
+
+static func act_explore(run: Dictionary, pid: String, provision := "", errand := "") -> String:
+	var err := explore_block(run, pid, provision, errand)
+	if err != "": return err
 	Explore.begin(run, pid)
 	StreetErrands.depart(run, pid, errand)
 	if provision != "":
