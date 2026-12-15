@@ -138,5 +138,11 @@ func _ready() -> void:
 			check(get_viewport().get_texture().get_image().save_png(OS.get_temp_dir().path_join("unknownGame-expedition-world").path_join(site + ".png")) == OK, site + ": screenshot")
 		world.queue_free()
 		await get_tree().process_frame
+	# 直接搭世界没有 Main 代为收声。给音频线程机会放下触发追逐时的铃声。
+	Sfx.end_session()
+	# 寻路断言会占用长帧，不能把上一帧的耗时当作混音线程已经收完的时间。
+	var until := Time.get_ticks_msec()+240
+	while Time.get_ticks_msec()<until: await get_tree().process_frame
+	check(Sfx._streams.is_empty() and Sfx._pool.all(func(p): return not p.playing and p.stream == null), "铃声应随废墟一起释放")
 	print("Expedition world: %d checks, %d failures" % [checks,failures])
 	get_tree().quit(0 if failures == 0 else 1)
