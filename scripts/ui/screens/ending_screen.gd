@@ -66,6 +66,10 @@ func build() -> void:
 	links.add_child(recap_button)
 	page_box.add_child(links)
 	page_box.add_child(UI.sep())
+	if Game.reading():
+		page_box.add_child(UI.para("百日试读　·　这一段的收获不会写进原卷或前世。",17))
+		page_box.add_child(Dialogs.ReadingRoom.exit_row())
+		return
 	var gain := Ledger.daoxin_gain(run,Ledger.ending_bonus(run))
 	var dday := str(run.get("flags", {}).get("daily", ""))
 	if dday != "":

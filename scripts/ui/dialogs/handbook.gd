@@ -120,6 +120,8 @@ func _overview(id: String) -> void:
 		var buttons := UI.hbox(8)
 		buttons.add_child(UI.expand(UI.seal_button("先试一趟　·　装车回家",_select.bind("cart"))))
 		buttons.add_child(UI.expand(UI.button("看看一天的时辰",_select.bind("day"))))
+		if Game.screen=="title" and not Game.no_save:
+			buttons.add_child(UI.expand(UI.button("百日试读",Dialogs.ReadingRoom.open,false,"先试一段，不改动原卷。")))
 		_pages.add_child(buttons)
 		return
 	if id=="keys":

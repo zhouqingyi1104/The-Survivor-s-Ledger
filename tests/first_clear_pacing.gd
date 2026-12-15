@@ -614,7 +614,7 @@ func _start_field(run: Dictionary) -> void:
 
 
 func _read_today(run: Dictionary) -> void:
-	if sample_life and int(run.pday) in [1,2,4,6,7,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
+	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
 
@@ -691,6 +691,8 @@ func _survey(run: Dictionary,id: String) -> bool:
 	if Explore.point_block(run,d.site) != "" or Explore.investigation_only(run,d.site): return false
 	if Post.act_explore(run,d.site) != "": return false
 	if not _settle_bot_travel(run): return true
+	if sample_life and id!="waterline":
+		_save_chapter(run,"day-%03d-ruin" % run.pday)
 	_start_field(run)
 	for mark in d.signs:
 		if Atlas.sign(run,mark) == "": continue
@@ -706,5 +708,7 @@ func _survey(run: Dictionary,id: String) -> bool:
 	Post.finish_explore(run)
 	_settle_bot_travel(run)
 	check(Atlas.phase(run,id) == "route","已回家，勘记不全 " + id)
+	if sample_life and id=="waterline":
+		_save_chapter(run,"day-006-map")
 
 	return true

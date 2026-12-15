@@ -35,6 +35,7 @@ const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const VideoCfg = preload("res://scripts/core/video_cfg.gd")
 const Brief = preload("res://scripts/core/brief.gd")
 const Handbook = preload("res://scripts/ui/dialogs/handbook.gd")
+const ReadingRoom = preload("res://scripts/ui/dialogs/reading_room.gd")
 const Agenda = preload("res://scripts/core/agenda.gd")
 const PlaytestFeedback = preload("res://scripts/ui/playtest_feedback.gd")
 const InventoryArt = preload("res://scripts/ui/inventory_art.gd")
@@ -1316,6 +1317,8 @@ func _save_pack(body: VBoxContainer) -> void:
 		str(source.note) if not source.ok else "选个位置存成 .jyz。" + (" 使用上一份有效备份。" if source.get("from_backup", false) else "")))
 	row.add_child(UI.button("导入一局", _pick_load_path, false,
 		"选一份 .jyz 打开。导入前会把现在这一卷另存到存档目录的 backups/ 里，不会凭空丢掉。"))
+	if Game.screen=="title" and not Game.no_save:
+		row.add_child(UI.button("百日试读",ReadingRoom.open,false,"先试一段，原卷留在原处。"))
 	body.add_child(row)
 	var status := UI.para("", 15, UI.INK_SOFT)
 	_live["save_pack_status"] = status
@@ -1437,7 +1440,9 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 		var handbook := UI.button("劫余手册　·　查规则、练一手",manual)
 		handbook.set_meta("handbook_entry","settings")
 		content.add_child(handbook)
-	if in_game and not Game.run.is_empty() and StoryDirector.offline_build():
+	if in_game and Game.reading():
+		content.add_child(UI.para("试读不留档，不写入前世，也不连接世情服务。",16))
+	elif in_game and not Game.run.is_empty() and StoryDirector.offline_build():
 		var offline := UI.button("动态世情：本包离线", func(): pass, true)
 		offline.set_meta("director_offline", true)
 		content.add_child(offline)
@@ -1504,14 +1509,16 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 		h.add_child(pct)
 		content.add_child(h)
 	content.add_child(UI.para("声音素材：Kenney、OpenGameArt、BiteMe Games（CC0）；守夜配乐、梆子、更鼓、赶尸铃、铜锣为本项目程序合成。", 14, UI.INK_FAINT))
-	if in_game:
+	if in_game and not Game.reading():
 		content.add_child(UI.sep())
 		var row := UI.hbox()
 		row.add_child(UI.para("进度已自动存档，回到标题后可以续写。", 15))
 		row.add_child(UI.button("回到标题", func(): Game.go("title")))
 		content.add_child(row)
 	body.add_child(UI.scroll(content, mini(460, maxi(240, int(get_viewport().get_visible_rect().size.y) - 170))))
-	if in_game:
+	if in_game and Game.reading():
+		body.add_child(ReadingRoom.exit_row())
+	elif in_game:
 		var feedback := UI.button("导出试玩报告", playtest_feedback)
 		feedback.set_meta("feedback_entry", true)
 		body.add_child(feedback)

@@ -1,0 +1,138 @@
+extends Node
+## 从标题开一段临时试读。每次离开都应还是原来那份内存和原来的磁盘字节。
+const Sample = preload("res://tests/support/reading_pages.gd")
+const Room = Sample.Room
+const State = Room.State
+const File = Sample.File
+var checks := 0
+var failures := 0
+var _dir := ""
+var _shelf := []
+var _on_disk := {}
+var _previous := {}
+var _done := 0
+
+
+func check(ok: bool, msg: String) -> bool:
+	checks += 1
+	if not ok:
+		failures += 1
+		if failures<6: push_error(msg)
+	return ok
+
+
+func _ready() -> void:
+	_dir = "user://test-tmp/reading-%d" % OS.get_process_id()
+	Game.save_path = _dir+"/save.json"
+	Game.meta_path = _dir+"/meta.json"
+	Game.memory_path = _dir+"/Memory.md"
+	Game.no_save = false
+	Game.meta = State.new_meta()
+	Game.speed = 2
+	Game.meta.daoxin = 120
+	Game.meta.clues = ["player_only"]
+	Game.run = Sample.Fixture.sample(11)
+	Game.snapshots = {"1":Sample.Fixture.sample(1)}
+	Game.save_notice = "原卷提示"
+	Game.last_gain = {"total":11}
+	StoryDirector.set_process(false)
+	if not check(Sample.write_pages(_dir,OS.get_environment("SAMPLE_PATH")),"生成或读取样本失败"):
+		get_tree().quit(1)
+		return
+	_shelf = Room.pages(_dir)
+	check(_shelf.size()==30,"随卷样本应有 30 个入口")
+	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
+	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
+	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
+	Game._recovering_backup = true
+	_record()
+	_errors()
+	if failures==0: _exercise()
+	check(_done==30,"逐页进入、重读和离开")
+	print("[reading_room] %d checks, %d failures" % [checks,failures])
+	get_tree().quit(int(failures>0))
+
+
+func _record() -> void:
+	for key in Room.SESSION_FIELDS:
+		var value = Game.get(key)
+		_previous[key] = value.duplicate(true) if value is Dictionary or value is Array else value
+	for path in [Game.save_path,Game.save_path+File.BAK,Game.meta_path,Game.memory_path]:
+		_on_disk[path] = FileAccess.get_sha256(path)
+	for row in _shelf: _on_disk[row.path] = FileAccess.get_sha256(row.path)
+
+
+func _untouched() -> void:
+	for path in _on_disk:
+		check(FileAccess.get_sha256(path)==_on_disk[path],"试读改动了 "+path)
+	check(not FileAccess.file_exists(Game._rewind_path()),"留下回溯事务")
+	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(_dir+"/backups")),"试读触发正式导入备份")
+	check(not FileAccess.file_exists(_dir+"/trial.jyz"),"意外导出")
+	if Game.reading(): return
+	check(not Game.no_save and Game.screen=="title","试读结束应恢复标题与保存功能")
+	for key in _previous: check(Game.get(key)==_previous[key],"没恢复 "+key)
+
+
+func _errors() -> void:
+	var bad := _dir+"/bad.jyz"
+	File.write_text(bad,"[")
+	check(Game.try_reading(bad)!="" and not Game.reading(),"坏档不能接管")
+	check(Game.try_reading(_dir+"/missing.jyz")!="","文件丢失")
+	check(Game.try_reading(_shelf.front().path,"100-ending")!="","错书签")
+	check(Game.try_reading(_shelf.front().path,"001-extra")!="","未列出的名字")
+	var future := Game.run.duplicate(true)
+	future.version += 1
+	File.write_text(_dir+"/new.jyz",Room.Pack.to_text(Room.Pack.pack({"run":future},"test","test")))
+	check(Game.try_reading(_dir+"/new.jyz")!="","未来版本")
+	var mark := Game._rewind_path()
+	File.write_text(mark,"blocked")
+	check(Game.try_reading(_shelf.front().path)!="" and FileAccess.get_file_as_string(mark)=="blocked","未完成回溯不能进入试读")
+	if FileAccess.get_file_as_string(mark)=="blocked": DirAccess.remove_absolute(ProjectSettings.globalize_path(mark))
+	var custom := _dir+"/custom.jyz"
+	var short := State.new_run("escort",State.new_meta(),20)
+	File.write_text(custom,Room.Pack.to_text(Room.Pack.pack({"run":short},"test","test")))
+	check(Game.try_reading(custom)=="" and Game.screen=="pre" and Game.run.role=="escort","自选二十日卷")
+	Game.go("title")
+	_untouched()
+
+
+func _exercise() -> void:
+	var seen := {}
+	var groups := [0,0,0,0,0,0]
+	var old := Game.run
+	var old_book := Game.meta
+	for row in _shelf:
+		if not check(not seen.has(row.code),"重复书签 "+row.code): return
+		seen[row.code] = true
+		groups[row.chapter] += 1
+		var err := Game.try_reading(row.path,row.code)
+		if not check(err=="" and Game.reading() and Game.no_save,row.code+" "+err): return
+		check(Room.matches(Game.run,row.code),"进入对应日子")
+		for peer in _shelf:
+			if peer.code!=row.code: check(not Room.matches(Game.run,peer.code),"试读页不能串到 "+peer.code)
+		check(not Game.has_save() and Game.meta.daoxin==0 and Game.meta.clues.is_empty(),"隔离原卷")
+		check(not Game.continue_game() and Game.try_reading(row.path)!="","试读不能续旧档、嵌套试读")
+		check(not Game.export_source().ok and not Game.export_save_to(_dir+"/trial.jyz").ok,"不能在试读时误导出")
+		check(not Game.import_save_from(row.path).ok and not Game.export_playtest().ok,"不能导入或带出原档")
+		var before := Game.run.duplicate(true)
+		Game.run.attrs.hp = 1
+		Game.meta.daoxin = 999
+		Game.save_meta()
+		Game.save_game()
+		Game.snapshots["1"] = {}
+		Game.retry_reading()
+		check(Game.run==before and Game.meta.daoxin==0,"重读应还原 "+row.code)
+		_untouched()
+		if row.code=="001":
+			Game.run.phase = "dead"
+			Game.snapshots = {"1":before}
+			Game.rewind()
+			check(Game.run.phase=="post" and Game.speed==0,"试读内回溯")
+		if row.code=="100-ending":
+			check(Game.close_book(),"试读合卷")
+		elif row.code=="026-night": Game.go("title")
+		else: Game.finish_reading()
+		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
+		_untouched()
+		_done += 1
+	check(groups==[8,7,5,3,5,2],"按五幕分开，每个卷尾另列 "+str(groups))

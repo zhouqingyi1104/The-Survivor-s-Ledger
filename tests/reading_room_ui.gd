@@ -1,0 +1,223 @@
+extends "res://tests/quick_start.gd"
+## 真正打开书签，经过暂停、重读和退出。所有存档和试读样本都在隔离目录。
+const Sample = preload("res://tests/support/reading_pages.gd")
+const Book = Sample.Room
+const PICKS := {"004-fog":"fog","021-market":"old_street","026-night":"post","042-ruin":"explore","100-ending":"ending","100-homecoming":"homecoming","001":"post"}
+var _disk := ""
+var _finished := 0
+
+
+func _ready() -> void:
+	Game.no_save = false
+	StoryDirector.set_process(false)
+	dir = "user://test-tmp/reading-ui-%d" % OS.get_process_id()
+	Game.save_path = dir+"/save.json"
+	Game.meta_path = dir+"/meta.json"
+	Game.memory_path = dir+"/Memory.md"
+	Game.meta = State.new_meta()
+	Game.run = {}
+	Game.snapshots = {}
+	if check(Sample.write_pages(dir,OS.get_environment("SAMPLE_PATH")),"准备试读样本"):
+		var current := State.new_run("herbalist",Game.meta,777)
+		check(Sample.File.write_text(Game.save_path,JSON.stringify({"run":current,"snapshots":{}})).ok,"原卷")
+		_disk = FileAccess.get_sha256(Game.save_path)
+		main = load("res://scenes/main.tscn").instantiate()
+		add_child(main)
+		await frames(9)
+		await _shelf()
+		for id in PICKS:
+			if failures>0: break
+			await _open_sample(id)
+		if failures==0: await _local_file()
+		if failures==0: await _without_samples()
+		check(_finished==PICKS.size()+3,"选书、七段接管、打开本机文件、无书签均实际走完")
+		main.queue_free()
+		await frames(6)
+		await get_tree().create_timer(0.15,true,false,true).timeout
+	print("[reading_room_ui] %d checks, %d failures" % [checks,failures])
+	get_tree().quit(1 if failures else 0)
+
+
+## 长流程会连续切换七个 3D 场景和多个文件窗。将一次完整的单击送入同一帧，
+## 避免桌面鼠标在按下和抬起之间移动。仍走真实 GUI 命中，并逐次核对触发次数。
+func click(button: Button) -> void:
+	if not check(button!=null and not button.disabled and button.is_visible_in_tree(),"试读按钮可用"): return
+	var area := button.get_global_rect()
+	var point := area.get_center()
+	var desc := button.text+" "+str([area,main._modals.keys()])
+	var count := [0]
+	var record := func(): count[0] += 1
+	button.pressed.connect(record)
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	get_viewport().push_input(motion,true)
+	if not check(get_viewport().gui_get_hovered_control()==button,"命中对应按钮 "+desc): return
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		get_viewport().push_input(event,true)
+	check(count[0]==1,"触发一次 "+desc)
+	if is_instance_valid(button): button.pressed.disconnect(record)
+	await frames()
+
+
+func _capture(id: String) -> void:
+	var path := OS.get_environment("JY_TEST_SHOTS")
+	if path=="": return
+	await get_tree().create_timer(1.12).timeout
+	await RenderingServer.frame_post_draw
+	check(get_viewport().get_texture().get_image().save_png(path.path_join("read-"+id+".png"))==OK,"存照 "+id)
+
+
+func _tag(key: String, value: Variant) -> Button:
+	for b in main._modals.reading_room.find_children("*","Button",true,false):
+		if b.has_meta(key) and b.get_meta(key)==value and b.is_visible_in_tree(): return b
+	return null
+
+
+func _show_shelf(entry: String) -> bool:
+	await click(menu_button(entry))
+	await click(button_in(main,"百日试读"))
+	if not check(main.has_modal("reading_room"),"从"+entry+"翻开试读"): return false
+	return check(_tag("reading_code","100-ending")==null and "钥匙" not in labels_in(main._modals.reading_room),"未翻卷尾时不揭晓结局")
+
+
+func _shelf() -> void:
+	if not await _show_shelf("玩法说明"): return
+	await _capture("00-shelf")
+	for i in Book.CHAPTERS.size():
+		await click(_tag("reading_chapter",i))
+		for row in Book.PAGES:
+			var code: String = row[0]
+			if Book.chapter(code)!=i: continue
+			var b := _tag("reading_code",code)
+			if not check(b!=null and get_viewport().get_visible_rect().encloses(b.get_global_rect()),"能看到书签 "+code): return
+			await click(b)
+			var start := _tag("reading_start",code)
+			if not check(start!=null and get_viewport().get_visible_rect().encloses(start.get_global_rect()),"可从此页接手 "+code): return
+			check(b.button_pressed and row[2] in labels_in(main._modals.reading_room),"介绍对页 "+code)
+			check(Game.screen=="title" and not Game.reading() and Game.run.is_empty(),"只选页不接管")
+	await _capture("01-spoiler")
+	await click(button_in(main._modals.reading_room,"合上"))
+	for key in main._modals.keys(): main.close_modal(key)
+	await frames()
+	_finished += 1
+
+
+func _open_sample(code: String) -> void:
+	if not await _show_shelf("存档备份"): return
+	await click(_tag("reading_chapter",Book.chapter(code)))
+	var page := _tag("reading_code",code)
+	if not check(page!=null,"当前幕中可见 "+code): return
+	var origin := page.get_global_rect()
+	await click(page)
+	var start := _tag("reading_start",code)
+	if not check(start!=null,"翻到 "+code+" "+str([origin,page.get_global_rect(),page.button_pressed,OS.get_name(),get_viewport().get_final_transform(),labels_in(main._modals.reading_room)])):
+		await _capture("bad-"+code)
+		return
+	await click(start)
+	await frames(7)
+	if not check(Game.reading() and Game.screen==PICKS[code] and Game.no_save,"进入 "+code+" "+Game.screen): return
+	check(Book.matches(Game.run,code),"原场景对应 "+code)
+	check("试读已合上，原卷未动。" not in main._toast_entries,"不把上一段的结束提示带进新卷")
+	check(Game.screen!="post" or Game.speed==0,"院内时辰暂停")
+	await _capture("page-"+code)
+	if code=="004-fog":
+		Game.run.log.append("一次性的记号")
+		if not await _show_controls(): return
+		await _capture("02-controls")
+		await click(button_in(main._modals.reading_controls,"重读这一段"))
+		if not check(Game.screen=="fog" and Game.reading() and "一次性的记号" not in Game.run.log,"从巷内重来"): return
+	if code!="100-ending" and not await _show_controls(): return
+	await click(button_in(main,"结束试读"))
+	if not check(_back(),"试读完回原处 "+code+" "+Game.screen): return
+	_finished += 1
+
+
+func _show_controls() -> bool:
+	# 初次回家可能有晨间提示，夜袭可能有强制决策。两种情况都要留出口。
+	for i in 6:
+		if main._modals.is_empty(): break
+		var layer: Control = main._modals.values().back()
+		var tab := button_in(layer,"试读")
+		if tab!=null:
+			await click(tab)
+			return check(main.has_modal("reading_controls"),"强制事件能离开试读")
+		var close := button_in(layer,"合上")
+		if not check(close!=null,"可关提示必须有出口 "+str(main._modals.keys())): return false
+		await click(close)
+	var button := menu_button("试读 · 返回")
+	if not check(button!=null,"试读页签可见"): return false
+	if Game.screen in ["old_street","homecoming"]:
+		check(button.get_global_rect().grow(4) in main._screen.signs.blocks,"浮字给试读页签留位置")
+	if Game.screen in ["pre","explore"]:
+		check(main._screen.reading_dock==button.get_parent(),"原有面板里的试读入口")
+		for part in main._screen.hud.get_children():
+			if part is Control and part.is_visible_in_tree() and not part.is_ancestor_of(button):
+				check(not part.get_global_rect().intersects(button.get_global_rect()),"试读不能挡住原有读数 "+str(part.get_global_rect()))
+	for other in main._screen.find_children("*","Button",true,false):
+		if other!=button and other.is_visible_in_tree():
+			check(not other.get_global_rect().intersects(button.get_global_rect()),"不盖住原操作 "+other.text+" "+Game.screen)
+	await click(button)
+	return check(main.has_modal("reading_controls"),"进入重读选项 "+Game.screen)
+
+
+func _back() -> bool:
+	return Game.screen=="title" and not Game.reading() and not Game.no_save and Game.run.is_empty() \
+		and menu_button("续写此录")!=null and FileAccess.get_sha256(Game.save_path)==_disk
+
+
+func _local_file() -> void:
+	if not await _show_shelf("存档备份"): return
+	await click(button_in(main._modals.reading_room,"选本机的卷"))
+	var files: Array = main._modals.reading_room.find_children("*","FileDialog",true,false)
+	if not check(files.size()==1,"选本机文件"): return
+	files[0].file_selected.emit(dir+"/none.jyz")
+	await frames()
+	if not check(not is_instance_valid(files[0]) and "没找到" in labels_in(main._modals.reading_room) and _back(),"无效文件保留原卷"): return
+	await click(button_in(main._modals.reading_room,"选本机的卷"))
+	files = main._modals.reading_room.find_children("*","FileDialog",true,false)
+	if not check(files.size()==1,"换一份本机文件"): return
+	files[0].file_selected.emit(Book.folder(dir)+"/day-004-fog.jyz")
+	await frames()
+	if not check(Game.reading() and Game.screen=="fog","接手本机文件"): return
+	Game.run.phase = "dead"
+	Game.go("dead")
+	await frames()
+	await click(menu_button("重读这一段"))
+	if not check(Game.screen=="fog" and Game.reading(),"死后重来"): return
+	Game.run.phase = "dead"
+	Game.go("dead")
+	await frames()
+	await click(menu_button("结束试读"))
+	check(_back(),"死后回到原卷")
+	_finished += 1
+
+
+func _without_samples() -> void:
+	var original := Game.save_path
+	var local := dir+"/local.jyz"
+	check(Game.export_save_to(local).ok,"导出自己的普通卷")
+	Game.save_path = dir+"/no-shelf/save.json"
+	Game.go("title")
+	await frames()
+	if not await _show_shelf("玩法说明"): return
+	if not check("选一份导出" in labels_in(main._modals.reading_room),"没带样本也能试本机的卷"): return
+	await click(button_in(main._modals.reading_room,"选本机的卷"))
+	var files: Array = main._modals.reading_room.find_children("*","FileDialog",true,false)
+	if not check(files.size()==1,"打开导出的原卷"): return
+	files[0].file_selected.emit(local)
+	await frames()
+	if not check(Game.reading() and Game.screen=="pre","从备劫卷开始"): return
+	await _capture("local-pre")
+	if not await _show_controls(): return
+	await click(button_in(main,"结束试读"))
+	check(Game.screen=="title" and not Game.has_save() and not FileAccess.file_exists(Game.save_path),"未开局也不能误存")
+	Game.save_path = original
+	Game.go("title")
+	await frames()
+	check(_back(),"原存档无改动")
+	_finished += 1

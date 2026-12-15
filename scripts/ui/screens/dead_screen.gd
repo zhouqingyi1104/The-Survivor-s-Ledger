@@ -22,6 +22,10 @@ func build() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(sub)
 	v.add_child(_recap(run))
+	if Game.reading():
+		v.add_child(UI.para("试读到此。重读会从选中的那一页开始，原卷不受影响。",17))
+		v.add_child(Dialogs.ReadingRoom.exit_row())
+		return
 
 	var gain := Ledger.daoxin_gain(run)
 	var row := UI.hbox(16)

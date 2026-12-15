@@ -1,0 +1,50 @@
+extends RefCounted
+## 常规回归用小局，窗口复核可显式给本机百日实走输出，不写回样本目录。
+const Room = preload("res://scripts/core/reading_room.gd")
+const Fixture = preload("res://tests/chapter_book.gd")
+const Finale = preload("res://tests/homecoming.gd")
+const File = preload("res://scripts/core/save_file.gd")
+const Post = Fixture.Post
+
+
+static func write_pages(parent: String, source := "") -> bool:
+	var folder := Room.folder(parent)
+	if OS.has_feature("template") or DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))!=OK: return false
+	for row in Room.PAGES:
+		var id: String = row[0]
+		var path := "day-"+id+".jyz"
+		var text: String
+		if source=="":
+			var r := prepare(id)
+			if r.is_empty() or not Room.matches(r,id): return false
+			text = Room.Pack.to_text(Room.Pack.pack({"run":r,"snapshots":{}},"test","test"))
+		else:
+			if not FileAccess.file_exists(source.path_join(path)): return false
+			text = FileAccess.get_file_as_string(source.path_join(path))
+		if not File.write_text(folder.path_join(path),text).ok: return false
+	return true
+
+
+static func prepare(code: String) -> Dictionary:
+	var day := code.to_int()
+	if Room.chapter(code)==5:
+		var end := Finale.ended("hold","names",true)
+		if code.ends_with("-homecoming") and Finale.Home.open(end)!="": return {}
+		return end
+	var r := Fixture.sample(day,code.ends_with("-map") or Room.SURVEYS.has(code))
+	if Room.SURVEYS.has(code):
+		var id: String = Room.SURVEYS[code]
+		if Post.register_street(r,id)!="" or Post.act_explore(r,Post.Atlas.districts()[id].site)!="": return {}
+		if Post.is_busy(r): Post.advance(r,int(r.busy.end)-int(r.t))
+	if code.ends_with("-map"):
+		if Post.register_street(r,"waterline")!="": return {}
+		Post.Atlas.finish_return(r,{"point":"city_god","street_proof":{"s0":"careful","s2":"careful"}})
+	if code.ends_with("-market"):
+		if Post.visit_old_street(r,"red_string",day)!="" or Post.advance(r,100)!="arrival": return {}
+	if code.ends_with("-fog"):
+		var lane: Dictionary = Post.Patrol.pages()[{4:0,30:6,96:19}[day]]
+		if Post.start_patrol(r,lane.id,day,{})!="" or Post.advance(r,100)!="arrival": return {}
+	if code.ends_with("-night"):
+		r.t = (day-1)*Post.DAY+Post.CURFEW_AT
+		r.plan_due = true
+	return r

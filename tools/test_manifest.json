@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "reading_room",
+      "entry": "tests/reading_room.tscn",
+      "kind": "scene",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 150,
+      "success_regex": "(?m)^\\[reading_room\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "reading_room_ui",
+      "entry": "tests/reading_room_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 360,
+      "success_regex": "(?m)^\\[reading_room_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "bookmark",
       "entry": "tests/bookmark.gd",
       "kind": "script",

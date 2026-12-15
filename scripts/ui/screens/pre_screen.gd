@@ -175,6 +175,7 @@ func build_hud() -> void:
 	top.add_child(Marks.on_button(UI.button("囤货清单", Dialogs.checklist), &"checklist"))
 	top.add_child(UI.button("劫余录", Dialogs.journal))
 	top.add_child(UI.button("设置", func(): Dialogs.settings(true)))
+	reading_dock = top
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
 	corner_panel(UI.log_lines(run.log, 3, 15, 520), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
 	var last: bool = int(run.day) >= State.PRE_DAYS

@@ -10,6 +10,7 @@ const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 var uses_world := true
 var world: Node3D
 var hud: Control
+var reading_dock: Container
 var _dirty := false
 
 
@@ -42,7 +43,12 @@ func refresh() -> void:
 	sync_world()
 	var bookmark := MenuFocus.remember(hud)
 	UI.clear(hud)
+	reading_dock = null
 	build_hud()
+	if Game.reading():
+		var tab := preload("res://scripts/ui/dialogs/reading_room.gd").tab(reading_dock==null)
+		if reading_dock==null: hud.add_child(tab)
+		else: reading_dock.add_child(tab)
 	after_build()
 	if not bookmark.is_empty():
 		MenuFocus.restore(hud, bookmark)

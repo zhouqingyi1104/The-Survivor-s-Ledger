@@ -30,6 +30,7 @@ var _modals := {}
 var _screen: Control
 var _backdrop: Control
 var _reading_wash: ColorRect
+var _was_reading := false
 var _play_time := preload("res://scripts/core/play_time.gd").new()
 var _quitting := false
 var _world_started_ms := -1
@@ -208,6 +209,13 @@ func _release_ms(now: int, frame: int) -> int:
 func _show(target: String) -> void:
 	if _quitting: return
 	_clear_morning()
+	if Game.reading()!=_was_reading:
+		# 进出试读都舍掉另一卷还在淡出的提示，避免混淆本段局面。
+		_was_reading = Game.reading()
+		for text in _toast_entries.keys():
+			var entry: ToastEntry = _toast_entries[text]
+			if entry.tween!=null: entry.tween.kill()
+			_expire_toast(text,entry.panel)
 	Sfx.on_screen(target)
 	for key in _modals.keys():
 		close_modal(key)
@@ -323,6 +331,8 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 	var head := UI.hbox(8)
 	head.add_child(_title_slip(title))
 	head.add_child(UI.spacer())
+	if not closable and Game.reading():
+		head.add_child(UI.button("试读",Dialogs.ReadingRoom.controls))
 	if key in Dialogs.Handbook.SHORTCUTS:
 		var page: String = Dialogs.Handbook.SHORTCUTS[key]
 		var practice := UI.button("练一手",Dialogs.manual.bind(page))

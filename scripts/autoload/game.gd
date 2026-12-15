@@ -19,6 +19,7 @@ const Opening = preload("res://scripts/core/opening.gd")
 const Director = preload("res://scripts/core/director.gd")
 const SaveFile = preload("res://scripts/core/save_file.gd")
 const SavePack = preload("res://scripts/core/save_pack.gd")
+const Reading = preload("res://scripts/core/reading_room.gd")
 const PlaytestReport = preload("res://scripts/core/playtest_report.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 
@@ -32,6 +33,7 @@ var screen := "title"
 var last_gain: Dictionary = {}
 ## 演示 / 截图模式：不读写玩家存档。
 var no_save := false
+var _reading: Reading
 ## 劫中的时间流速档位：0 暂停，1 正常，2 快，3 极快。
 var speed := 1
 ## 演出（夜袭、走路）期间为 true：照常存档、广播，但先不切界面，演完再 refresh()。
@@ -132,6 +134,9 @@ func _clear_placement() -> void:
 
 
 func go(target: String) -> void:
+	if target=="title" and reading():
+		_reading.restore(self)
+		_reading = null
 	_clear_placement()
 	if target not in ["roles", "difficulty", "challenge"]: _opening_preview = {}
 	screen = target
@@ -155,6 +160,37 @@ func _screen_for_phase() -> String:
 
 
 # ---------- 统一入口 ----------
+
+func reading() -> bool:
+	return _reading!=null
+
+
+## 只从标题进。试读不接触导入、归档、世情服务和正式存档。
+func try_reading(path: String, code := "") -> String:
+	if screen!="title" or no_save or reading(): return "请先回到标题。"
+	if _rewind_pending(): return "请先恢复未写完的那一卷。"
+	var session := Reading.new()
+	var error := session.load_file(path,code)
+	if error!="": return error
+	_reading = session
+	session.hold(self)
+	go(_screen_for_phase())
+	changed.emit()
+	return ""
+
+
+func retry_reading() -> void:
+	if not reading(): return
+	_reading.restart(self)
+	go(_screen_for_phase())
+	changed.emit()
+
+
+func finish_reading() -> void:
+	if not reading(): return
+	go("title")
+	changed.emit()
+	toast.emit("试读已合上，原卷未动。")
 
 ## 调核心逻辑。返回非空字符串就当作提示弹出来。
 func act(fn: Callable) -> Variant:
@@ -337,6 +373,7 @@ func bookmark() -> Dictionary:
 
 ## 续上一卷。返回 false 表示主档和备份都读不出来（此时不静默新开，交给调用方决定）。
 func continue_game(pause_on_return := false) -> bool:
+	if reading(): return false
 	if _rewind_pending() and not _ensure_rewind_resolved(): return false
 	var source := _disk_save_source()
 	if not source.ok:
@@ -742,6 +779,7 @@ func save_meta() -> void:
 
 ## 在局内取当前局面，冷启动时取与续写相同的有效磁盘卷。
 func export_source() -> Dictionary:
+	if reading(): return {"ok":false,"note":"试读不留档，合上后可导出原卷。"}
 	if _rewind_pending():
 		return {"ok": false, "note": "请先处理未完成的存档事务，再导出存档。"}
 	if not run.is_empty():
@@ -975,6 +1013,7 @@ func _delete_save() -> bool:
 ## 玩家说"有点难"没法下手；有了种子、死因账本和最后几十条记录，就能在本地复现。
 ## 返回 {"ok": bool, "dir": String, "files": Array, "note": String}；dir 是绝对路径，界面直接显示。
 func export_playtest(feedback: Dictionary = {}) -> Dictionary:
+	if reading(): return {"ok":false,"dir":"","files":[],"note":"试读不导出原卷的报告。"}
 	var invalid := PlaytestReport.feedback_error(feedback)
 	if invalid != "":
 		return {"ok": false, "dir": "", "files": [], "note": invalid}

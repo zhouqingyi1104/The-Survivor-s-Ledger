@@ -907,7 +907,12 @@ func build_hud() -> void:
 	var readings := UI.vbox(3)
 	top.add_child(readings)
 	_clock = UI.heading("%s  %s" % [Post.shichen(run), Post.clock_text(run)], 22, UI.DAI)
-	readings.add_child(_clock)
+	if Game.reading():
+		reading_dock = UI.hbox(3)
+		reading_dock.add_child(_clock)
+		readings.add_child(reading_dock)
+	else:
+		readings.add_child(_clock)
 	var actions := UI.hbox(4)
 	readings.add_child(actions)
 	_return_button = UI.seal_button("逃回家" if ex.caught else "回家", finish)

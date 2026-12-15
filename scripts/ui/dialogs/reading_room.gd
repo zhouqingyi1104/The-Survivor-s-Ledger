@@ -1,0 +1,167 @@
+extends VBoxContainer
+## 试读和正常导入各有入口。选书签只翻介绍，点「从这页试读」才借用这份局面。
+const Book = preload("res://scripts/core/reading_room.gd")
+const UI = preload("res://scripts/ui/ui_kit.gd")
+const Town = preload("res://scripts/ui/widgets/town_scroll.gd")
+var _pages: Array
+var _tabs := {}
+var _picks := {}
+var _list: VBoxContainer
+var _info: VBoxContainer
+var _status: Label
+var _current := -1
+
+
+static func open() -> void:
+	if Game.screen!="title" or Game.reading(): return
+	UI.open_modal("reading_room","百日试读",_build,true,946)
+
+
+static func _build(body: VBoxContainer) -> void:
+	var room := new()
+	body.add_child(room)
+	room.setup()
+
+
+func setup() -> void:
+	name = "ReadingRoom"
+	add_theme_constant_override("separation",10)
+	_pages = Book.pages(Game.save_path.get_base_dir())
+	var header := UI.hbox(12)
+	add_child(header)
+	var text := "从一位书生走过的日子里，选一段亲手试试。" if not _pages.is_empty() else "选一份导出的 .jyz，进到当时的日子里试试。"
+	header.add_child(UI.expand(UI.para(text+"试读不留档，不影响原卷和轮回。",16,UI.INK)))
+	header.add_child(UI.button("选本机的卷",_pick_file,false,"只在这次试读内打开，不会覆盖存档。"))
+	if not _pages.is_empty():
+		var nav := UI.hbox(6)
+		add_child(nav)
+		var group := ButtonGroup.new()
+		for i in Book.CHAPTERS.size():
+			if not _pages.any(func(row): return row.chapter==i): continue
+			var tab := _choice(Book.CHAPTERS[i],_turn.bind(i),group)
+			tab.set_meta("reading_chapter",i)
+			_tabs[i] = tab
+			nav.add_child(UI.expand(tab))
+		add_child(UI.sep())
+		var spreads := UI.hbox(28)
+		spreads.custom_minimum_size.y = 342
+		add_child(spreads)
+		_list = UI.vbox(5)
+		spreads.add_child(UI.fixed_width(_list,334))
+		_info = UI.vbox(12)
+		spreads.add_child(UI.expand(_info))
+	else:
+		add_child(UI.para("退出试读时，试读中的收获和改动会一并放下。想把这份进度接成正式一局，可合上后另选「导入一局」。",16))
+	_status = UI.para("",16,UI.CINNABAR)
+	_status.visible = false
+	add_child(_status)
+	if not _tabs.is_empty():
+		if _tabs.size()==1 and _tabs.has(5):
+			_info.add_child(UI.para("这里只有卷尾。点「卷尾 · 含剧透」再翻看。",17))
+		else:
+			_turn(_tabs.keys()[0])
+
+
+func _choice(text: String, cb: Callable, group: ButtonGroup) -> Button:
+	var b := UI.button(text,cb)
+	b.toggle_mode = true
+	b.button_group = group
+	b.add_theme_font_size_override("font_size",17)
+	b.add_theme_stylebox_override("pressed",UI._box(Color("#2d544b"),Color("#b8a374"),1,4,11,6))
+	b.add_theme_color_override("font_pressed_color",Color("#fff1cc"))
+	return b
+
+
+func _turn(index: int) -> void:
+	if _current==index: return
+	var first := _current<0
+	_current = index
+	_status.visible = false
+	for key in _tabs: _tabs[key].set_pressed_no_signal(key==index)
+	UI.clear(_list)
+	_picks.clear()
+	var group := ButtonGroup.new()
+	var selected := {}
+	for item in _pages:
+		if item.chapter!=index: continue
+		if selected.is_empty(): selected = item
+		var b := _choice("第 %d 日　%s" % [item.code.to_int(),item.title],_select.bind(item),group)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("reading_code",item.code)
+		_list.add_child(b)
+		_picks[item.code] = b
+	if not selected.is_empty(): _select(selected)
+	if not first: _tabs[index].grab_focus()
+
+
+func _select(item: Dictionary) -> void:
+	_status.visible = false
+	for key in _picks: _picks[key].set_pressed_no_signal(key==item.code)
+	UI.clear(_info)
+	var panels := []
+	for i in 5:
+		panels.append({"open":i<=item.chapter,"letters":0,"routes":0,"crew":""})
+	var scene := Town.new()
+	scene.setup(panels,mini(item.chapter,4),86)
+	_info.add_child(scene)
+	_info.add_child(UI.heading(item.title,27,UI.DAI))
+	_info.add_child(UI.para(item.hint,19,UI.INK))
+	_info.add_child(UI.spacer())
+	_info.add_child(UI.para("这两页会揭晓结局。" if item.chapter==5 else "进场后可随时从「试读」重来或返回标题。",16,UI.CINNABAR if item.chapter==5 else UI.INK_SOFT))
+	var go := UI.seal_button("从这页试读",_read.bind(item.path,item.code))
+	go.set_meta("reading_start",item.code)
+	_info.add_child(go)
+
+
+func _pick_file() -> void:
+	var fd := FileDialog.new()
+	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.title = "只试读，不导入"
+	fd.add_filter("*.jyz","劫余录存档")
+	fd.file_selected.connect(func(path: String):
+		fd.queue_free()
+		_read(path,""))
+	fd.canceled.connect(fd.queue_free)
+	add_child(fd)
+	fd.popup_centered(Vector2i(760,520))
+
+
+func _read(path: String, code: String) -> void:
+	if Game.screen!="title" or not is_inside_tree() or not UI.host.has_modal("reading_room"): return
+	var error := Game.try_reading(path,code)
+	if error!="":
+		_status.text = error
+		_status.visible = true
+
+
+## 挂在世界的 HUD 里，街上和家里的浮字都要给它留位置。
+static func tab(floating: bool) -> Button:
+	var b := UI.seal_button("试读 · 返回",controls)
+	b.name = "ReadingTab"
+	b.tooltip_text = "不留档。可以从这一页重来，或回到标题。"
+	b.add_theme_font_size_override("font_size",15)
+	if not floating: return b
+	b.anchor_left = 0.5
+	b.anchor_right = 0.5
+	b.offset_left = 185
+	b.offset_right = 300
+	b.offset_top = 17
+	b.offset_bottom = 55
+	return b
+
+
+static func controls() -> void:
+	if Game.reading(): UI.open_modal("reading_controls","试读中",_controls,true,560)
+
+
+static func _controls(body: VBoxContainer) -> void:
+	body.add_child(UI.para("可以从选中的那一页重来。离开试读，这里的进度就会放下，原卷照旧。",17,UI.INK))
+	body.add_child(exit_row())
+
+
+static func exit_row() -> Control:
+	var row := UI.hbox(12)
+	row.add_child(UI.expand(UI.button("重读这一段",Game.retry_reading)))
+	row.add_child(UI.expand(UI.seal_button("结束试读",Game.finish_reading)))
+	return row
