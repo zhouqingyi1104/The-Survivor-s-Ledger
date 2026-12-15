@@ -133,7 +133,7 @@ func build() -> void:
 	menu.add_child(_item("存档备份", func(): Dialogs.save_pack()))
 	menu.add_child(_item("导出试玩报告", _export_report))
 	menu.add_child(_item("设置", func(): Dialogs.settings(false)))
-	menu.add_child(_item("退出", func(): get_tree().quit()))
+	menu.add_child(_item("退出", func(): UI.host.quit_game()))
 	# 存档出过事（写坏、写不进、退了备份）就在菜单下面说清楚，不静默吞掉
 	if Game.save_notice != "":
 		var gap := Control.new()

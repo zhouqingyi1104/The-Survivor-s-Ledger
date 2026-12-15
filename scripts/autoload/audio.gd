@@ -31,6 +31,9 @@ var _music_db := 0.0
 var _amb := {}
 var _tweens := {}
 var _last_click := 0
+var _session := 0
+var _closing := false
+const SPATIAL_GROUP := &"ledger_spatial_audio"
 
 
 func _ready() -> void:
@@ -54,12 +57,36 @@ func _ready() -> void:
 	apply_volumes()
 	# 所有按钮按下都"嗒"一声
 	get_tree().node_added.connect(_on_node_added)
-	Game.screen_changed.connect(_on_screen)
-	_on_screen.call_deferred(Game.screen)
+
+
+## 只有主画面挂上后才播当前页的音乐。离开主画面也要断开未播完的敲击与渐变。
+func begin_session() -> void:
+	_closing = false
+
+
+func end_session() -> void:
+	if _closing: return
+	_closing = true
+	_session += 1
+	for tw: Tween in _tweens.values():
+		if tw.is_valid(): tw.kill()
+	_tweens.clear()
+	for p in _pool + _music + _amb.values():
+		p.stop()
+		p.stream = null
+	for p in _amb.values(): p.queue_free()
+	_amb.clear()
+	for p in get_tree().get_nodes_in_group(SPATIAL_GROUP):
+		p.stop()
+		p.stream = null
+		p.queue_free()
+	_streams.clear()
+	_music_name = ""
+	_next = 0
 
 
 ## 换界面时的配乐和环境声。宅院（post）的昼夜由 post_screen 自己管。
-func _on_screen(screen: String) -> void:
+func on_screen(screen: String) -> void:
 	match screen:
 		"title", "roles", "talents", "ending":
 			music("lotus_pond", -4.0)
@@ -119,6 +146,7 @@ func _variant(sound: String) -> AudioStream:
 
 
 func play(sound: String, volume_db := 0.0, pitch_var := 0.06) -> AudioStreamPlayer:
+	if _closing: return null
 	var s := _variant(sound)
 	if s == null:
 		return null
@@ -133,6 +161,7 @@ func play(sound: String, volume_db := 0.0, pitch_var := 0.06) -> AudioStreamPlay
 
 ## 3D 定位音效：挂在 parent 下，播完自己删掉。
 func play_at(sound: String, pos: Vector3, parent: Node, volume_db := 0.0, pitch_var := 0.08, unit_size := 6.0) -> void:
+	if _closing: return
 	var s := _variant(sound)
 	if s == null or parent == null or not parent.is_inside_tree():
 		return
@@ -144,6 +173,7 @@ func play_at(sound: String, pos: Vector3, parent: Node, volume_db := 0.0, pitch_
 	p.max_distance = 60.0
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
 	parent.add_child(p)
+	p.add_to_group(SPATIAL_GROUP)
 	p.global_position = pos
 	p.finished.connect(p.queue_free)
 	p.play()
@@ -151,9 +181,11 @@ func play_at(sound: String, pos: Vector3, parent: Node, volume_db := 0.0, pitch_
 
 ## 一串敲击：sounds 依次敲，间隔 gap 秒。
 func strikes(sounds: Array, gap := 0.6, volume_db := 0.0) -> void:
+	var session := _session
 	for k in sounds.size():
 		if k > 0:
 			await get_tree().create_timer(gap, false).timeout
+		if _closing or session != _session: return
 		play(sounds[k], volume_db, 0.02)
 
 
@@ -175,6 +207,7 @@ func _click() -> void:
 
 ## 循环环境声：volume_db 为 null 时淡出停掉。
 func ambience(sound: String, volume_db = 0.0, fade := 1.5) -> void:
+	if _closing: return
 	var p: AudioStreamPlayer = _amb.get(sound)
 	if volume_db == null:
 		if p != null and p.playing:
@@ -206,6 +239,7 @@ func ambience_off() -> void:
 
 ## 换曲（两轨交叉淡化）。name 为空串就淡出。同一首只改音量。
 func music(track: String, volume_db := 0.0, fade := 2.5) -> void:
+	if _closing: return
 	if track == _music_name:
 		if track != "" and absf(volume_db - _music_db) > 0.1:
 			_music_db = volume_db

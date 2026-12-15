@@ -27,6 +27,7 @@ var _screen: Control
 var _backdrop: Control
 var _reading_wash: ColorRect
 var _play_time := preload("res://scripts/core/play_time.gd").new()
+var _quitting := false
 
 
 class ToastEntry extends RefCounted:
@@ -124,6 +125,8 @@ func _title_slip(title: String) -> Label:
 
 
 func _ready() -> void:
+	Sfx.begin_session()
+	if get_tree().current_scene == self: get_tree().auto_accept_quit = false
 	theme = UI.make_theme()
 	UI.host = self
 	# 根节点和装界面的容器都不吃鼠标，否则 3D 场景的点击、拖动转视角、滚轮缩放都到不了 _unhandled_input
@@ -160,7 +163,27 @@ func _ready() -> void:
 	_run_demo_if_asked()
 
 
+func _exit_tree() -> void:
+	Sfx.end_session()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree() and get_tree().current_scene == self:
+		quit_game()
+
+
+## 先停发新的声音，让混音线程收回仍在播放的流，再退出。连点或关窗只处理一遍。
+func quit_game() -> void:
+	if _quitting: return
+	_quitting = true
+	process_mode = Node.PROCESS_MODE_DISABLED
+	Sfx.end_session()
+	await get_tree().create_timer(0.10,true,false,true).timeout
+	if is_inside_tree(): get_tree().quit()
+
+
 func _show(target: String) -> void:
+	Sfx.on_screen(target)
 	for key in _modals.keys():
 		close_modal(key)
 	if _screen != null:
@@ -406,4 +429,4 @@ func _run_demo_if_asked() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(shot).get_base_dir())
 	img.save_png(ProjectSettings.globalize_path(shot))
 	print("截图已保存：", shot)
-	get_tree().quit()
+	quit_game()
