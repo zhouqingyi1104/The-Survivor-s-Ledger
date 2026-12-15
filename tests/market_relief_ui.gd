@@ -22,6 +22,8 @@ func _ready() -> void:
 	await _send_cart()
 	if not failed: await _market("red_string", true)
 	if not failed: await _market("two_insoles", false)
+	if not failed: await _market("two_insoles", false, 1)
+	if not failed: await _market("red_string", true, 8)
 	if not failed: await _visit()
 	await leave_world()
 	print("[market_relief_ui] %d checks, %d failures"%[checks, int(failed)])
@@ -76,8 +78,8 @@ func _send_cart() -> void:
 	check(main._modals.is_empty() and Game.screen == "post", "可退回宅院")
 
 
-func _market(id: String, testimony: bool) -> void:
-	var r := Deliveries.shipped()
+func _market(id: String, testimony: bool, sent := 12) -> void:
+	var r := Deliveries.shipped(sent)
 	if not check(Post.visit_old_street(r, id, r.pday) == "", "有时间亲访"): return
 	Post.advance(r, Claims.LEG)
 	Game.run = r
@@ -91,9 +93,13 @@ func _market(id: String, testimony: bool) -> void:
 	var key_name := "witness" if testimony else "reopened"
 	if not _panel(key_name): return
 	var copy := labels(main._modals[key_name])
-	var venue := Cart.venue(r, "market")
+	var venue := Cart.storefront(r, "market")
 	if not check(venue.sign in copy and (testimony or venue.ending in copy), "旧街留有招牌"): return
-	await _image("05-witness" if testimony else "06-visit")
+	if sent == 12:
+		await _image("05-witness" if testimony else "06-visit")
+	else:
+		if not check(not Claims.reopened(r).has("market") and venue.ending in copy, "在搭摊，开张还有盼头"): return
+		await _image("11-stage-%d"%sent)
 	await key(KEY_ESCAPE)
 	Game.run = Deliveries.stocked(46)
 	Game.go("post")

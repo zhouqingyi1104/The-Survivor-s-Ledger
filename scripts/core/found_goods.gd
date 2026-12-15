@@ -144,11 +144,17 @@ static func reopened(run: Dictionary) -> Dictionary:
 	return open
 
 
+static func stops(run: Dictionary) -> Dictionary:
+	var places := reopened(run)
+	for shop in Relief.speakers(run): places[shop] = Relief.PREFIX+shop
+	return places
+
+
 static func ask(run: Dictionary, id: String, shop: String) -> String:
 	if not _ready_for(run,id): return "这趟走访已经结束。"
 	var row := page(id)
 	var idx := witness(row,shop)
-	if idx < 0 and shop != "home" and not reopened(run).has(shop): return "这家铺子还关着。"
+	if idx < 0 and shop != "home" and not stops(run).has(shop): return "这家铺子还关着。"
 	var rec := record(run,id)
 	visit(run).place = shop
 	if idx >= 0 and idx not in rec.heard:

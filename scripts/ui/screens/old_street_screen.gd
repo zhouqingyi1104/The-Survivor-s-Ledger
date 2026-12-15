@@ -5,12 +5,14 @@ const Found = preload("res://scripts/core/found_goods.gd")
 const Board = preload("res://scripts/ui/dialogs/claim_board.gd")
 var _row: Dictionary
 var _opened: Dictionary
+var _stops: Dictionary
 var _synced := ""
 
 
 func build_world() -> void:
 	_row = Found.page(Found.visit(Game.run).id)
 	_opened = Found.reopened(Game.run)
+	_stops = Found.stops(Game.run)
 	build_market(Found.visit(Game.run).place,_on_arrived)
 
 
@@ -21,7 +23,7 @@ func sync_world() -> void:
 	var key := "%s/%d" % [trip.place,rec.heard.size()]
 	if _synced == key: return
 	_synced = key
-	var speakers := {}
+	var speakers := Found.Relief.speakers(Game.run)
 	for i in _row.witnesses.size():
 		var w: Dictionary = _row.witnesses[i]
 		speakers[w.shop] = {"person":w.person,"heard":i in rec.heard}
@@ -34,11 +36,12 @@ func after_build() -> void:
 
 
 func _process(_delta: float) -> void:
-	follow_speaker(str(Found.visit(Game.run).get("place","")),UI.has_modal("witness"))
+	var place := str(Found.visit(Game.run).get("place",""))
+	follow_speaker(place,UI.has_modal("witness") or (UI.has_modal("reopened") and Found.Relief.rows().has(place)))
 
 
 func conversation_panel(key: String) -> bool:
-	return key == "witness"
+	return key == "witness" or (key=="reopened" and Found.Relief.rows().has(Found.visit(Game.run).get("place","")))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -69,7 +72,7 @@ func go_to(id: String) -> void:
 	if id == "home":
 		_return()
 		return
-	if Found.witness(_row,id) < 0 and not _opened.has(id):
+	if Found.witness(_row,id) < 0 and not _stops.has(id):
 		Game.toast.emit("门上还钉着木板。今天没有人约在这里。")
 		return
 	if id == trip.place:
@@ -89,8 +92,9 @@ func _on_arrived(_unused: String) -> void:
 	if index >= 0:
 		if learned: Sfx.play("book_place",-8.0)
 		UI.open_modal("witness",_shop(shop)+" · "+str(_row.witnesses[index].person),_statement.bind(index,learned),true,636)
-	elif _opened.has(shop):
-		UI.open_modal("reopened",_shop(shop)+" · 旧街重开",_district.bind(_opened[shop]),true,622)
+	elif _stops.has(shop):
+		var title := "旧街重开" if _opened.has(shop) else "街坊在忙"
+		UI.open_modal("reopened",_shop(shop)+" · "+title,_district.bind(_stops[shop]),true,622)
 
 
 func _district(body: VBoxContainer, id: String) -> void:
@@ -118,13 +122,15 @@ func _statement(body: VBoxContainer, index: int, learned: bool) -> void:
 	body.add_child(UI.sep())
 	body.add_child(UI.tag("已收入归物单　·　记一刻" if learned else "重听证词　·　不另记时",UI.JADE))
 	body.add_child(UI.para(Found.Logic.testimony(_row,entry.rule),20,UI.DAI))
-	if _opened.has(entry.shop):
-		var venue := Found.Relief.venue(Game.run,entry.shop)
+	if _stops.has(entry.shop):
+		var venue := Found.Relief.storefront(Game.run,entry.shop)
 		if venue.is_empty():
 			var district: Dictionary = Found.Atlas.districts()[_opened[entry.shop]]
 			body.add_child(UI.para(district.title+"的路通了，铺子终于又开门了。",16))
-		else:
+		elif _opened.has(entry.shop):
 			body.add_child(UI.para("门上多了一块新招牌，写着「"+venue.sign+"」。",16,UI.JADE))
+		else:
+			body.add_child(UI.para(venue.sign+"　·　"+venue.ending,16,UI.JADE))
 	var done: bool = rec.heard.size() == _row.witnesses.size()
 	body.add_child(UI.para("证词都在手上了。对着物件，替他们把名签放回去。" if done else "还差 %d 句。到别家再问问，随时可以翻看归物单。" % (_row.witnesses.size()-rec.heard.size()),16))
 	body.add_child(UI.sep())

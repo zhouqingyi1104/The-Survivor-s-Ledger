@@ -64,11 +64,28 @@ static func reopened(run: Dictionary) -> Array:
 	return result
 
 
+## 送来第一车就能见到搭棚的人。只有第三车能收回礼、算复市。
+static func storefront(run: Dictionary, shop: String) -> Dictionary:
+	if not rows().has(shop): return {}
+	var n := history(run, shop).size()
+	if n == 0: return {}
+	return venue(run, shop) if n == TRIPS else rows()[shop].work[n-1]
+
+
+static func speakers(run: Dictionary) -> Dictionary:
+	var list := {}
+	for shop in rows():
+		var scene := storefront(run, shop)
+		if scene.is_empty(): continue
+		list[shop] = {"person":rows()[shop].person, "heard":true, "sign":scene.sign}
+	return list
+
+
 ## 米市街坊的存档代号恰好与菜市铺面相同。街坊收钥匙，铺面留门牌，两者分开记。
 static func stall(run: Dictionary, location: String) -> String:
 	if not location.begins_with(PREFIX): return ""
 	var shop := location.trim_prefix(PREFIX)
-	return "" if venue(run, shop).is_empty() else shop
+	return "" if storefront(run, shop).is_empty() else shop
 
 
 ## 已复业的铺子让接力的人继续往前走。四家铺子构成两条走向相反的环。
@@ -93,6 +110,14 @@ static func preferred(run: Dictionary) -> String:
 	for shop in rows():
 		if history(run, shop).size() < TRIPS: return shop
 	return book(run).back().shop
+
+
+static func advice(run: Dictionary, shop: String) -> String:
+	if history(run, shop).size() == TRIPS-1: return "再送一车，%s就能开张。"%name_of(shop)
+	for id in rows():
+		if history(run, id).size() == TRIPS-1: return "想早点开张，%s只差一车。"%name_of(id)
+	if relay(run, shop, "basket") == "": return "送到同一家，三趟就能开张。"
+	return "想先开两家，轮流送菜、支锅，帮手就会来回跑。"
 
 
 static func quote(run: Dictionary, shop: String, method: String) -> Dictionary:

@@ -10,6 +10,7 @@ const Data = Cart.Data
 static func open(preferred := "") -> void:
 	if not Cart.enabled(Game.run): return
 	var shop := preferred if preferred in Cart.rows() else Cart.preferred(Game.run)
+	if Game.screen != "post" and not Cart.book(Game.run).is_empty(): shop = Cart.book(Game.run).back().shop
 	UI.open_modal("market_relief", "公灶 · 菜车接力", _fill.bind({"shop":shop}), true, 934)
 
 
@@ -40,12 +41,13 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	body.add_child(head)
 	var line := "第 41 日起，每五天攒一趟。每天 18:00 前可发一车，余下的留到百日。每家收满三车开张，送过两回的那一味定招牌。"
 	if done == 4: line = "四扇门板都卸下来了。过桥走一趟，听听铺子里的后话。"
+	elif Game.screen != "post": line = "菜车歇在了院门口。沿着送过菜的几条街，看看大家后来做了什么。"
 	body.add_child(UI.para(line, 17))
 	var tabs := UI.hbox(9)
 	body.add_child(tabs)
 	var display := UI.vbox(10)
 	var group := ButtonGroup.new()
-	var helper := Cart.helper(run)
+	var helper := Cart.helper(run) if Game.screen == "post" else ""
 	for id in Cart.rows():
 		var trip := Cart.history(run, id)
 		var caption := Cart.name_of(id)+"　"+("已开" if trip.size() == Cart.TRIPS else "%d / 3"%trip.size())
@@ -76,8 +78,11 @@ static func _page(display: VBoxContainer, shop: String) -> void:
 	var run := Game.run
 	var row: Dictionary = Cart.rows()[shop]
 	var trips := Cart.history(run, shop)
-	if trips.size() >= Cart.TRIPS:
+	if trips.size() >= Cart.TRIPS or (Game.screen != "post" and not trips.is_empty()):
 		visit(display, shop)
+		return
+	if Game.screen != "post":
+		display.add_child(UI.para("没往这里送过菜。", 18))
 		return
 	var top := UI.hbox(12)
 	top.add_child(UI.icon(row.icon, 52))
@@ -91,20 +96,22 @@ static func _page(display: VBoxContainer, shop: String) -> void:
 	for trip in trips: deliveries.append("第 %d 日%s"%[trip.day, Cart.METHODS[trip.method]])
 	balance.add_child(UI.label("　·　".join(deliveries) if not deliveries.is_empty() else "还没人来过", 16))
 	balance.add_child(UI.spacer())
-	if Game.screen == "post":
-		var veg := Inv.total(run.home, Cart.Table.GROUPS.veg)
-		balance.add_child(UI.tag("家中　菜 %d　水 %d　柴 %d"%[veg, Inv.count(run.home, "water"), Inv.count(run.home, "firewood")], UI.JADE))
+	var veg := Inv.total(run.home, Cart.Table.GROUPS.veg)
+	balance.add_child(UI.tag("家中　菜 %d　水 %d　柴 %d"%[veg, Inv.count(run.home, "water"), Inv.count(run.home, "firewood")], UI.JADE))
 	display.add_child(balance)
-	if Game.screen != "post": return
 	var offers := UI.hbox(14)
 	for method in Cart.METHODS:
 		offers.add_child(UI.expand(_choice(Cart.quote(run, shop, method))))
 	display.add_child(offers)
 	var to := Cart.helper(run)
-	if to != "":
-		display.add_child(UI.para("上趟的帮手在%s等你。这趟送到那里，少出 %d 份菜。用量里已经扣过了。"%[Cart.name_of(to), Cart.BONUS], 16, UI.JADE))
+	var tip := "街坊来取，跟着帮手送可省 %d 份菜。"%Cart.BONUS
+	if to != "": tip = "帮手在%s，送到那儿省 %d 份菜，已从用量里扣过。"%[Cart.name_of(to), Cart.BONUS]
+	if Cart.used_today(run) and not trips.is_empty() and trips.back().day == run.pday:
+		var scene := Cart.storefront(run,shop)
+		tip = scene.sign+"　·　"+scene.ending
 	else:
-		display.add_child(UI.para("街坊推车来取，无需出门。下一趟跟着帮手走，可少出 %d 份菜。"%Cart.BONUS, 16))
+		tip += Cart.advice(run,shop)
+	display.add_child(UI.para(tip, 16, UI.JADE))
 
 
 static func _choice(offer: Dictionary) -> PanelContainer:
@@ -174,12 +181,16 @@ static func _send(offer: Dictionary) -> void:
 
 static func visit(body: VBoxContainer, shop: String) -> void:
 	var row: Dictionary = Cart.rows()[shop]
-	var venue := Cart.venue(Game.run, shop)
+	var venue := Cart.storefront(Game.run, shop)
 	if venue.is_empty(): return
 	body.add_child(UI.heading(venue.sign+" · "+row.person, 22, UI.GOLD))
 	body.add_child(UI.para(venue.ending, 19, UI.INK))
 	body.add_child(UI.sep())
-	for i in Cart.TRIPS:
-		var trip: Dictionary = Cart.history(Game.run, shop)[i]
+	var trips := Cart.history(Game.run, shop)
+	for i in trips.size():
+		var trip: Dictionary = trips[i]
 		body.add_child(UI.para("第 %d 日 · %s　%s"%[trip.day, Cart.METHODS[trip.method], row.scenes[i]], 16))
-	body.add_child(UI.para("开张那天，捎回"+Data.describe_items(venue.gift)+"。", 16, UI.JADE))
+	if trips.size() == Cart.TRIPS:
+		body.add_child(UI.para("开张那天，捎回"+Data.describe_items(venue.gift)+"。", 16, UI.JADE))
+	elif Game.screen == "old_street":
+		body.add_child(UI.para("从公灶再送 %d 趟，这里就能开张。"%(Cart.TRIPS-trips.size()), 16, UI.JADE))

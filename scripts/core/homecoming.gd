@@ -96,10 +96,7 @@ static func page(run: Dictionary, id: String) -> Dictionary:
 
 
 static func speakers(run: Dictionary) -> Dictionary:
-	var list := {}
-	for shop in Found.Relief.reopened(run):
-		var venue := Found.Relief.venue(run,shop)
-		list[shop] = {"person":Found.Relief.rows()[shop].person,"heard":true,"sign":venue.sign}
+	var list := Found.Relief.speakers(run)
 	for id in rows():
 		var scene := page(run,id)
 		if scene.is_empty(): continue

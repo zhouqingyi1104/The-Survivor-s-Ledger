@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_check_rows()
 	_check_calendar()
 	_check_dispatch()
+	_check_stages()
 	_check_tamper()
 	_check_street()
 	print("[market_relief] %d checks, %d failures"%[checks, failures])
@@ -180,6 +181,38 @@ func _check_dispatch() -> void:
 				var branch := "basket" if mask in [3, 5, 6, 7] else "pot"
 				check(Cart.venue(r, shop) == Cart.rows()[shop][branch], "多数定门牌")
 			check(Cart.tickets(r) == 0 and Cart.helper(r) == "" and r.home.lingzhi == 7, "末趟收车，不动贵重食材")
+
+
+func _check_stages() -> void:
+	for n in range(1, 9):
+		var r := shipped(n)
+		check(Found.reopened(r).is_empty(), "第一二趟还在筹备")
+		var end := Finale.ended()
+		end.hundred_days.relief = r.hundred_days.relief
+		check(Home.open(end) == "", "筹备时可进归市")
+		check(Post.visit_old_street(r, "buoy", r.pday) == "", "到旧街")
+		Post.advance(r, Found.LEG)
+		for shop in Cart.rows():
+			var count := Cart.history(r, shop).size()
+			var available := count > 0
+			var row := Cart.storefront(r, shop)
+			var target: String = Cart.PREFIX+shop
+			check(Found.stops(r).has(shop) == available and Home.speakers(end).has(shop) == available, "筹备才有人")
+			check((Found.ask(r, "buoy", shop) == "") == available, "旧街停靠")
+			check((Home.arrive(end, Home.record(end).place, target) == "") == available, "归市停靠")
+			if not available:
+				check(row.is_empty(), "尚未送菜")
+				continue
+			check(row == Cart.rows()[shop].work[count-1] and not row.has("gift"), "各有筹备故事，未发回礼")
+			check(Home.record(end).heard.is_empty() and Home.give(end, shop) != "", "不冒领相遇或钥匙")
+			check(Found.record(r, "buoy").heard.is_empty(), "不冒领证词")
+			check(Cart.advice(r, shop) != "", "给出筹备建议")
+			r = reload_save(r)
+			end = reload_save(end)
+			check(Found.visit(r).place == shop and Home.record(end).place == target, "筹备中存档")
+			var bad := end.duplicate(true)
+			bad.hundred_days.erase("relief")
+			invalid(bad, "凭空出现在筹备中的铺前")
 
 
 func _check_tamper() -> void:

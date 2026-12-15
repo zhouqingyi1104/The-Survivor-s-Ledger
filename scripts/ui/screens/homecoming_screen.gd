@@ -64,7 +64,7 @@ func _leave() -> void:
 func go_to(shop: String) -> void:
 	if not is_inside_tree() or modal_open() or not Story.active(Game.run) or Game.screen!="homecoming": return
 	if skip_walk(shop): return
-	if shop!="home" and not SHOPS.values().has(shop) and Cart.venue(Game.run,shop).is_empty():
+	if shop!="home" and not SHOPS.values().has(shop) and Cart.storefront(Game.run,shop).is_empty():
 		Game.toast.emit("这家正忙。今天的约在左边那五处。")
 		return
 	if shop==_location():
@@ -196,12 +196,12 @@ func _album_page(body: VBoxContainer) -> void:
 	body.add_child(UI.para(Story.welcome(run),18,UI.INK))
 	if rec.heard.size()==SHOPS.size():
 		body.add_child(UI.para("石榴拿松木片垫稳水瓢，灯芯插进瓢里。饼和一把新谷放在旁边。她抬头问，今年这一天，往后能不能就叫回家节。",17,UI.JADE))
-	var stalls := Cart.reopened(run)
+	var stalls := Cart.speakers(run)
 	if not stalls.is_empty():
 		var venues := UI.hbox(8)
-		venues.add_child(UI.label("新招牌",17,UI.GOLD))
+		venues.add_child(UI.label("菜车旧事",17,UI.GOLD))
 		for shop in stalls:
-			var stall := UI.button(Cart.venue(run,shop).sign,_visit_stall.bind(shop))
+			var stall := UI.button(stalls[shop].sign,_visit_stall.bind(shop))
 			stall.set_meta("visit_stall",shop)
 			venues.add_child(UI.expand(stall))
 		body.add_child(venues)

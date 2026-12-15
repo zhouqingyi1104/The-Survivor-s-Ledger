@@ -64,7 +64,7 @@ static func _visit(run: Dictionary, trip: Dictionary) -> bool:
 	if Post.day_minute(run) < Found.LEG or Post.day_minute(run)+remaining > Post.DUSK_AT: return false
 	var index := Found.witness(row,trip.place)
 	if index >= 0: return Found.record(run,trip.id).heard.any(func(code): return int(code) == index)
-	return trip.place == "home" or Found.reopened(run).has(trip.place)
+	return trip.place == "home" or Found.stops(run).has(trip.place)
 
 
 static func valid_saved(run: Dictionary) -> bool:
