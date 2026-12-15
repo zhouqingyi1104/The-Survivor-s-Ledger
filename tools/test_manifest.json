@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "seasonal_work",
+      "entry": "tests/seasonal_work.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[seasonal_work\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "seasonal_work_ui",
+      "entry": "tests/seasonal_work_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[seasonal_work_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "season_ui",
       "entry": "tests/season_ui.tscn",
       "kind": "scene",

@@ -10,7 +10,7 @@ const Preview = preload("res://scripts/core/night_preview.gd")
 const Forecast = preload("res://scripts/ui/dialogs/night_preview.gd")
 const TAGS := {"柴":Color("#a0522d"),"水":Color("#3f6f8f"),"粮":Color("#5d7d4f"),"守":Color("#9b2c2c"),
 	"暖":Color("#c06a2a"),"探":Color("#6b5b95"),"艺":Color("#4a6670"),"神":Color("#7a6a3a"),
-	"人":Color("#8a5a6a"),"材":Color("#6d5c4a"),"工":Color("#2f5f5a")}
+	"人":Color("#8a5a6a"),"材":Color("#6d5c4a"),"工":Color("#2f5f5a"),"时令":Color("#37795f")}
 
 
 static func open() -> void:
@@ -54,8 +54,12 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	chosen.name = "DayQueue"
 	chosen.custom_minimum_size.x = 314
 	var buttons := {}
+	var chance := Agenda.Terms.notice(run)
 	for row in Plan.rows(run,goods):
 		if list.get_child_count() > 0: list.add_child(UI.sep())
+		if not chance.is_empty() and row.id in chance.pair:
+			list.add_child(_occasion(chance,row.status))
+			chance = {}
 		list.add_child(_entry(row,chosen,state,buttons))
 	if list.get_child_count() == 0: list.add_child(UI.label("今天没有差事。",17))
 	var height := clampi(int(UI.host.get_viewport_rect().size.y)-294,350,558)
@@ -68,6 +72,23 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	_show(chosen,state,buttons)
 	root.add_child(UI.sep())
 	root.add_child(UI.label("全单约 %s 小时，明早换单。去做只办一件，连办按排入顺序走。出门、做饭和选用料的活要亲自拿主意。" % Agenda.hours_text(summary.need),15,UI.INK_SOFT))
+
+
+static func _occasion(chance: Dictionary, status: String) -> Control:
+	var story := UI.vbox(4)
+	story.name = "SeasonStory"
+	var choice := "两件挑一件"
+	if chance.picked != "": choice = "已办 · "+str(Agenda.chore(chance.picked).name)
+	elif status == "late": choice = "已过时辰"
+	elif status in ["busy","other"]: choice = "正在办"
+	story.add_child(UI.heading("%s · %s　%s" % [chance.weather_name,chance.title,choice],18,UI.GOLD))
+	if chance.picked != "":
+		story.add_child(UI.para(Agenda.chore(chance.picked).result,16,UI.JADE))
+	else:
+		if chance.echo != "":
+			story.add_child(UI.para(chance.echo+"　办成任一件，另得"+chance.gift+"。",15,UI.JADE))
+		story.add_child(UI.para(chance.prompt,16,UI.INK))
+	return story
 
 
 static func _small(title: String, cb: Callable, block := "") -> Button:
@@ -97,7 +118,7 @@ static func _entry(row: Dictionary, chosen: Control, state: Dictionary, buttons:
 	info.add_child(UI.para(row.why,14,UI.INK_FAINT if inactive else UI.INK_SOFT))
 	h.add_child(UI.expand(info))
 	if inactive:
-		var status := {"done":"已办","busy":"正忙着","late":"过了时辰","spent":"已用尽"}
+		var status := {"done":"已办","busy":"正忙着","late":"过了时辰","spent":"已用尽","other":"另有选择"}
 		h.add_child(UI.label(status.get(row.status,""),16,UI.JADE if row.status == "done" else UI.INK_FAINT))
 		return h
 	if row.block != "":

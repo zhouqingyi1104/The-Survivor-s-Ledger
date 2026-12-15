@@ -43,24 +43,22 @@ static func for_day(run: Dictionary) -> Dictionary:
 		return {"ground": Vector3.ZERO, "rain": false, "count": -1, "cloud": 0.0}
 	var weather := State.weather(run)
 	var f := inverse_lerp(float(weather.from), float(weather.to), day)
-	var after: bool = run.get("phase") == "ending"
+	var rainy := State.sky_today(run) == "rain"
 	match weather.name:
 		"冰凌":
 			return {"ground": Vector3(0.08 + 0.23 * f, 0.0, 0.16), "rain": false, "count": roundi(660 - 380 * f), "cloud": 0.18}
 		"解冻":
 			return {"ground": Vector3(0.35 + 0.65 * f, 0.12 + 0.34 * f, 0.50), "rain": false, "count": 0, "cloud": 0.10}
 		"春汛":
-			var falls := day % 4 != 3
-			return {"ground": Vector3(1, 0.50 + 0.32 * f, 1.0 if falls else 0.64),
-				"rain": falls, "count": 1550 if falls else 0, "cloud": 0.90 if falls else 0.34}
+			return {"ground": Vector3(1, 0.50 + 0.32 * f, 1.0 if rainy else 0.64),
+				"rain": rainy, "count": 1550 if rainy else 0, "cloud": 0.90 if rainy else 0.34}
 		"倒春寒":
 			var chill := sin(f * PI)
 			return {"ground": Vector3(0.80 - 0.43 * chill, 0.54, 0.30),
 				"rain": false, "count": roundi(235.0 + 435.0 * chill), "cloud": 0.44}
 		_:
-			var showers := not after and day % 3 == 1
-			return {"ground": Vector3(1, 0.85 + f * 0.15, 0.75 if showers else 0.20),
-				"rain": showers, "count": 880 if showers else 0, "cloud": 0.50 if showers else 0.0}
+			return {"ground": Vector3(1, 0.85 + f * 0.15, 0.75 if rainy else 0.20),
+				"rain": rainy, "count": 880 if rainy else 0, "cloud": 0.50 if rainy else 0.0}
 
 
 func apply(run: Dictionary, sky: Dictionary, winter_count: int) -> int:

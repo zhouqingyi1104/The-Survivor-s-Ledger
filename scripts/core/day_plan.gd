@@ -65,7 +65,8 @@ static func concerns(run: Dictionary, goods: Dictionary) -> Array:
 	if State.attr(run,"water") <= 30 and goods.water > 0:
 		issues.append("口渴 · 先喝一瓢清水")
 	elif goods.water < 2:
-		issues.append("断水 · 看井边或化雪的差事" if goods.water == 0 else "剩一瓢水 · 记得补水")
+		var refill := "断水 · 看井边或化雪的差事" if State.sky_today(run)=="snow" and Agenda.cold(run)>=20 else "断水 · 先看看井边的差事"
+		issues.append(refill if goods.water == 0 else "剩一瓢水 · 记得补水")
 	if State.attr(run,"food") <= 30 and goods.meals > 0:
 		issues.append("饿了 · 存货里有"+Data.item_name(food(run)))
 	elif goods.meals + goods.grain == 0:
@@ -82,6 +83,7 @@ static func concerns(run: Dictionary, goods: Dictionary) -> Array:
 
 
 static func _rank(run: Dictionary, id: String, goods: Dictionary) -> int:
+	if id.begins_with("term_"): return 89
 	match id:
 		"water","melt_snow","haul_water":
 			if goods.water <= 1: return 98 if id == "water" else 90
@@ -131,7 +133,7 @@ static func rows(run: Dictionary, goods: Dictionary) -> Array:
 		if row.block == "" and row.id == "water": row.block = Post.water_block(view)
 		if row.block == "" and row.spot in view.get("broken",[]) and row.spot in ["bed","stove","bench","desk"]:
 			row.block = "先修好这里的家具。"
-		if row.block != "": row.rank = -2
+		if row.block != "" and not str(row.id).begins_with("term_"): row.rank = -2
 	out.sort_custom(func(a,b):
 		if a.rank != b.rank: return a.rank > b.rank
 		return a.idx < b.idx)

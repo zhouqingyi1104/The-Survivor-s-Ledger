@@ -50,6 +50,8 @@ const CHORE_ANIMS := {
 	"gather_twigs": "Crouch_Idle", "till_soil": "Crouch_Idle", "cover_crops": "Crouch_Idle",
 	"shore_up": "Fixing_Kneeling", "thicken_door": "Fixing_Kneeling", "build_kang": "Fixing_Kneeling",
 }
+const SEASON_ANIMS := {"stove":"Cook","garden":"Crouch_Idle","desk":"Sitting_Idle",
+	"storage":"PickUp_Table","well":"Water_Draw","bench":"Fixing_Kneeling","bed":"Crouch_Idle"}
 ## 打更：戌时一更（19:00）敲一下……寅时五更（3:00）敲五下，先一声更鼓
 const WATCHES := {19: 1, 21: 2, 23: 3, 1: 4, 3: 5}
 ## 忙什么出什么声：[开工时, 忙的时候每隔一会儿, 间隔秒]
@@ -581,7 +583,11 @@ func _sync_work_animation(run: Dictionary) -> void:
 		if run.busy.kind in ["case_work","street_run"]:
 			fig.work_anim = preload("res://scripts/world/side_case_scene.gd").ANIMATIONS.get(Post.Atlas.partner(run.busy).get("prop", ""), "Interact")
 		elif run.busy.kind == "chore":
-			fig.work_anim = CHORE_ANIMS.get(run.busy.data.get("id", ""), "Interact")
+			var id := str(run.busy.data.get("id",""))
+			if id.begins_with("term_"):
+				fig.work_anim = SEASON_ANIMS.get(Agenda.chore(id).get("spot",""),"Interact")
+			else:
+				fig.work_anim = CHORE_ANIMS.get(id,"Interact")
 
 
 func _update_pose(run: Dictionary) -> void:
@@ -641,6 +647,7 @@ func _tick_time(delta: float) -> void:
 func advance(mins: int) -> void:
 	var run: Dictionary = Game.run
 	var busy_before := Post.is_busy(run)
+	var term := str(run.busy.data.id) if run.busy.get("kind")=="chore" else ""
 	var meal_id := str(run.busy.data.id) if run.busy.get("kind") == "shared_meal" else ""
 	var parcel := str(run.busy.data.id) if run.busy.get("kind") == Post.Found.BACK else ""
 	var patrol := str(run.busy.data.id) if run.busy.get("kind") == Post.Patrol.BACK else ""
@@ -650,7 +657,9 @@ func advance(mins: int) -> void:
 	var hour_before := Post.clock(run) / 60
 	var crisis_before := str(Crisis.view(run).get("id", ""))
 	var stop := Post.advance(run, mins)
-	if stop != "": _day_queue.stop(self,"先忙眼前的事，余下的差事已撤。")
+	if stop != "": _day_queue.interrupt(self)
+	if term.begins_with("term_") and not Post.is_busy(run) and stop=="" and Agenda.used(run,term)==1:
+		Game.toast.emit(Agenda.chore(term).result)
 	if Post.visiting(run):
 		Game.refresh()
 		return

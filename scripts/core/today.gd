@@ -163,6 +163,11 @@ static func options(run: Dictionary) -> Array:
 		notes.append(_note("letter",event.id,87 if event.day==run.pday else 54,event.title,
 			"%s送来一封信。怎么回，往后街坊都会记得。"%event.person,"读信"))
 	if minute<Post.DUSK_AT:
+		var chance := Plan.Agenda.Terms.notice(run)
+		if not chance.is_empty() and chance.picked=="" and minute<=chance.deadline \
+				and not notes.any(func(note):return note.kind=="agenda"):
+			notes.append(_note("agenda",str(run.pday),76,chance.weather_name+" · "+chance.title,
+				"%02d:%02d 前二选一。%s，或%s。"%[6+int(chance.deadline)/60,int(chance.deadline)%60,chance.names[0],chance.names[1]],"看差事"))
 		_investigation(run,notes)
 		_cases(run,notes)
 		_streets(run,notes,minute)

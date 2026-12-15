@@ -18,6 +18,12 @@ func active() -> bool:
 	return not _items.is_empty()
 
 
+## 突发事件不会取消已经开工的那一项。只有真的撤下了未开工的差事才提醒。
+func interrupt(screen: Node) -> void:
+	var pending := _arriving or _index+1 < _items.size()
+	stop(screen,"先忙眼前的事，余下的差事已撤。" if pending else "")
+
+
 func caption() -> String:
 	if not active(): return ""
 	return "%d/%d %s%s" % [_index+1,_items.size(),"去" if _arriving else "",_items[_index].name]
@@ -109,7 +115,7 @@ func tick(screen: Node, occupied: bool) -> void:
 		stop(screen)
 		return
 	if occupied or Post.blocked(_owner) or Game.placing != "" or not _owner.fight.is_empty() or Work.Floors.current(_owner) != "courtyard":
-		stop(screen,"先忙眼前的事，余下的差事已撤。")
+		interrupt(screen)
 		return
 	if _arriving:
 		if not screen._pending.is_valid() or screen._pending.get_object() != self or not screen.player.is_walking():

@@ -15,7 +15,7 @@ const SEGS := ["晨", "午", "暮", "夜"]
 const OPEN_HOUR := 3     # 卯时开市
 const CURFEW_HOUR := 9   # 酉时宵禁
 const PRE_DAYS := 3
-const SAVE_VERSION := 30
+const SAVE_VERSION := 31
 const STORY_DAYS := 20
 const CHRONICLE_DAYS := 100
 ## 过了首卷，霜冻与春汛按日历推移；无尽与旧卷沿用原天气表。
@@ -278,6 +278,19 @@ static func fight(run: Dictionary) -> float:
 
 static func story_days(run: Dictionary) -> int:
 	return CHRONICLE_DAYS if run.get("hundred_days") is Dictionary else STORY_DAYS
+
+
+## 时令差事与场景看同一份雨雪日历。春汛有间歇，谷雨偶有阵雨，收卷后天晴。
+static func sky_today(run: Dictionary) -> String:
+	if not run.get("hundred_days") is Dictionary or run.get("endless", false): return "snow"
+	var day := int(run.get("pday", 0))
+	if day <= STORY_DAYS or day > CHRONICLE_DAYS: return "snow"
+	if run.get("phase") == "ending": return "clear"
+	match weather(run).name:
+		"解冻": return "thaw"
+		"春汛": return "rain" if day % 4 != 3 else "clear"
+		"谷雨": return "rain" if day % 3 == 1 else "clear"
+	return "snow"
 
 
 static func weather(run: Dictionary) -> Dictionary:

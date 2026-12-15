@@ -16,6 +16,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const Crisis = preload("res://scripts/core/crisis.gd")
+const Terms = preload("res://scripts/core/seasonal_work.gd")
 
 const DAY := 1440
 ## 当天第几分钟算"该收工"：22:00（= Post.WAVE_AT）。尸潮夜这之后要守夜，平常夜里也该睡了。
@@ -68,6 +69,7 @@ static func state(run: Dictionary) -> Dictionary:
 
 
 static func chore(id: String) -> Dictionary:
+	if id.begins_with("term_"): return Terms.spec(id)
 	return Data.table("chores").get(id, {})
 
 
@@ -177,6 +179,8 @@ static func build(run: Dictionary, offers: Array) -> void:
 			break
 		items.append({"id": pair[1], "kind": "chore", "done": false})
 		total += int(chore(pair[1]).minutes)
+	# 不挤掉普通差事，也不额外抽签。两个去处只算一个时段。
+	total += Terms.offer(run,items)
 	s.items = items
 	s.planned = total
 
@@ -186,6 +190,8 @@ static func eligible(run: Dictionary, id: String) -> bool:
 	var c := chore(id)
 	if c.is_empty():
 		return false
+	if id.begins_with("term_") and Terms.closed(run,id): return false
+	if id=="melt_snow" and State.sky_today(run)!="snow": return false
 	if cap(id) > 0 and used(run, id) >= cap(id):
 		return false
 	if not Inv.has_all(run.home, inputs(run, id)):
@@ -212,7 +218,7 @@ static func eligible(run: Dictionary, id: String) -> bool:
 
 # ---------- 进度 ----------
 
-## 一行的状态：open 可做 / busy 正在做 / done 做过了 / late 过了时辰 / spent 用尽了
+## 一行的状态：open 可做 / busy 正在做 / done 做过了 / late 过了时辰 / spent 用尽了 / other 已选另一件
 static func status(run: Dictionary, idx: int) -> String:
 	var it := item(run, idx)
 	if it.is_empty():
@@ -233,6 +239,8 @@ static func status(run: Dictionary, idx: int) -> String:
 			return "done"
 		if str(busy.get("kind", "")) == "chore" and int(busy.get("data", {}).get("idx", -1)) == idx:
 			return "busy"
+		if id.begins_with("term_") and Terms.closed(run,id):
+			return "other"
 		if cap(id) > 0 and used(run, id) >= cap(id):
 			return "spent"
 	var deadline := int(spec(it).get("deadline", 0))
@@ -244,10 +252,14 @@ static func status(run: Dictionary, idx: int) -> String:
 ## 还要多少分钟才能把单子上剩下的事做完（正在做的按剩余算）。
 static func open_minutes(run: Dictionary) -> int:
 	var need := 0
+	var counted_pair := false
 	var busy: Dictionary = run.get("busy", {})
 	for idx in state(run).items.size():
 		match status(run, idx):
 			"open":
+				if str(item(run,idx).id).begins_with("term_"):
+					if counted_pair: continue
+					counted_pair = true
 				need += int(spec(item(run, idx)).get("minutes", 0))
 			"busy":
 				need += maxi(0, int(busy.get("end", 0)) - int(run.get("t", 0)))
@@ -259,16 +271,22 @@ static func summary(run: Dictionary) -> Dictionary:
 	var s := state(run)
 	var done := 0
 	var open := 0
+	var counted_pair := false
+	var pair := false
 	for idx in s.items.size():
+		var seasonal := str(s.items[idx].id).begins_with("term_")
+		pair = pair or seasonal
 		match status(run, idx):
 			"done":
 				done += 1
 			"open", "busy":
+				if seasonal and counted_pair: continue
+				counted_pair = counted_pair or seasonal
 				open += 1
 	var need := open_minutes(run)
 	var left := left_minutes(run)
 	return {"need": need, "left": left, "over": maxi(0, need - left), "done": done, "open": open,
-		"count": s.items.size(), "planned": int(s.get("planned", 0))}
+		"count": s.items.size() - int(pair), "planned": int(s.get("planned", 0))}
 
 
 # ---------- 做 ----------
@@ -287,6 +305,8 @@ static func block(run: Dictionary, idx: int) -> String:
 			return "过了时辰"
 		"spent":
 			return "已经用尽了"
+		"other":
+			return "时令差事只能挑一件"
 	var it := item(run, idx)
 	if str(it.kind) == "builtin":
 		return ""
@@ -332,8 +352,12 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 	var c := chore(id)
 	if c.is_empty():
 		return ""
+	if id.begins_with("term_"):
+		if Terms.closed(run,id) or int(data.get("day",0))!=int(run.pday): return ""
+		if item(run,int(data.get("idx",-1))).get("id","")!=id: return ""
 	var parts := []
 	var gain: Dictionary = c.get("gain", {}).duplicate()
+	Inv.add_all(gain,Terms.bonus(run,id))
 	if bool(c.get("well", false)):
 		var blocked := Crisis.well_block(run)
 		if blocked != "":
@@ -380,6 +404,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 		else:
 			parts.append("进度 %d/%d" % [n, int(c.steps)])
 	var text := "%s做完了%s。" % [c.name, ("：" + "，".join(parts)) if not parts.is_empty() else ""]
+	if c.has("result"): text += c.result
 	State.note(run, text)
 	return text
 
