@@ -20,6 +20,25 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_promises_require_actual_reunions(self):
+        trace = sample()
+        first = estimate(trace, {})["total_minutes"]
+        trace["total"]["promises"] = 2
+        trace["acts"][3]["promises"] = 2
+        result = estimate(parse(log(trace))[0], {})
+        self.assertAlmostEqual(result["total_minutes"], first + 1.4)
+        trace["acts"][0]["promises"] = trace["acts"][3].pop("promises")
+        with self.assertRaisesRegex(ValueError, "旧约"):
+            parse(log(trace))
+        trace["acts"][2]["promises"] = trace["acts"][0].pop("promises")
+        trace["epilogue"] = dict(seen=0, echoes=0, visits=5, stalls=0, chars=458, keeper="kiln",
+                                 promises=2, last_word=1)
+        with self.assertRaisesRegex(ValueError, "旧约"):
+            parse(log(trace))
+        trace["epilogue"].update(promises=4, last_word=0)
+        with self.assertRaisesRegex(ValueError, "旧约"):
+            parse(log(trace))
+
     def test_scale_only_estimates(self):
         trace = parse(log(sample()))[0]
         self.assertEqual(trace, sample())

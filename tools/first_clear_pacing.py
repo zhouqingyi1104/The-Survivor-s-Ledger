@@ -19,6 +19,8 @@ SECONDS = {
     "outings": 22, "patrols": 30, "fog_actions": 6, "retrieved": 6,
     # 排入时令差事、重逢、发车、开张的阅读和选项。工时已由游戏时钟另计。
     "seasonal": 24, "echoes": 7, "relief": 26, "reopened": 13,
+    # 每次叙旧约 180 字，按每秒 6 字、再给阅读条件和确认选择 12 秒估算。
+    "promises": 42,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -44,6 +46,11 @@ def validate(trace: dict) -> None:
         raise ValueError("菜车数量或开张次数不符")
     if total.get("seasonal", 0) > 20 or total.get("echoes", 0) * 2 > total.get("seasonal", 0):
         raise ValueError("时令差事或回访次数不符")
+    answered = 0
+    for index, act in enumerate(trace["acts"]):
+        answered += act.get("promises", 0)
+        if answered > index:
+            raise ValueError("旧约出现在重逢之前")
     if "epilogue" in trace:
         ep = trace["epilogue"]
         if not isinstance(ep, dict) or any(type(ep.get(k)) is not int or ep[k] < 0
@@ -51,6 +58,10 @@ def validate(trace: dict) -> None:
             raise ValueError("归市统计字段缺失或无效")
         if ep["seen"] != total.get("seasonal", 0) or ep["echoes"] != total.get("echoes", 0):
             raise ValueError("尝试的差事和实际完成的差事不符")
+        if "promises" in ep or answered:
+            if (type(ep.get("promises")) is not int or ep["promises"] != answered
+                    or type(ep.get("last_word")) is not int or not 0 <= ep["last_word"] <= int(answered == 4)):
+                raise ValueError("旧约与归市叙旧次数不符")
         if not 1 <= ep["visits"] <= 5 or ep["stalls"] > min(4, total.get("relief", 0)) or not ep["chars"]:
             raise ValueError("走访人数、铺面或文本长度不符")
         if not isinstance(ep.get("keeper"), str) or not ep["keeper"]:

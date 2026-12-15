@@ -2,6 +2,7 @@ extends "res://tests/reopening_campaign.gd"
 ## 用日程、可达门洞、供需和玩家相同的规则，按天推进百日卷。
 ## 脚本知道解谜答案，路径耗时按距离估算。真人的思考、阅读和失误在工具端另算。
 const Cart = Post.Relief
+const Promises = Post.Promises
 const Visit = preload("res://scripts/core/homecoming.gd")
 const Terms = preload("res://scripts/core/seasonal_work.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
@@ -97,6 +98,8 @@ func _assert_journey(days: int) -> void:
 	check(result.get("reopened",0) == (2 if selective else 4) and result.sent_veg >= 4 * result.relief, "按先后复市")
 	check(epilogue.visits == (2 if selective else 5) and epilogue.stalls == (1 if selective else 4), "百日之后沿街见人")
 	check(epilogue.keeper != "" and epilogue.chars > 0, "走访后托付前屋")
+	check(result.get("promises",0)==(2 if selective else 4) and epilogue.promises==result.get("promises",0),"当面答应的旧约带到归市")
+	check(epilogue.last_word==(0 if selective else 1),"只由一位街坊转告后来去向")
 	check(fog.kept==(0 if second_route else fog.done) and result.fog_seconds>result.fog_wait,"两种拾遗和风口过法")
 	for i in chapters.size():
 		var c: Dictionary = chapters[i]
@@ -211,7 +214,8 @@ func _afterwards(run: Dictionary) -> void:
 				seen+=1
 				count_done+=1
 		if count_done==2: echoes+=1
-	var recap := {"seen":seen,"echoes":echoes,"stalls":0,"visits":0,"chars":0,"keeper":""}
+	var recap := {"seen":seen,"echoes":echoes,"stalls":0,"visits":0,"chars":0,"keeper":"",
+		"promises":Promises.history(end).size(),"last_word":0}
 	check(Visit.open(end)=="","进入归市")
 	if not Visit.active(end): return
 	var folks := Visit.rows().keys()
@@ -222,6 +226,9 @@ func _afterwards(run: Dictionary) -> void:
 		check(Visit.arrive(end,Visit.record(end).place,person)=="","到店 "+person)
 		recap.visits+=1
 		recap.chars+=scene.opening.length()+scene.memory.length()+scene.street.length()+scene.last.length()
+		if not scene.reunion.is_empty():
+			recap.last_word+=1
+			recap.chars+=scene.reunion.length()
 		if sample_life and recap.visits==1: _save_chapter(end,"day-100-homecoming")
 	var key: String = folks.back()
 	check(Visit.give(end,key)=="" and Visit.keeper(end)==key,"亲手托付前屋")
@@ -617,6 +624,17 @@ func _read_today(run: Dictionary) -> void:
 	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
+	if not Promises.waiting(run) or Post.promise_block(run)!="": return
+	var index := Promises.history(run).size()
+	if selective and index>=2: return
+	var page := Promises.page(run,index)
+	# 一路当面答复，另一路想先办成邻里事。给后者留几天时间。
+	if not second_route and not page.earned and int(run.pday)<Promises.due(index)+6: return
+	var way := 1 if page.earned and not second_route else 0
+	var resolution := Promises.offer(run,index,way)
+	var result_text := Post.answer_promise(run,index,way,resolution)
+	check(result_text=="","旧约 "+str(run.pday)+" "+result_text)
+	if result_text=="": _hit("promises")
 
 
 func choose_policy(run: Dictionary) -> void:
