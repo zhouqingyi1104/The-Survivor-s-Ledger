@@ -207,6 +207,9 @@ func _ready() -> void:
 	Game.refresh()
 	await frames()
 	check(Crisis.view(Game.run).stage == "resolved" and Crisis.view(Game.run).outcome == "averted", "Protected warning did not resolve at impact")
+	var compact := main._screen.hud.find_child("CrisisHUDCard", true, false) as Control
+	check(compact.size.y<58 and not compact.find_child("CrisisDetails",true,false).is_visible_in_tree(),"旧风声应收成一行")
+	check(hud_entry().text=="看后话" and "提前防住" in hud_entry().tooltip_text,"留得住处置结果")
 	await click(hud_entry())
 	await snapshot("ledger-crisis-averted")
 	await close_modals()
@@ -218,6 +221,7 @@ func _ready() -> void:
 	var next_view := Crisis.view(Game.run)
 	check(str(next_view.id) != old_id and Game.run.pending_event == "", "Next slot did not publish independently of random events")
 	check(labels_in(main._screen.hud.find_child("CrisisHUDCard", true, false)).contains(str(next_view.title)), "Next crisis retained the previous HUD title")
+	check(main._screen.hud.find_child("CrisisDetails",true,false).is_visible_in_tree() and hud_entry().text=="查验 / 筹备","下一次风声重新展开")
 	# Real shortage: explicit observation lock, then costly emergency restoration.
 	await fresh("fuel_shortage", true, "zhou")
 	await click(hud_entry())
@@ -231,6 +235,7 @@ func _ready() -> void:
 	Game.refresh()
 	await frames()
 	check(Crisis.view(Game.run).stage == "impact" and int(Crisis.market_effect(Game.run, "zhou").price_add) == 1, "Observed real shortage lacked its market consequence")
+	check(hud_entry().text=="看补救" and main._screen.hud.find_child("CrisisDetails",true,false).is_visible_in_tree(),"发生中的风声保留补救和倒计时")
 	await click(hud_entry())
 	check(labels_in(modal()).contains("危机已发生"), "Actual impact missing from rendered panel")
 	await snapshot("ledger-crisis-impact")

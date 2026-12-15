@@ -2,6 +2,7 @@ extends RefCounted
 ## 百日卷过了入门四天，院中只露出一件当下能去看的事。推介可以换、可以合起。
 ## 不替玩家接约或花用。日期、可达性和历史均读原系统，不再存一套任务进度。
 const Book = preload("res://scripts/core/chapter_book.gd")
+const Ahead = preload("res://scripts/core/day_ahead.gd")
 const Post = Book.Post
 const State = Book.State
 const Plan = preload("res://scripts/core/day_plan.gd")
@@ -174,7 +175,7 @@ static func options(run: Dictionary) -> Array:
 		_streets(run,notes,minute)
 		_visits(run,notes)
 		_relief(run,notes)
-		if Kitchen.available(run) and "stove" not in run.broken and State.attr(run,"energy")>=2 and minute+Kitchen.Table.cook_minutes(1)<=Post.DUSK_AT:
+		if Ahead.meal_possible(run):
 			var current := Kitchen.current(run)
 			var until := Kitchen.closes(run.pday)
 			notes.append(_note("meal",current.id,92 if until==run.pday else (71 if until==run.pday+Kitchen.SPAN-1 else 40),current.title,

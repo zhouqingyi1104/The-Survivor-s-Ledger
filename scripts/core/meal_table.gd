@@ -96,38 +96,64 @@ static func cook_minutes(portions: int) -> int:
 	return 15 + 20 * portions
 
 
+static func work(portions: int) -> Dictionary:
+	return {"minutes":cook_minutes(portions),"energy":2*portions,"reason":""}
+
+
 static func evaluate(seating: Dictionary, plates: Array, home: Dictionary) -> Dictionary:
 	if seating.is_empty() or not valid(plates): return {"reason":"这桌的盘子摆错了。"}
 	var result := diners(seating,plates)
 	result.merge(pantry(home,plates))
 	var n := 3 - plates.count("")
-	result.minutes = cook_minutes(n)
-	result.energy = 2 * n
-	result.reason = ""
+	result.merge(work(n))
 	if result.names.is_empty(): result.reason = "先让一位街坊吃到合口的菜。"
 	elif not result.missing.is_empty(): result.reason = "还差 " + amounts(result.missing) + "。可以少摆一盘。"
 	return result
 
 
-## 120 种摆法。点问计时才尝试，优先用得起、只改一两盘的三人方案。
-static func suggest(seating: Dictionary, plates: Array, home: Dictionary) -> Dictionary:
+## 18 种一盘、90 种两盘、120 种三盘。顺序与问计无关，桌案可以共用。
+static var _sets := []
+
+
+static func _orders() -> Array:
+	if _sets.is_empty():
+		var one := []
+		var two := []
+		var three := []
+		for a in DISHES:
+			one.append_array([[a,"",""],["",a,""],["","",a]])
+			for b in DISHES:
+				if b==a: continue
+				two.append_array([[a,b,""],["",a,b],[a,"",b]])
+				for c in DISHES:
+					if c!=a and c!=b: three.append([a,b,c])
+		_sets = [one,two,three]
+	return _sets
+
+
+## 先让三人都吃好。凑不齐时尽量多招待人、少费粮和时间，最后看能少动几盘。
+## 院里的时辰提示只问是否可行，可以在找到第一种摆法时返回。
+static func suggest(seating: Dictionary, plates: Array, home: Dictionary, limit := 3, first := false) -> Dictionary:
 	var best := {}
-	var rank := 100
-	for a in DISHES:
-		for b in DISHES:
-			if b == a: continue
-			for c in DISHES:
-				if c == a or c == b: continue
-				var trial := [a,b,c]
-				if not diners(seating,trial).full: continue
-				var changes := []
-				for i in 3:
-					if plates[i] != trial[i]: changes.append(i)
-				if changes.is_empty(): return {"done":true}
-				var missing: Dictionary = pantry(home,trial).missing
-				var score := changes.size() + (0 if missing.is_empty() else 5 + int(missing.values().reduce(func(x,y): return x + y,0)))
-				if score >= rank: continue
-				rank = score
-				var slot: int = changes.front()
-				best = {"slot":slot,"dish":trial[slot],"missing":missing}
+	var rank := -1
+	var orders := _orders()
+	for n in range(1,mini(limit,3)+1):
+		for trial in orders[n-1]:
+			var served := diners(seating,trial)
+			var count := int(served.names.size())
+			if count==0 or not pantry(home,trial).missing.is_empty(): continue
+			if first: return {"possible":true}
+			var changes := []
+			for i in 3:
+				if plates[i]!=trial[i]: changes.append(i)
+			var score := (1000 if served.full else 0)+count*100-n*10-changes.size()
+			if score<=rank: continue
+			rank = score
+			best = {"full":served.full,"guests":count,"n":n,"missing":{}}
+			if changes.is_empty():
+				best.done = true
+				if served.full: return best
+			else:
+				best.slot = changes.front()
+				best.dish = trial[best.slot]
 	return best

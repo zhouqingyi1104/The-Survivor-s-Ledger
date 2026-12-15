@@ -993,6 +993,14 @@ static func meal_block(run: Dictionary, offer: Dictionary) -> String:
 	return ""
 
 
+## 仅判断开工和收桌时间、精力、灶台。能不能配出菜仍要看食材与口味。
+static func meal_limit(run: Dictionary) -> int:
+	if not Kitchen.available(run): return 0
+	for size in [3,2,1]:
+		if meal_block(run,Kitchen.Table.work(size))=="": return size
+	return 0
+
+
 static func share_meal(run: Dictionary, id: String, plates: Array, share: bool, confirmed: Dictionary) -> String:
 	var offer := Kitchen.plan(run,id,plates)
 	var err := meal_block(run,offer)

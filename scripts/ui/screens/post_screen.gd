@@ -13,6 +13,8 @@ const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const Today = preload("res://scripts/ui/today_card.gd")
 const YardLabels = preload("res://scripts/ui/yard_labels.gd")
 const YardOverview = preload("res://scripts/ui/yard_overview.gd")
+const CrisisCard = preload("res://scripts/ui/crisis_card.gd")
+const WaitStrip = preload("res://scripts/ui/wait_strip.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
@@ -886,9 +888,8 @@ func refresh_key_hints() -> void:
 	_live.journal_key = _hotkey_text("journal")
 	_live.rotate_key = _hotkey_text("rotate")
 	_live.cancel_key = _hotkey_text("cancel")
-	_live.pause_key = _hotkey_text("speed_pause")
 	(_live.inventory_seal as Button).tooltip_text = "存货（%s）" % _hotkey_text("inventory")
-	(_live.wait_button as Button).tooltip_text = "把时间推到下一个节点（天黑/烧炭/尸潮/溃兵/天亮）。快捷键 %s。" % _hotkey_text("wait")
+	_live.wait_strip.set_keys(_hotkey_text("speed_pause"),_hotkey_text("wait"))
 	_live.agenda_key = _hotkey_text("agenda")
 	_update_agenda(Game.run)
 	if _live.has("guard_hint"):
@@ -1489,34 +1490,10 @@ func build_hud() -> void:
 func _crisis_hud(run: Dictionary) -> void:
 	var view := Crisis.view(run)
 	if view.is_empty(): return
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	var head := HBoxContainer.new()
-	head.add_child(Hud.title("风声 · " + str(view.title), 17, Hud.GOLD))
-	head.add_child(UI.spacer())
-	var entry := Hud.button("查验 / 筹备", Dialogs.crisis, false, "风声与危机 · 查验与筹备", 13)
-	entry.set_meta("crisis_entry", true)
-	head.add_child(entry)
-	col.add_child(head)
-	var sign := Hud.text(str(view.sign), 13, Hud.TEXT)
-	sign.custom_minimum_size.x = 316
-	sign.clip_text = true
-	sign.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	sign.tooltip_text = str(view.sign)
-	col.add_child(sign)
-	var source := Hud.text("%s · %s" % [str(view.source), Dialogs.crisis_status(view)], 13, Hud.SUB)
-	source.clip_text = true
-	source.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	col.add_child(source)
-	_live["crisis_source"] = source
-	var countdown := Hud.text(Dialogs.crisis_clock_text(view), 15, Hud.RED if str(view.stage) == "impact" else Hud.CYAN, true)
-	col.add_child(countdown)
-	_live["crisis_countdown"] = countdown
-	_live["crisis_stage"] = str(view.stage)
-	var panel := Hud.panel(col)
-	panel.name = "CrisisHUDCard"
-	panel.custom_minimum_size.x = 340
+	var panel := CrisisCard.new()
+	panel.setup(view,int(run.t))
 	hud.add_child(panel)
+	_live["crisis_card"] = panel
 	Hud.pin(panel, Control.PRESET_CENTER_TOP, 14)
 
 
@@ -1838,16 +1815,12 @@ func _left_bottom(run: Dictionary) -> void:
 		b.custom_minimum_size = Vector2(46, 30)
 		sp.add_child(b)
 	v.add_child(sp)
-	# 等一刻与空档提示另起一行：挤在速度按钮右边会撞上底下居中的心腹条
-	var wr := HBoxContainer.new()
-	wr.add_theme_constant_override("separation", 6)
-	var wait_button := Hud.button("等一刻", _wait_turn, false, "", 12)
-	wr.add_child(wait_button)
-	_live.wait_button = wait_button
-	var status := Hud.text("", 13, Hud.SUB)
-	wr.add_child(status)
-	_live.speed_status = status
-	v.add_child(wr)
+	var strip := WaitStrip.new()
+	strip.setup(_wait_turn)
+	_live.wait_button = strip.wait
+	_live.wait_strip = strip
+	_live.speed_status = strip.status
+	v.add_child(strip)
 	h.add_child(v)
 	var p := Hud.panel(h, Hud.BG_SOFT)
 	hud.add_child(p)
@@ -2056,13 +2029,7 @@ func _update_live() -> void:
 		var count: int = Dialogs.npc_pending_count(run)
 		var journal_hint: String = _live.journal_key if run.fight.is_empty() else "点印翻阅"
 		(_live.npc_pending as Label).text = "邻人待回话 %d · %s" % [count, journal_hint] if count > 0 else journal_hint
-	if _live.has("crisis_countdown"):
-		var crisis_view := Crisis.view(run)
-		(_live.crisis_countdown as Label).text = Dialogs.crisis_clock_text(crisis_view)
-		(_live.crisis_source as Label).text = "%s · %s" % [str(crisis_view.get("source", "")), Dialogs.crisis_status(crisis_view)]
-		if str(crisis_view.get("stage", "")) != str(_live.crisis_stage):
-			_live.crisis_stage = str(crisis_view.get("stage", ""))
-			(_live.crisis_countdown as Label).add_theme_color_override("font_color", Hud.RED if _live.crisis_stage == "impact" else (Hud.GREEN if _live.crisis_stage == "resolved" else Hud.CYAN))
+	if _live.has("crisis_card"): _live.crisis_card.refresh(run)
 	if _live.has("time"):
 		(_live.time as Label).text = "%s  %s" % [Post.shichen(run), Post.clock_text(run)]
 	if _live.has("dial"):
@@ -2096,20 +2063,8 @@ func _update_live() -> void:
 	if _live.has("agenda_status") and (_live.get("agenda_minute",-1) != int(run.t) or _live.get("queue","") != _day_queue.caption()):
 		_update_agenda(run)
 		_update_quick(run)
-	if _live.has("speed_status"):
-		var s := ""
-		if Game.speed == 0:
-			s = "已暂停（按 %s 继续）" % _live.pause_key
-		elif run.sleeping:
-			s = "睡眠加速中"
-		elif Post.is_busy(run):
-			s = "%s中 · 加速" % run.busy.label
-		else:
-			var mins := Post.minutes_to_next_stop(run)
-			if mins > 0:
-				var at := (Post.clock(run) + mins) % 1440
-				s = "等到 %02d:%02d" % [at / 60, at % 60]
-		(_live.speed_status as Label).text = s
+	if _live.has("wait_strip"):
+		_live.wait_strip.refresh(run,_show!=null or _menu.visible or _pending.is_valid() or Game.placing!="" or _day_queue.active())
 
 
 func _night_hud(run: Dictionary) -> bool:

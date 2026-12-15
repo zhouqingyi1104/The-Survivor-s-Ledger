@@ -130,15 +130,25 @@ func _reset() -> void:
 
 
 func _hint() -> void:
-	var advice := Table.suggest(_seating,plates,Game.run.home)
-	if advice.get("done",false):
-		_update("三盘配得正好。看看粮仓，决定是否开席。")
+	var limit := Post.meal_limit(Game.run)
+	if limit==0:
+		_update(Post.meal_block(Game.run,Table.work(1)))
 		return
-	if advice.is_empty(): return
+	var advice := Table.suggest(_seating,plates,Game.run.home,limit)
+	if advice.is_empty():
+		_update("现有的食材配不出合口的菜。看看粮、水和菜还剩多少。")
+		return
+	var help := ""
+	if not advice.full:
+		help = "能开小席 · %d 分钟，招待 %d 人。"%[Table.cook_minutes(advice.n),advice.guests]
+	if advice.get("done",false):
+		_update("三盘配得正好。看看粮仓，决定是否开席。" if advice.full else help+"现在就能下锅。")
+		return
 	selected = advice.slot
-	var help := "试把%s放在%s盘。" % [Table.DISHES[advice.dish].name,Ring.TAGS[selected]]
-	if not advice.missing.is_empty():
-		help += "三盘全齐还差 " + Table.amounts(advice.missing) + "，也可只开小席。"
+	if advice.dish=="":
+		help += "试着撤下%s盘。"%Ring.TAGS[selected]
+	else:
+		help += "试把%s放在%s盘。"%[Table.DISHES[advice.dish].name,Ring.TAGS[selected]]
 	_update(help)
 
 
