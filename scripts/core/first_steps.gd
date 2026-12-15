@@ -150,7 +150,7 @@ static func yard(run: Dictionary) -> Dictionary:
 			return _step("agenda", "找吃的和柴火", "看看差事里有无口粮。也能去废弃米行找米，去木料场拆柴。18:00 回来选守位。")
 		return _step("agenda", "挑件差事", "18:00 再回南墙。白天挑活换粮柴，按 %s 能等到下个时刻。" % InputCfg.first_key_name("wait"))
 	if day == 2 and (int(run.window.cur) < int(run.window.max) or int(run.door.cur) < int(run.door.max)) and (Inv.count(stock, "wood") > 0 or Inv.count(stock, "firewood") >= 2) and "repair" not in run.today.actions:
-		return _step("build", "去工作台", "第一场尸潮在今晚。上次受损的门窗可以用木料或柴修。")
+		return _step("build", "去工作台", "今晚第一次守夜。点左上「推演」看三轮走势，门窗受损可用木料或柴修。")
 	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
 		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")
 	if now <= 420 and run.points.is_empty():

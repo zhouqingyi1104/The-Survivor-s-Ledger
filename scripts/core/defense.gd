@@ -323,9 +323,21 @@ static func total_power(run: Dictionary) -> float:
 
 # ---------- 预测 ----------
 
+## 接下来一夜，含今天。只有实战已开始才跳过当晚。百日、短卷与无尽各走自己的日历。
+static func next_wave_day(run: Dictionary) -> int:
+	var view := run.duplicate()
+	view.identity = run.get("identity",{}).duplicate(true)
+	var first := int(run.pday)
+	var end := first + 10 if run.get("endless",false) else mini(first+10,State.story_days(run)+1)
+	for day in range(first,end):
+		if day == int(run.get("wave_day",0)): continue
+		if not wave_for_run(view,day).is_empty(): return day
+	return 0
+
+
 ## 一整夜三面各来多少、各能斩多少（用当前布防，不扣东西）。
 static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
-	var out := {"total": 0, "left": 0}
+	var out := {"total": 0, "left": 0, "enter": 0, "hp": 0, "rounds": []}
 	# 只模拟已有布局：不预测轮间修缮、迎战、精力变化或新守具。
 	var trial := run.duplicate()
 	trial.door = run.door.duplicate()
@@ -342,17 +354,22 @@ static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
 		out[sid] = {"name": surface_name(sid), "count": 0,
 			"power": snappedf(float(surface_power(trial, sid, wave).total), 0.1),
 			"cur": int(part.cur), "max": int(part.max), "broken": int(part.cur) <= 0,
-			"bonus": 0.0, "left": 0}
+			"bonus": 0.0, "left": 0, "enter": 0, "after": int(part.cur)}
 	var start_idx := clampi(int(trial.night.get("round", 0)), 0, rounds())
 	if bool(trial.night.get("done", false)):
 		start_idx = rounds()
 	for idx in range(start_idx, rounds()):
 		var pv := preview_round(trial, wave, idx)
+		out.rounds.append(pv)
+		out.enter += int(pv.enter)
+		out.hp += int(pv.hp)
 		for sid in SURFACES:
 			var s: Dictionary = pv.surfaces[sid]
 			out[sid].count += int(s.count)
 			out.total += int(s.count)
 			out[sid].left += int(s.left)
+			out[sid].enter += int(s.enter)
+			out[sid].after = int(s.after)
 			out[sid].bonus = maxf(float(out[sid].bonus), float(s.bonus))
 			out.left += int(s.left)
 			part_of(trial, sid).cur = int(s.after)

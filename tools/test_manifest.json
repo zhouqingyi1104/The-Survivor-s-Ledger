@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "night_preview_ui",
+      "entry": "tests/night_preview_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 220,
+      "success_regex": "(?m)^\\[night_preview_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_preview",
+      "entry": "tests/night_preview.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[night_preview\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "shared_meals_ui",
       "entry": "tests/shared_meals_ui.tscn",
       "kind": "scene",

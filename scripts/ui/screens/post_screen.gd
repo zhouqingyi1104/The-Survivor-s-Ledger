@@ -10,6 +10,7 @@ const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
+const NightPreview = preload("res://scripts/core/night_preview.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
@@ -1474,20 +1475,27 @@ func _left_top(run: Dictionary) -> void:
 	var f := VBoxContainer.new()
 	f.add_theme_constant_override("separation", 2)
 	var wave := Defense.wave_for_run(run, int(run.pday))
-	if not wave.is_empty() and int(run.wave_day) != int(run.pday):
-		f.add_child(Hud.title("今夜尸潮", 19, Hud.RED))
+	var tonight := not wave.is_empty() and int(run.wave_day) != int(run.pday)
+	var heading := UI.hbox(6)
+	heading.add_child(Hud.title("今夜尸潮" if tonight else "预兆",19,Hud.RED if tonight else Hud.GOLD))
+	heading.add_child(UI.spacer())
+	var when := NightPreview.target(run)
+	if when > 0 and not Post.is_busy(run):
+		var outlook := NightPreview.forecast(run,when,"gate")
+		var preview := Hud.button("推演 · " + NightPreview.warning(outlook),preload("res://scripts/ui/dialogs/night_preview.gd").open,false,
+			"按稳守试算三轮。点开能换亲守位置、试排准备，确认前不耗时、不扣料。",13)
+		preview.name = "PreviewNight"
+		heading.add_child(preview)
+		_live["preview_night"] = preview
+	f.add_child(heading)
+	if tonight:
 		var mods := Defense.mod_names(wave)
 		f.add_child(Hud.text("亥时 22:00 来袭" + ("（%s）" % mods if mods != "" else ""), 14, Hud.TEXT))
 		var cd := Hud.text("", 14, Hud.RED, true)
 		f.add_child(cd)
 		_live.wave_cd = cd
 	else:
-		var next := 0
-		for d in range(int(run.pday) + 1, int(run.pday) + 10):
-			if not Defense.wave_for_run(run, d).is_empty():
-				next = d
-				break
-		f.add_child(Hud.title("预兆", 19, Hud.GOLD))
+		var next := when if when > 0 else Defense.next_wave_day(run)
 		f.add_child(Hud.text("下一波尸潮：第 %d 夜" % next if next > 0 else "近日无尸潮", 14, Hud.SUB))
 	f.add_child(Hud.text("门 %d/%d · 窗 %d/%d · 墙 %d/%d" % [run.door.cur, run.door.max, run.window.cur, run.window.max, run.wall.cur, run.wall.max], 13, Hud.SUB))
 	var window_entry := Hud.button("去看破窗", _window_panel, false, "", 14)
@@ -1530,10 +1538,12 @@ func _left_top(run: Dictionary) -> void:
 		f.add_child(Hud.text(line, 13, Hud.RED))
 		var cd := Defense.round_minute(idx) - Post.day_minute(run)
 		f.add_child(Hud.text("下一轮还有 %s" % Hud.duration(maxi(0, cd)), 13, Hud.GOLD))
-	elif pending_wave:
+	elif pending_wave and (State.has_talent(run,"lingjue") or Post.day_minute(run) >= Post.CURFEW_AT):
 		var leak := int(forecast.get("left", 0))
 		f.add_child(Hud.text("今夜三面：门 %d · 窗 %d · 墙 %d　预估漏 %d" % [
 			int(forecast.gate.count), int(forecast.window.count), int(forecast.wall.count), leak], 13, Hud.RED if leak > 0 else Hud.GREEN))
+	elif pending_wave:
+		f.add_child(Hud.text("21:00 听锣定方针 · 灵觉可先知来数",13,Hud.SUB))
 	v.add_child(Hud.panel(f))
 	var quest := VBoxContainer.new()
 	var quest_row := HBoxContainer.new()
@@ -1988,6 +1998,14 @@ func _update_live() -> void:
 	if _live.has("wave_cd"):
 		var left := Post.WAVE_AT - Post.day_minute(run)
 		(_live.wave_cd as Label).text = ("还有 %s" % Hud.duration(left)) if left > 0 else "来了！"
+	if _live.has("preview_night"):
+		_live.preview_night.visible = Post.day_minute(run) < Post.CURFEW_AT and Game.placing == "" and not run.sleeping and not Post.is_busy(run)
+		var state := Vector2i(State.attr(run,"energy"),State.attr(run,"warmth"))
+		if _live.preview_night.visible and _live.get("preview_state") != state:
+			_live["preview_state"] = state
+			var when := NightPreview.target(run)
+			if when > 0:
+				_live.preview_night.text = "推演 · " + NightPreview.warning(NightPreview.forecast(run,when,"gate"))
 	if _live.has("bars"):
 		for k in _live.bars:
 			var r: Dictionary = _live.bars[k]
