@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "old_promises",
+      "entry": "tests/old_promises.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[old_promises\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "old_promises_ui",
+      "entry": "tests/old_promises_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 250,
+      "success_regex": "(?m)^\\[old_promises_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "ruin_path",
       "entry": "tests/ruin_path.tscn",
       "kind": "scene",

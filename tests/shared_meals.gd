@@ -60,7 +60,7 @@ func _calendar() -> void:
 	run.version = 24
 	run.pday = 28
 	var old := reload_save(run)
-	check(old.version == 32 and not old.hundred_days.has("homecoming") and Kitchen.available(old) and Kitchen.history(old).is_empty() and not old.hundred_days.has("claims"),"旧百日卷可从当期参加，不补发前桌和谢礼")
+	check(old.version == 33 and not old.hundred_days.has("promises") and not old.hundred_days.has("homecoming") and Kitchen.available(old) and Kitchen.history(old).is_empty() and not old.hundred_days.has("claims"),"旧百日卷可从当期参加，不补发前桌和谢礼")
 	old.erase("hundred_days")
 	check(not Kitchen.available(old),"旧二十日卷不延长")
 	for day in [0,20,101]:

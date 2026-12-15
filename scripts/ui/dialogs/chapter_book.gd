@@ -4,6 +4,7 @@ const Book = preload("res://scripts/core/chapter_book.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const ScrollArt = preload("res://scripts/ui/widgets/town_scroll.gd")
 const Visit = preload("res://scripts/ui/visit_shortcut.gd")
+const PromiseBook = preload("res://scripts/ui/dialogs/old_promises.gd")
 
 
 static func open(which := -1) -> void:
@@ -92,6 +93,7 @@ static func _page(sheet: VBoxContainer, which: int) -> void:
 	columns.add_child(UI.expand(roll))
 	columns.add_child(VSeparator.new())
 	var side := UI.vbox(4)
+	PromiseBook.add_link(side)
 	var actions := Book.errands(run,which)
 	if not actions.is_empty():
 		side.add_child(UI.label("今天还能接着办",16,UI.JADE))

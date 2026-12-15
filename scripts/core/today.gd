@@ -11,6 +11,7 @@ const Atlas = Book.Atlas
 const Kitchen = Book.Kitchen
 const Found = Book.Found
 const Cart = Post.Relief
+const Promises = Post.Promises
 const Patrol = Book.Patrol
 const Light = Book.Light
 const Cases = Book.Cases
@@ -175,6 +176,7 @@ static func options(run: Dictionary) -> Array:
 		_streets(run,notes,minute)
 		_visits(run,notes)
 		_relief(run,notes)
+		_promises(run,notes)
 		if Ahead.meal_possible(run):
 			var current := Kitchen.current(run)
 			var until := Kitchen.closes(run.pday)
@@ -182,6 +184,23 @@ static func options(run: Dictionary) -> Array:
 				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
 	notes.sort_custom(func(a,b): return a.score>b.score)
 	return notes
+
+
+static func _promises(run: Dictionary, notes: Array) -> void:
+	if Post.promise_block(run)!="": return
+	var count := Promises.history(run).size()
+	var next := Kitchen.next_delivery(int(run.pday))
+	if Promises.waiting(run):
+		var story := Promises.tale(run)
+		var page := Promises.page(run,count)
+		var score := 82 if Promises.due(count)==run.pday else (65 if page.earned else 49)
+		notes.append(_note("promise",str(count),score,"旧约 · "+page.title,
+			"%s带来「%s」的消息。两种办法都能选。" % [story.person,story.title] if page.earned else
+			"%s来叙旧了。先听听「%s」，改天再答也行。"%[story.person,story.title],"去叙旧"))
+	elif count>1 and next==run.pday+1:
+		var at := Promises.carrier(run)
+		notes.append(_note("promise",str(at),52,"明早有人捎东西",
+			"约了%s捎%s，也能改托给见过的街坊。"%[Promises.picked(run,at).by,Book.Data.describe_items(Promises.gift(run))],"看旧约"))
 
 
 static func _relief(run: Dictionary, notes: Array) -> void:

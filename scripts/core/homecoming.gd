@@ -5,6 +5,7 @@ const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
+const Promises = preload("res://scripts/core/old_promises.gd")
 const INTRO := {
 	"table":"长桌散了，家家提着自家的碗往回走。你收起空碗，摸到袖里还有一把前屋的钥匙。",
 	"names":"登记册的最后一行留给了你自己。要填前屋的去向时，你想起一把一直没有用过的钥匙。",
@@ -91,7 +92,7 @@ static func page(run: Dictionary, id: String) -> Dictionary:
 	var shop: String = Found.REOPEN[id]
 	return {"id":id,"shop":shop,"shop_name":Data.table("shops")[shop].name,"person":district.person,
 		"opening":details.opening,"memory":details.memory.get(pick,""),"street":details.street[street],
-		"house":details.house,"object":details.object,"icon":details.icon,"last":last,
+		"house":details.house,"object":details.object,"icon":details.icon,"last":last,"reunion":Promises.reunion(run,id),
 		"heard":id in record(run).get("heard",[]),"chosen":who==id}
 
 

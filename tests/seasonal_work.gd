@@ -144,7 +144,7 @@ func _days(dates: Dictionary) -> void:
 		r.version = 30
 		r.agenda.items = first
 		var upgraded := _load(r)
-		check(not upgraded.is_empty() and upgraded.version==32 and Terms.notice(upgraded).is_empty(), "旧档不插入邀约")
+		check(not upgraded.is_empty() and upgraded.version == 33 and not upgraded.hundred_days.has("promises") and Terms.notice(upgraded).is_empty(), "旧档不插入邀约")
 
 
 func _bad_save() -> void:

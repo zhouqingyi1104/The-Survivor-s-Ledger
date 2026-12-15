@@ -38,6 +38,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v30：百日归市保存落脚处、见过的人和前屋钥匙的去向。旧结局不代选。
 ## v31：时令差事仍用当天差事单和历年已办次数。旧档当天不重抽差事，次日照日历排单。
 ## v32：接力送菜只记实际送出的日子、铺子和送法。旧档按在世天数留车次，不补发回礼。
+## v33：首卷旧约沿用真实去路。旧档随时能补读，没答复就不记选择、不补捎物。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

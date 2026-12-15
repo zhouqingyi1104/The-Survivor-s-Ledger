@@ -34,6 +34,7 @@ const Mainline = preload("res://scripts/core/mainline.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Kitchen = preload("res://scripts/core/street_kitchen.gd")
+const Promises = Kitchen.Promises
 const Found = preload("res://scripts/core/found_goods.gd")
 const Relief = Found.Relief
 const Patrol = preload("res://scripts/core/fog/patrol.gd")
@@ -961,6 +962,26 @@ static func visit_old_street(run: Dictionary, id: String, day: int) -> String:
 	var err := old_street_block(run,id)
 	if err != "": return err
 	Found.depart(run,id)
+	return ""
+
+
+static func promise_block(run: Dictionary) -> String:
+	if Promises.tale(run).is_empty(): return "还没有旧约捎来。"
+	var err := can_act(run,0)
+	if err!="": return err
+	if Floors.current(run)!="courtyard": return "先回自家院里。"
+	if not run.fight.is_empty() or in_night(run) or day_minute(run)>=DUSK_AT: return "白天 18:00 前，来院里叙旧。"
+	return ""
+
+
+static func answer_promise(run: Dictionary, index: int, way: int, confirmed: Dictionary) -> String:
+	var err := promise_block(run)
+	if err!="": return err
+	var offer := Promises.offer(run,index,way)
+	if offer.is_empty() or confirmed!=offer: return "约定有变，翻开旧页再看一眼。"
+	var next_day := Kitchen.next_delivery(int(run.pday))
+	if way==-1 and next_day==0: return "本卷最后一趟已经送过了。"
+	Promises.apply(run,offer,next_day)
 	return ""
 
 

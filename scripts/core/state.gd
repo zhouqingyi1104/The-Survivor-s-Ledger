@@ -15,7 +15,7 @@ const SEGS := ["晨", "午", "暮", "夜"]
 const OPEN_HOUR := 3     # 卯时开市
 const CURFEW_HOUR := 9   # 酉时宵禁
 const PRE_DAYS := 3
-const SAVE_VERSION := 32
+const SAVE_VERSION := 33
 const STORY_DAYS := 20
 const CHRONICLE_DAYS := 100
 ## 过了首卷，霜冻与春汛按日历推移；无尽与旧卷沿用原天气表。

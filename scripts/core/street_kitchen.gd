@@ -6,9 +6,15 @@ const Data = preload("res://scripts/core/data.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Table = preload("res://scripts/core/meal_table.gd")
+const Promises = preload("res://scripts/core/old_promises.gd")
 
 const FIRST := State.STORY_DAYS + 1
 const SPAN := 5
+
+
+static func next_delivery(day: int) -> int:
+	var when := FIRST if day<FIRST else day+SPAN-(day-FIRST)%SPAN
+	return when if when<=State.CHRONICLE_DAYS else 0
 
 
 ## 潮退后由街坊共用井灶。底粮留在家里，玩家仍需进食、补齐粮水与防务。
@@ -23,6 +29,11 @@ static func supply(run: Dictionary) -> void:
 			"ritual": share["talisman"] = 1
 			"hold": share["wood"] = int(share.get("wood", 0)) + 2
 		var neighbors := []
+		var extra := Promises.gift(run)
+		if not extra.is_empty():
+			Inv.add_all(share,extra)
+			var carrier := Promises.picked(run, Promises.carrier(run))
+			neighbors.append("%s捎来的%s"%[carrier.by,Data.describe_items(extra)])
 		if SideCases.completed_choice(run, "raft_measure") == "mark_tare":
 			share["millet"] = 1
 			neighbors.append("渡口按实重拨的杂粮")

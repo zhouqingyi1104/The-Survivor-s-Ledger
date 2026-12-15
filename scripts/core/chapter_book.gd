@@ -13,6 +13,7 @@ const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const Night = preload("res://scripts/core/night_preview.gd")
 const Light = preload("res://scripts/core/night_lights.gd")
+const Promises = Post.Promises
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
@@ -76,6 +77,12 @@ static func _routes(run: Dictionary, id: String, notes: Array) -> void:
 
 
 static func _people(run: Dictionary, which: int, notes: Array) -> void:
+	if which>0 and which<=Promises.history(run).size():
+		var meeting := Promises.page(run,which-1)
+		var choice := Promises.picked(run,which-1)
+		notes.append(_note(Promises.due(which-1),"旧约",meeting.title,
+			"第 %d 日，%s。%s"%[meeting.day,choice.label,choice.result],
+			"%s愿意代捎%s。"%[choice.by,Data.describe_items({choice.item:1})]))
 	for row in Patrol.pages():
 		if index(row.day)!=which or row.day>run.pday or not Patrol.complete(run,row): continue
 		var rec := Patrol.record(run,row.id)
@@ -186,6 +193,9 @@ static func morning(run: Dictionary) -> String:
 	if day > 1 and (day-1)%State.STORY_DAYS == 0:
 		return "%s　%s　·　%s" % [ACT[which],chapters()[which].title,chapters()[which].intro]
 	if Night.target(run) == day: return "今夜有潮。点院里的「推演」，看看哪一面最先吃紧。"
+	if Promises.waiting(run) and Promises.due(Promises.history(run).size())==day:
+		var story := Promises.tale(run)
+		return "%s来叙旧了。翻开「临川长卷」看看「%s」，过几天再答也行。"%[story.person,story.title]
 	if day==Patrol.pages()[0].day and not Patrol.today(run): return "井绳那头有人。点「雾巷」，跟桂娘去接他们。今天忙的话，可以改日再去。"
 	if Kitchen.available(run) and Kitchen.closes(day) == day: return "公灶「%s」今天 18:00 收桌。愿意入席，记得留些粮菜。" % Kitchen.current(run).title
 	var event := Story.current_event(run)
