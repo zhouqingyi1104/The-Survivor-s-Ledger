@@ -1,0 +1,99 @@
+extends SceneTree
+
+const Guide = preload("res://scripts/core/first_steps.gd")
+const State = preload("res://scripts/core/state.gd")
+const Pre = preload("res://scripts/core/pre.gd")
+const Post = preload("res://scripts/core/post.gd")
+const Story = preload("res://scripts/core/chronicle_story.gd")
+const InputCfg = preload("res://scripts/core/input_cfg.gd")
+const Pack = preload("res://scripts/core/save_pack.gd")
+var checks := 0
+var failures := 0
+
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func sample() -> Dictionary:
+	return State.new_run("scholar", State.new_meta(), 602, "normal", [], [], [], true)
+
+
+func _initialize() -> void:
+	var run := sample()
+	var old := State.new_run("escort", State.new_meta(), 104)
+	check(Guide.prep(old).is_empty(), "旧短卷不强行展示新手手记")
+	var before := run.duplicate(true)
+	check(Guide.prep(run).id == "rice_shop" and before == run, "备荒从米行开始，查手记不能改档")
+	check(Pre.money(1180) == "1 两 1 钱 80 文" and Pre.money(180) == "1 钱 80 文", "银钱不能抹零")
+	check(Pre.travel(run, "rice_shop") == "", "米行可达")
+	var offer := Guide.offer_here(run)
+	check(offer == {"item":"rice","count":2,"price":600}, "起步两斗米按实际价格估算")
+	check(Guide.buy_offer(run, offer) == "" and run.cart.rice == 2 and int(run.silver) == int(before.silver) - 600, "真实购买与车载")
+	before = run.duplicate(true)
+	check(Guide.buy_offer(run, offer) != "" and Pre.buy(run, "rice", -2) != "" and before == run, "拒绝重复与负数购入")
+	check(Guide.prep(run).id == "grocery" and Pre.travel(run, "grocery") == "", "米粮到手转向柴火")
+	check(Guide.buy_offer(run, Guide.offer_here(run)) == "" and Pre.cart_weight(run) == Pre.capacity(run), "首日 35 斤正好装下两斗米三捆柴")
+	check(Guide.prep(run).id == "home" and Pre.travel(run, "home") == "", "满车先卸货")
+	check(Guide.prep(run).id == "smithy" and run.home.firewood == 3, "卸货后找木料")
+	var second := run.duplicate(true)
+	Pre.end_day(second)
+	check(Guide.prep(second).id == "builder" and Pre.travel(second, "builder") == "", "第二天留出最后一次订工的机会")
+	var declined := second.duplicate(true)
+	check(Pre.travel(declined, "home") == "" and Guide.prep(declined).id == "rice_shop", "不订工也不会反复指回营造坊")
+	check(Pre.order(second, "water_vat") == "" and Guide.prep(second).id == "rice_shop", "工事定下后再补一日口粮")
+	check(Pre.travel(second, "rice_shop") == "" and Guide.offer_here(second).count == 2, "推荐只补差额")
+	var late := sample()
+	late.day = 3
+	late.hour = 5
+	check(Pre.travel_block(late, "rice_shop").contains("关门") and Guide.prep(late).id != "rice_shop", "不能让人白跑到已关的米行")
+	late.silver = 0
+	check(Guide.prep(late).id == "work", "缺钱能劈柴")
+	late.hour = 9
+	check(Guide.prep(late).id == "end", "宵禁前后都能收工")
+	for day in 3: Pre.end_day(run)
+	before = run.duplicate(true)
+	check(Guide.yard(run).id == "letter" and before == run, "街坊先回信")
+	check(Story.decide(run, "well_bucket", "shift") == "" and Guide.yard(run).id == "well", "免费回信后可以汲水")
+	check(Post.draw_water(run) == "" and Guide.yard(run).id == "", "没做完不跳步")
+	Post.advance(run, 15)
+	check(Guide.yard(run).id == "cook" and Post.act_cook(run, "congee") == "", "有粮有水可做饭")
+	Post.advance(run, 60)
+	check(run.home.congee == 2 and Guide.yard(run).id == "window", "完工后查窗")
+	for clue in ["paper", "sill"]:
+		check(Post.act_inspect_window(run, clue) == "", "看窗纸查泥印")
+		Post.advance(run, 6)
+	check(Guide.yard(run).id == "agenda", "查验完还能做白天的活")
+	var hungry := run.duplicate(true)
+	hungry.home = {}
+	check(Guide.yard(hungry).hint.contains("木料场") and Guide.yard(hungry).hint.contains("废弃米行"), "空手入夜前指出粮柴的具体来源")
+	var parsed := Pack.parse(Pack.to_text(Pack.pack({"run":run}, "test", "local")))
+	check(parsed.ok and Guide.yard(parsed.data.run).id == "agenda", "导入后指引和原来一致")
+	run.t = Post.DUSK_AT
+	check(Guide.yard(run).id == "window", "天黑后回到守窗")
+	check(not Guide.misses_watch(run, 179) and Guide.misses_watch(run, 180), "仅在跨过选守位时辰提醒")
+	run.t = Post.CURFEW_AT
+	check(Guide.yard(run).id == "sleep" and not Guide.misses_watch(run, Post.DAY), "过了值守时间不再催促")
+	run.pday = 2
+	run.t = Post.DAY
+	run.neighbor.stage = "fetch"
+	check(Guide.yard(run).id == "map", "求药直接指出地图")
+	run.neighbor.stage = "carrying"
+	check(Guide.yard(run).id == "neighbor", "带药回程会给出交药入口")
+	run.neighbor.stage = "waiting"
+	run.explore = {"point": "rice_ruin", "spots": [{"done":false}], "caught":false, "exposure":0}
+	InputCfg.boot()
+	check(InputCfg.rebind("interact", KEY_Y) and Guide.field_hint(run).contains("按 Y"), "现场提示跟随绑定")
+	InputCfg.restore()
+	run.explore.spots[0] = {"done":true, "loot":{"rice":1}}
+	check(Guide.field_hint(run).contains("取 1"), "翻找与装包分开")
+	run.explore.exposure = 80
+	check(Guide.field_hint(run).contains("回家"), "风险高先返程")
+	run.explore = {}
+	run.pday = 5
+	check(not Guide.available(run) and Guide.yard(run).is_empty(), "第五天收起指引")
+	print("[first_steps] %d checks, %d failures" % [checks, failures])
+	quit(0 if failures == 0 else 1)

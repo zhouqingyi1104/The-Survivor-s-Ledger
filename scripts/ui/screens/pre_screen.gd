@@ -6,6 +6,7 @@ const PrepWork = preload("res://scripts/ui/dialogs/prep_work.gd")
 const CityWorld = preload("res://scripts/world/city_world.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
 const Marks = preload("res://scripts/ui/travel_marks.gd")
+const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 
 static var STATUS_COLORS := {"正常": UI.JADE, "拥挤": UI.GOLD, "哄抢": UI.CINNABAR, "关门": UI.INK_FAINT}
 
@@ -125,6 +126,9 @@ func end_day() -> void:
 	var text := ""
 	if last:
 		text = "今夜尸劫降临，之后就再也买不到东西了。\n手里还有 %s，车上的货会一并带回家。" % Pre.money(int(run.silver))
+		if FirstSteps.showing():
+			var rows := FirstSteps.Guide.supplies(run)
+			text += "\n家里连同车上有 %d 斗米粮、%d 份柴火。煮一锅粥用一斗米、一瓢水、一份柴。冷夜另留两份柴。" % [rows[0].have, rows[1].have]
 	elif left >= 2:
 		text = "离宵禁还有 %d 个时辰，确定今天就歇下？" % left
 	if text == "":
@@ -138,6 +142,16 @@ func _do_end_day() -> void:
 	Game.act(func(): return Pre.end_day(Game.run))
 
 
+func _follow_guide(id: String) -> void:
+	if modal_open() or world.walking or Game.run.phase != "pre": return
+	if FirstSteps.Guide.prep(Game.run).get("id") != id: return
+	match id:
+		"work": _open_work()
+		"end": end_day()
+		"stock": Dialogs.checklist()
+		_: go_to(id)
+
+
 # ---------- HUD ----------
 
 func build_hud() -> void:
@@ -146,6 +160,8 @@ func build_hud() -> void:
 		return
 	_status(run)
 	_places(run)
+	if not world.walking:
+		FirstSteps.city(hud, _follow_guide)
 	var top := UI.hbox(6)
 	var opening_entry := UI.button("今世开局", Dialogs.opening_info)
 	opening_entry.set_meta("opening_entry", "pre")

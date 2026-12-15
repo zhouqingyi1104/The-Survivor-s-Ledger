@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "first_steps",
+      "entry": "tests/first_steps.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[first_steps\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "first_steps_ui",
+      "entry": "tests/first_steps_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[first_steps_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "play_time",
       "entry": "tests/play_time.gd",
       "kind": "script",

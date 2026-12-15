@@ -9,6 +9,7 @@ const Hud = preload("res://scripts/ui/hud_kit.gd")
 const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
+const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
@@ -942,8 +943,20 @@ func _bed_actions(attic: bool) -> Array:
 			sleep_block = "尸潮还在街上"
 		elif not Post.is_night(run) and State.attr(run, "energy") >= 30:
 			sleep_block = "天还亮着"
-	return [["就寝（睡到天亮）", _act(func(): return Post.sleep(Game.run, attic)), sleep_block],
+	return [["就寝（睡到天亮）", _try_sleep.bind(attic), sleep_block],
 		["小憩（%d 分钟）" % Post.ACTIONS.rest[1], _act(func(): return Post.act_rest(Game.run, attic)), block]]
+
+
+func _try_sleep(attic: bool) -> void:
+	var sleep_now := _act(func(): return Post.sleep(Game.run, attic))
+	if FirstSteps.showing() and FirstSteps.Guide.misses_watch(Game.run, Post.DAY):
+		_confirm_skip_watch("照常就寝", sleep_now)
+	else:
+		sleep_now.call()
+
+
+func _confirm_skip_watch(label: String, proceed: Callable) -> void:
+	Dialogs.confirm("门窗还没人守", "跳过 21:00，大门和破窗都会受损。18:00 起可以在南墙选一处守着。", label, proceed)
 
 
 ## 物件能做的事：[文字, 回调, 做不了的原因]
@@ -1698,13 +1711,16 @@ func _left_bottom(run: Dictionary) -> void:
 	ag_btn.name = "AgendaButton"
 	ag.add_child(ag_btn)
 	var ag_status := Hud.text("", 13, Hud.GOLD)
+	ag_status.custom_minimum_size.x = 220
+	ag_status.clip_text = true
+	ag_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ag_status.mouse_filter = Control.MOUSE_FILTER_PASS
 	ag.add_child(ag_status)
 	_live["agenda_status"] = ag_status
 	_live["agenda_button"] = ag_btn
 	_live["agenda_row"] = ag
 	v.add_child(ag)
-	var q := HBoxContainer.new()
-	q.add_theme_constant_override("separation", 6)
+	var q := UI.grid(3, 6, 4)
 	var busy := Post.can_act(run, 0) != ""
 	for a in _quick_actions(run):
 		q.add_child(Hud.button(a[0], a[1], busy and not a[2], "", 14))
@@ -1740,7 +1756,7 @@ func _left_bottom(run: Dictionary) -> void:
 
 ## 第一次进劫中时提一句"该看哪儿"：只发提示条、不弹窗，免得和事件/夜报抢注意力。
 func _first_run_hint() -> void:
-	if Game.no_save or bool(Game.meta.get("seen_manual", false)):
+	if Game.no_save or bool(Game.meta.get("seen_manual", false)) or Game.run.has("hundred_days"):
 		return
 	Game.meta["seen_manual"] = true
 	Game.save_meta()
@@ -1763,6 +1779,9 @@ func _wait_turn() -> void:
 		return
 	if not Brief.expiring_promises(Game.run, int(Game.run.t) + mins).is_empty():
 		UI.open_modal("wait_promises", "约定快到时了", _wait_promises, true, 600)
+		return
+	if FirstSteps.showing() and FirstSteps.Guide.misses_watch(Game.run, mins):
+		_confirm_skip_watch("照常等候", _advance_wait)
 		return
 	_advance_wait()
 
@@ -1807,10 +1826,32 @@ func _advance_wait() -> void:
 	advance(mins)
 
 
+func _follow_guide() -> void:
+	if modal_open() or _show != null or Game.placing != "" or _menu.visible: return
+	var step := FirstSteps.Guide.yard(Game.run)
+	if step.is_empty() or step.id != _live.guide.button.get_meta("first_step", ""): return
+	match step.id:
+		"letter": Dialogs.chronicle()
+		"well": perform("well", "打水")
+		"cook": perform("stove", "生火做饭")
+		"window": _window_panel()
+		"agenda": Dialogs.agenda()
+		"map": perform("gate", "出门搜寻")
+		"build": open_menu("bench", get_viewport_rect().size * 0.5)
+		"stock": Dialogs.inventory()
+		"neighbor": Dialogs.neighbor()
+		"main": Dialogs.mainline()
+		"crisis": Dialogs.crisis()
+		"rest": perform("bed", "小憩")
+		"sleep": perform("bed", "就寝")
+		"wait": _wait_turn()
+
+
 func _center_bottom(run: Dictionary) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	_live["guide"] = FirstSteps.yard(v, _follow_guide)
 	if not run.wish.is_empty():
 		var wish: Dictionary = Data.table("wishes")[run.wish.id]
 		var t := Hud.text(("【心愿·已了】" if run.wish.done else "【心愿】") + wish.text, 16, Hud.GREEN if run.wish.done else Color("#f0c674"), true)
@@ -1820,6 +1861,10 @@ func _center_bottom(run: Dictionary) -> void:
 		var last: String = run.log[-1]
 		var cut := last.find("】")
 		var l := Hud.text(last.substr(cut + 1) if cut > 0 else last, 13, Hud.SUB)
+		l.tooltip_text = l.text
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = 364
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 	hud.add_child(v)
@@ -1850,6 +1895,7 @@ func _update_live() -> void:
 	var run: Dictionary = Game.run
 	if _live.is_empty() or run.phase != "post":
 		return
+	FirstSteps.update(_live.get("guide", {}))
 	if _live.has("guard_hint"):
 		_update_fight_hint(run.fight)
 	# 挪位时露出左侧地面；确认或取消后恢复日常卡片。
@@ -1910,12 +1956,18 @@ func _update_live() -> void:
 			pl.text = "%s %s · %s · 朝向 %d° · 左键确认 · %s 转向 · %s 取消" % [
 				"挪动" if Game.moving_uid >= 0 else "摆放", fd.get("name", ""), "可放下" if _place_reason == "" else _place_reason,
 				Game.placing_rot, _live.rotate_key, _live.cancel_key]
-	if _live.has("agenda_status"):
+	if _live.has("agenda_status") and _live.get("agenda_minute", -1) != int(run.t):
+		_live.agenda_minute = int(run.t)
 		var sm := Agenda.summary(run)
-		var line := "待办 %s 小时 · 到 22:00 余 %s 小时" % [Agenda.hours_text(int(sm.need)), Agenda.hours_text(int(sm.left))]
+		var need := Agenda.hours_text(int(sm.need))
+		var left := Agenda.hours_text(int(sm.left))
+		var line := "待办 %s 时 · 余 %s 时" % [need, left]
+		var tip := "待办 %s 小时，到 22:00 还剩 %s 小时。" % [need, left]
 		if int(sm.over) > 0:
-			line += "（得放下 %s）" % Agenda.hours_text(int(sm.over))
+			line += " · 舍 %s 时" % Agenda.hours_text(int(sm.over))
+			tip += "得放下 %s 小时的活。" % Agenda.hours_text(int(sm.over))
 		(_live.agenda_status as Label).text = line
+		(_live.agenda_status as Label).tooltip_text = tip
 	if _live.has("speed_status"):
 		var s := ""
 		if Game.speed == 0:

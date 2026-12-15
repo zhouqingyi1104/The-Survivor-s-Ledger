@@ -128,6 +128,7 @@ static func _fill_journal_now(page: VBoxContainer) -> void:
 	for promise in d.promises:
 		page.add_child(UI.para("第 %d 日 · %s 约定送来 %s" % [promise.day, Director.ACTORS[promise.actor], Director.describe(promise.give)], 16))
 	var entries := UI.grid(2, 8, 6)
+	preload("res://scripts/ui/first_steps_card.gd").journal_entry(entries)
 	if run.get("hundred_days") is Dictionary:
 		entries.add_child(UI.expand(UI.button("百日街坊 · 来信与旧事", Dialogs.chronicle)))
 	entries.add_child(UI.expand(UI.button("尸劫来历 · 调查与出路", Dialogs.mainline)))

@@ -1,0 +1,183 @@
+extends RefCounted
+## 新手跟着家当、天气和约定走。没有独立的任务进度，绕路、续档和回溯都按当下重算。
+
+const Data = preload("res://scripts/core/data.gd")
+const State = preload("res://scripts/core/state.gd")
+const Pre = preload("res://scripts/core/pre.gd")
+const Post = preload("res://scripts/core/post.gd")
+const Inv = preload("res://scripts/core/inv.gd")
+const Story = preload("res://scripts/core/chronicle_story.gd")
+const InputCfg = preload("res://scripts/core/input_cfg.gd")
+const Watch = preload("res://scripts/core/window_watch.gd")
+
+
+static func available(run: Dictionary) -> bool:
+	return Story.enabled(run) and (run.get("phase") == "pre" or (run.get("phase") == "post" and int(run.pday) <= 4))
+
+
+static func _step(id: String, label: String, hint: String) -> Dictionary:
+	return {"id": id, "label": label, "hint": hint}
+
+
+static func _count(run: Dictionary, id: String) -> int:
+	return Inv.count(run.home, id) + Inv.count(run.cart, id)
+
+
+## 这些只是起步用量，不替代囤货清单，也不保证够用到劫满。
+static func supplies(run: Dictionary) -> Array:
+	var days := clampi(int(run.day), 1, State.PRE_DAYS)
+	return [
+		{"name": "米粮", "shop": "rice_shop", "items": ["rice", "millet"], "need": 2 * days,
+			"have": _count(run, "rice") + _count(run, "millet"), "hint": "先去米行。米能熬粥，杂粮能烙饼。第三日午时关门。"},
+		{"name": "柴火", "shop": "grocery", "items": ["firewood", "charcoal"], "need": 3 * days,
+			"have": _count(run, "firewood") + 2 * _count(run, "charcoal"), "hint": "一捆做饭，两捆过冷夜。也能回家做杂事劈柴。"},
+		{"name": "木料", "shop": "smithy", "items": ["wood"], "need": 2,
+			"have": _count(run, "wood"), "hint": "木料能补门窗。井边若有人求助，你也能匀一根出去。"},
+		{"name": "菜种", "shop": "market", "items": ["seed_chive", "seed_radish", "seed_cabbage"], "need": 2,
+			"have": _count(run, "seed_chive") + _count(run, "seed_radish") + _count(run, "seed_cabbage"), "hint": "韭菜能再长，萝卜一回收得多。灾后每天记得浇水。"},
+		{"name": "避瘟散", "shop": "pharmacy", "items": ["plague_powder"], "need": 1,
+			"have": _count(run, "plague_powder"), "hint": "药能留着自救。回春堂柜脚还有个旧药包，记得看一眼。"},
+	]
+
+
+static func _offer(run: Dictionary, row: Dictionary) -> Dictionary:
+	var left := int(row.need) - int(row.have)
+	if left <= 0: return {}
+	var at_shop := run.duplicate()
+	at_shop.loc = row.shop
+	if Pre.status(at_shop, row.shop) == "关门": return {}
+	for item in row.items:
+		var n := mini(Pre.max_buy(at_shop, item), ceili(left / 2.0) if item == "charcoal" else left)
+		if n > 0:
+			return {"item": item, "count": n, "price": Pre.price(at_shop, row.shop, item) * n}
+	return {}
+
+
+static func offer_here(run: Dictionary) -> Dictionary:
+	if run.get("phase") != "pre": return {}
+	for row in supplies(run):
+		if row.shop == run.loc: return _offer(run, row)
+	return {}
+
+
+static func buy_offer(run: Dictionary, offer: Dictionary) -> String:
+	if offer.is_empty() or offer != offer_here(run):
+		return "车上的货已变，请再看一眼。"
+	return Pre.buy(run, offer.item, offer.count)
+
+
+static func prep(run: Dictionary) -> Dictionary:
+	if not available(run) or run.phase != "pre": return {}
+	if Pre.hours_left(run) <= 0:
+		return _step("end", "回家收工", "歇息时车上的货会一起卸进家里。")
+	var builder := {}
+	if run.orders.is_empty() and int(run.flags.get("builder_visit", 0)) != int(run.day) and Pre.travel_block(run, "builder") == "":
+		var at_builder := run.duplicate()
+		at_builder.loc = "builder"
+		for id in Data.table("facilities"):
+			if Pre.order_block(at_builder, id) == "":
+				builder = _step("builder", "去营造坊", "头两日能订工。水缸多存水，地窖保暖，灶台让每锅多一份。")
+				break
+	# 最后一天开工，先提醒已有口粮的玩家，避免只顾加仓而错过工期。
+	if not builder.is_empty() and int(run.day) == int(Pre.shop("builder").order_last_day) and _count(run, "rice") + _count(run, "millet") > 0 and _count(run, "firewood") + _count(run, "charcoal") > 0:
+		return builder
+	for row in supplies(run):
+		if int(row.have) >= int(row.need): continue
+		if row.shop != run.loc and Pre.travel_block(run, row.shop) != "": continue
+		if not _offer(run, row).is_empty():
+			return _step(row.shop, "去" + Pre.shop(row.shop).name, row.hint)
+		if not run.cart.is_empty() and run.loc != "home":
+			var unloaded := run.duplicate()
+			unloaded.home = run.home.duplicate()
+			Inv.add_all(unloaded.home, run.cart)
+			unloaded.cart = {}
+			if not _offer(unloaded, row).is_empty():
+				return _step("home", "回家卸货", "车上装不下%s了。半途回家只算路程，还能再出门。" % row.name)
+	if not builder.is_empty(): return builder
+	if not Pre.prep_work_done(run, "home") and Pre.prep_work_trip_block(run, "home") == "":
+		return _step("work", "备荒杂事", "手里没银子也能劈柴。每件杂事只做一回，赶路另算。")
+	if run.loc != "home" and not run.cart.is_empty():
+		return _step("home", "回家卸货", "回家卸车还能继续买。歇息则会结束今天。")
+	if Pre.hours_left(run) <= 1 or int(run.silver) < 10:
+		return _step("end", "回家收工", "熬过第三夜，先看井和灶，再决定要替谁留一份粮。")
+	return _step("stock", "看囤货清单", "起步的份量只够应急。留多少粮、药、柴炭，由你定。")
+
+
+static func yard(run: Dictionary) -> Dictionary:
+	if not available(run) or run.phase != "post" or not run.explore.is_empty(): return {}
+	if Post.blocked(run) or Post.in_night(run) or not run.fight.is_empty() or run.sleeping: return {}
+	if run.get("home_floor", "courtyard") != "courtyard": return {}
+	if Post.is_busy(run):
+		return _step("", str(run.busy.label) + "中", "等人物收手，做完才有收成。")
+	var now := Post.day_minute(run)
+	var day := int(run.pday)
+	var stock: Dictionary = run.home
+	var stage := Watch.stage(run)
+	var neighbor := str(run.neighbor.get("stage", ""))
+	if State.attr(run, "water") <= 40 and Inv.count(stock, "water") > 0:
+		return _step("stock", "喝口水", "打上来的水还在存货里。点清水饮用，见底会伤气血。")
+	if State.attr(run, "food") <= 40 and not Inv.food_ids(stock).is_empty():
+		return _step("stock", "吃点东西", "饭放在存货里，选一份吃下。生米要先下锅。")
+	if neighbor == "carrying":
+		return _step("neighbor", "答复阿宁", "药已带回，交出去还是留着自救，现在能选。")
+	if now >= Post.DUSK_AT and now < Post.CURFEW_AT and stage == "inspected":
+		return _step("window", "挑一处值守", "只能护住一边。看看门窗耐久，21:00 前定下来。")
+	if not Story.current_event(run).is_empty():
+		return _step("letter", "听桂娘说话", "她在井边等你。修井能换来日后轮值，倒手提桶可以省木料。")
+	if Post.is_night(run):
+		if day == 2 and now < Post.CURFEW_AT:
+			return _step("wait", "等到下个时刻", "21:00 选方针，22:00 尸潮到。选稳守可让人物自己补缺口。")
+		if "bed" not in run.broken:
+			return _step("sleep", "去就寝", "睡觉能补精力。冷夜 20:00 自动烧炭或柴，尸潮会叫醒你。")
+		return _step("build", "修理家具", "床坏了。去工作台查看修缮用料。")
+	if State.attr(run, "energy") < 15 and "bed" not in run.broken:
+		return _step("rest", "去小憩", "精力不够赶路。小憩两个钟头，留意手里的约定。")
+	if neighbor == "fetch" and now <= 480 and day <= 4:
+		return _step("map", "去院门看地图", "去药铺找封存药柜。返程也要 60 分钟，第 4 日 18:00 前要交药。")
+	if not run.well_used and (day == 1 or Inv.count(stock, "water") < 3):
+		var active: Dictionary = run.crisis.get("active", {})
+		if active.get("kind") == "well_freeze" and active.get("stage") == "impact":
+			return _step("crisis", "去查井口", "井冻裂了，先去风声里看修法。")
+		return _step("well", "到井边打水", "每天能汲一次。水能喝、做饭、浇地，打完别忘了留一瓢。")
+	if day == 1 and not run.flags.keys().any(func(key): return str(key).begins_with("cooked_")) and "stove" not in run.broken:
+		for recipe in Data.table("recipes"):
+			if Post.recipe_block(run, recipe) == "":
+				return _step("cook", "去灶房", "手上能做%s。下锅要用柴火，点下锅后等一小时。" % Data.item_name(recipe))
+	if day == 1 and stage in ["unseen", "examining"] and now <= Post.DUSK_AT - (2 if stage == "unseen" else 1) * int(Post.ACTIONS.window_inspect[1]):
+		return _step("window", "去查破窗", "看看窗纸和泥印，各花六分钟。两处都查过，天黑能选守位。")
+	if day == 1 and stage == "inspected":
+		if Inv.food_ids(stock).is_empty():
+			return _step("agenda", "找吃的和柴火", "看看差事里有无口粮。也能去废弃米行找米，去木料场拆柴。18:00 回来选守位。")
+		return _step("agenda", "挑件差事", "18:00 再回南墙。白天挑活换粮柴，按 %s 能等到下个时刻。" % InputCfg.first_key_name("wait"))
+	if day == 2 and (int(run.window.cur) < int(run.window.max) or int(run.door.cur) < int(run.door.max)) and (Inv.count(stock, "wood") > 0 or Inv.count(stock, "firewood") >= 2) and "repair" not in run.today.actions:
+		return _step("build", "去工作台", "第一场尸潮在今晚。上次受损的门窗可以用木料或柴修。")
+	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
+		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")
+	if now <= 420 and run.points.is_empty():
+		return _step("map", "去院门看地图", "去程、返程各 60 分钟。带一份行粮，先挑一处近的。")
+	return _step("agenda", "挑件差事", "差事不用全做。时间换柴火，还是留下精力出门，由你选。")
+
+
+static func misses_watch(run: Dictionary, minutes: int) -> bool:
+	if not available(run) or run.phase != "post" or Watch.stage(run) != "inspected": return false
+	var left := Post.CURFEW_AT - Post.day_minute(run)
+	return left > 0 and minutes >= left and int(run.window_watch.day) == int(run.pday)
+
+
+static func field_hint(run: Dictionary) -> String:
+	var ex: Dictionary = run.get("explore", {})
+	if ex.is_empty() or not available(run): return ""
+	if ex.caught: return "已经惊动尸群。点右上方逃回家。"
+	if Post.is_busy(run): return "先把路走完或等手里的活做完，再查下一处。"
+	if Post.day_minute(run) + int(Post.ACTIONS.travel[1]) >= Post.CURFEW_AT or int(ex.exposure) >= 70:
+		return "该收手了。右上方能回家，路上还要一小时。"
+	if ex.point == "pharmacy_ruin" and run.neighbor.get("stage") == "fetch":
+		return "阿宁托你找封存药柜。捡到普通药材不算取回她的药。"
+	if run.neighbor.get("medicine", false):
+		return "药包贴身带着。回家后别忘了答复阿宁。"
+	for spot in ex.spots:
+		if not spot.get("loot", {}).is_empty():
+			return "翻出的东西还在原地。点「取 1」装进背囊，重了可以放回。"
+	if ex.spots.any(func(s): return s.done):
+		return "看一眼背囊和阳气。东西够用就能回，不用搜遍整座屋子。"
+	return "靠近发光的物件，按 %s 查看。遇到机关，先去找两旁的线索。" % InputCfg.first_key_name("interact")

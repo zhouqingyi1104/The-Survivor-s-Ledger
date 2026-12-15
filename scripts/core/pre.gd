@@ -194,7 +194,11 @@ static func travel_block(run: Dictionary, dest: String) -> String:
 	if dest != "home":
 		if int(run.hour) + travel_cost(run, dest) >= State.CURFEW_HOUR:
 			return "赶到时已经宵禁了。"
-		if status(run, dest) == "关门":
+		var arrival := run.duplicate()
+		arrival.hour = int(run.hour) + travel_cost(run, dest)
+		if status(arrival, dest) == "关门":
+			if status(run, dest) != "关门":
+				return "赶到时已经关门了。"
 			return "那边已经关门了。"
 	return ""
 
@@ -212,6 +216,8 @@ static func travel(run: Dictionary, dest: String) -> String:
 		_unload(run)
 	else:
 		var s := shop(dest)
+		if dest == "builder":
+			run.flags["builder_visit"] = int(run.day)
 		State.note(run, "到了%s。" % s.name)
 		if status(run, dest) == "哄抢" and Rng.chance(run, 0.25):
 			run.hour = mini(State.CURFEW_HOUR, int(run.hour) + 1)
@@ -229,6 +235,8 @@ static func _unload(run: Dictionary) -> void:
 
 
 static func buy_block(run: Dictionary, item_id: String, n: int) -> String:
+	if run.get("phase") != "pre" or n <= 0:
+		return "只有备荒时能购入正数份的货。"
 	var shop_id: String = run.loc
 	if shop_id == "home" or shop(shop_id).kind != "goods":
 		return "这里不卖东西。"
@@ -407,8 +415,8 @@ static func checklist(run: Dictionary) -> Array:
 static func money(wen: int) -> String:
 	var liang := wen / 1000
 	var qian := (wen % 1000) / 100
-	if liang > 0 and qian > 0:
-		return "%d 两 %d 钱" % [liang, qian]
-	if liang > 0:
-		return "%d 两" % liang
-	return "%d 钱" % qian if qian > 0 else "%d 文" % wen
+	var units := []
+	if liang > 0: units.append("%d 两" % liang)
+	if qian > 0: units.append("%d 钱" % qian)
+	if wen % 100 != 0 or units.is_empty(): units.append("%d 文" % (wen % 100))
+	return " ".join(units)

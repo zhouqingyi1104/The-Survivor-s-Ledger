@@ -179,7 +179,7 @@ func _process(_delta: float) -> void:
 		return
 	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
 	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback")
-	if Game.screen == "post" and Game.speed == 0 and _modals.is_empty():
+	if Game.screen in ["post", "explore"] and Game.speed == 0 and _modals.is_empty():
 		active = false
 	_play_time.sample(Game.run, Time.get_ticks_msec(), active)
 

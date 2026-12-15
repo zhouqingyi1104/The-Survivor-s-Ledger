@@ -1282,6 +1282,7 @@ func _shop(body: VBoxContainer) -> void:
 	head.add_child(UI.label("银两 %s　车上 %.0f / %d 斤" % [Pre.money(int(run.silver)), Pre.cart_weight(run), Pre.capacity(run)], 17, UI.INK_SOFT))
 	body.add_child(head)
 	body.add_child(UI.para(s.desc, 16))
+	preload("res://scripts/ui/first_steps_card.gd").shop(body)
 	body.add_child(UI.sep())
 	if id == "rice_shop":
 		PrepWork.add_row(body, id)

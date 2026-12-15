@@ -17,6 +17,9 @@ const RiceStory = preload("res://scripts/ui/dialogs/rice_story.gd")
 const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const Marks = preload("res://scripts/ui/travel_marks.gd")
 const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
+const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
+var _guide_line: Label
+var _guide_minute := -1
 
 ## 这个界面上弹的窗用夜色（main.gd 看这个）
 var dark_ui := true
@@ -108,6 +111,9 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_budget_label):
 		_budget_label.text = "距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])]
 	if is_instance_valid(_return_button): _return_button.disabled = Post.is_busy(Game.run)
+	if is_instance_valid(_guide_line) and _guide_minute != int(Game.run.t):
+		_guide_minute = int(Game.run.t)
+		_guide_line.text = FirstSteps.Guide.field_hint(Game.run)
 	if is_instance_valid(_resume_button): _resume_button.visible = Game.speed == 0
 	if is_instance_valid(_work_label):
 		_work_label.visible = Post.is_busy(Game.run)
@@ -868,8 +874,15 @@ func build_hud() -> void:
 	_resume_button.visible = Game.speed == 0
 	readings.add_child(_resume_button)
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
+	if FirstSteps.showing():
+		_guide_line = UI.wrap_line(FirstSteps.Guide.field_hint(run), 16, UI.INK, 224)
+		_guide_line.name = "FirstFieldHint"
+		corner_panel(_guide_line, Control.PRESET_CENTER_RIGHT)
 	corner_panel(UI.log_lines(ex.notes, 4, 15, 560), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
-	var help := UI.label("WASD 走动 · %s 翻找 / 查看 / 回家 · 右键拖动转视角" % InputCfg.first_key_name("interact"), 15, Color(UI.PAPER_LIGHT, 0.95))
+	var movement := PackedStringArray()
+	for action in ["move_up", "move_left", "move_down", "move_right"]:
+		movement.append(InputCfg.first_key_name(action))
+	var help := UI.label("%s 走动 · %s 翻找 / 查看 / 回家 · 右键拖动转视角" % ["".join(movement), InputCfg.first_key_name("interact")], 15, Color(UI.PAPER_LIGHT, 0.95))
 	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	help.add_theme_constant_override("outline_size", 4)
 	hud.add_child(help)

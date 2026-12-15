@@ -1,0 +1,118 @@
+extends RefCounted
+## 面板只负责指路。采购、走路、开工和入夜仍由各场景的正常入口处理。
+
+const Guide = preload("res://scripts/core/first_steps.gd")
+const UI = preload("res://scripts/ui/ui_kit.gd")
+const Hud = preload("res://scripts/ui/hud_kit.gd")
+const Pre = preload("res://scripts/core/pre.gd")
+const Data = preload("res://scripts/core/data.gd")
+
+
+static func showing() -> bool:
+	return Guide.available(Game.run) and not Game.meta.get("hide_first_steps", false)
+
+
+static func toggle() -> void:
+	Game.meta.hide_first_steps = not Game.meta.get("hide_first_steps", false)
+	Game.save_meta()
+	Game.changed.emit()
+
+
+static func journal_entry(parent: Container) -> void:
+	if Guide.available(Game.run):
+		var label := "收起新手指引" if showing() else "重新显示新手指引"
+		var b := UI.button(label, toggle)
+		b.name = "ToggleFirstSteps"
+		parent.add_child(UI.expand(b))
+
+
+static func city(hud: Control, travel: Callable) -> void:
+	if not showing(): return
+	var run := Game.run
+	var step := Guide.prep(run)
+	if step.is_empty(): return
+	var box := UI.vbox(7)
+	var head := UI.hbox(8)
+	head.add_child(UI.heading("三日备荒", 22, UI.CINNABAR))
+	head.add_child(UI.spacer())
+	head.add_child(UI.button("收起指引", toggle, false, "在劫余录的「今世」页能重新显示。"))
+	box.add_child(head)
+	box.add_child(UI.wrap_line(step.hint, 17, UI.INK, 278))
+	box.add_child(UI.sep())
+	var grid := UI.grid(2, 6, 3)
+	for row in Guide.supplies(run):
+		var done := int(row.have) >= int(row.need)
+		var label := "%s  %s %d/%d" % ["✓" if done else "○", row.name, row.have, row.need]
+		grid.add_child(UI.expand(UI.label(label, 16, UI.JADE if done else UI.INK_SOFT)))
+	box.add_child(grid)
+	var suffix := ""
+	if step.id in Data.table("shops") or step.id == "home":
+		suffix = " · %d 时辰" % Pre.travel_cost(run, step.id) if step.id != run.loc else " · 已在此处"
+	var b := UI.seal_button(step.label + suffix, travel.bind(step.id))
+	b.name = "FirstStepsAction"
+	b.set_meta("first_step", step.id)
+	box.add_child(b)
+	var p := UI.panel(box, Color(UI.PAPER_LIGHT, 0.94))
+	p.name = "FirstStepsCard"
+	hud.add_child(p)
+	Hud.pin(p, Control.PRESET_CENTER_RIGHT, 14)
+
+
+static func shop(body: VBoxContainer) -> void:
+	if not showing(): return
+	var offer := Guide.offer_here(Game.run)
+	if offer.is_empty(): return
+	var row := UI.hbox(8)
+	row.add_child(UI.label("备荒起步", 16, UI.JADE))
+	var weight := float(Data.item(offer.item).weight) * int(offer.count)
+	var caption := "添%s ×%d　共 %s · %.1f 斤" % [Data.item_name(offer.item), offer.count, Pre.money(offer.price), weight]
+	var buy := UI.button(caption, _buy.bind(offer))
+	buy.name = "FirstStepsBuy"
+	row.add_child(buy)
+	row.add_child(UI.label("也可按下方价目自选", 15, UI.INK_SOFT))
+	body.add_child(row)
+
+
+static func _buy(offer: Dictionary) -> void:
+	if Game.act(Guide.buy_offer.bind(Game.run, offer)) == "":
+		Sfx.play("coins")
+		Game.toast.emit("%s ×%d 已上车。回家卸进仓里，或直接去下一家。" % [Data.item_name(offer.item), offer.count])
+
+
+static func yard(parent: Container, action: Callable) -> Dictionary:
+	if not showing(): return {}
+	var box := UI.vbox(4)
+	var head := UI.hbox(6)
+	head.add_child(Hud.title("初入宅院", 18, Hud.GOLD))
+	head.add_child(UI.spacer())
+	var b := Hud.primary("", action, false, "", 14)
+	b.name = "FirstStepsAction"
+	head.add_child(b)
+	head.add_child(Hud.button("收起", toggle, false, "可从劫余录「今世」重新显示。", 13))
+	box.add_child(head)
+	var line := Hud.text("", 15)
+	line.custom_minimum_size.x = 344
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(line)
+	var card := Hud.panel(box)
+	card.name = "FirstStepsCard"
+	parent.add_child(card)
+	return {"card": card, "button": b, "line": line, "minute": -1}
+
+
+static func update(card: Dictionary) -> void:
+	if card.is_empty(): return
+	var minute := int(Game.run.t)
+	if card.minute == minute and card.get("placing", "") == Game.placing and card.get("speed") == Game.speed: return
+	card.minute = minute
+	card["speed"] = Game.speed
+	card["placing"] = Game.placing
+	var step := Guide.yard(Game.run)
+	card.card.visible = not step.is_empty() and Game.placing == ""
+	if step.is_empty(): return
+	card.line.text = step.hint
+	if step.id == "" and Game.speed == 0:
+		card.line.text = "已暂停。按 %s 继续，做完才有收成。" % Guide.InputCfg.first_key_name("speed_pause")
+	card.button.text = step.label
+	card.button.disabled = step.id == ""
+	card.button.set_meta("first_step", step.id)
