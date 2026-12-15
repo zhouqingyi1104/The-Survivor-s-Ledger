@@ -330,8 +330,11 @@ func run_flow() -> void:
 	Game.act(_kill)
 	await _frames()
 	check(Game.screen == "dead", "没进生死簿界面")
+	Game.speed = 3
 	await press("翻回去")
 	check(Game.screen == "post" and int(Game.run.pday) == 1, "翻回昨日失败：第 %d 日" % int(Game.run.pday))
+	check(Game.speed == 0, "翻回清晨仍沿用上一晚的快进")
+	screen()._tick_time(1.0)
 	check(Post.day_minute(Game.run) == 0, "翻回后不在清晨")
 	check(int(Game.run.attrs.hp_max) == 90, "寿元没折损")
 
@@ -339,8 +342,16 @@ func run_flow() -> void:
 	Game.act(_kill)
 	await _frames()
 	await press("合上")
+	check(Game.screen == "dead" and not Game.run.is_empty() and main.has_modal("confirm"), "合卷必须先确认")
+	var pending := Game.run.duplicate(true)
+	var before_deaths := int(Game.meta.deaths)
+	await press("再想想")
+	check(Game.screen == "dead" and not main.has_modal("confirm") and pending == Game.run and int(Game.meta.deaths) == before_deaths, "取消合卷不应结算或改动旧卷")
+	await press("合上")
+	await press("确认结算并合卷")
 	check(Game.screen == "title" and Game.run.is_empty(), "合上此录失败")
 	check(int(Game.meta.deaths) >= 1, "死亡次数没记上")
+	check(int(Game.meta.deaths) == before_deaths + 1, "合卷只能算一次死亡")
 
 	# ---- 开局模式：守到死 / 每日一局 ----
 	# 界面只置 Game.pending_*，很容易忘了往下传给 new_game，所以这里真开一局验一次。

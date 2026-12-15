@@ -268,11 +268,13 @@ func _scenario_existing_temporary_files() -> void:
 func _scenario_single_notification() -> void:
 	for retry in [false, true]:
 		_prepare()
+		Game.speed = 3
 		if retry:
 			_block_tmp(Game.save_path)
 			Game.rewind()
 			_unblock_tmp(Game.save_path)
 			check(Game._rewind_pending(), "通知恢复夹具未保留事务")
+			check(Game.speed == 3, "事务失败时不应提前改动时钟")
 		var counts := {"screen": 0, "changed": 0}
 		var on_screen := func(_target: String): counts.screen += 1
 		var on_changed := func(): counts.changed += 1
@@ -283,4 +285,11 @@ func _scenario_single_notification() -> void:
 		Game.changed.disconnect(on_changed)
 		var name := "恢复成功" if retry else "普通成功"
 		check(Game.run.phase == "post" and not Game._rewind_pending(), name + ": 未完成回溯")
+		check(Game.speed == 0, name + ": 昨日应在暂停中打开")
 		check(int(counts.screen) == 1 and int(counts.changed) == 1, name + ": 应仅切换和通知一次")
+	_prepare()
+	Game.speed = 3
+	Game.no_save = true
+	Game.rewind()
+	check(Game.run.phase == "post" and Game.speed == 0, "本地演示回溯也要等玩家继续")
+	Game.no_save = false

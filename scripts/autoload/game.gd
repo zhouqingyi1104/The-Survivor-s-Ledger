@@ -384,6 +384,8 @@ func rewind() -> void:
 		run = back
 		snapshots = candidate_snaps
 		meta = candidate_meta
+		# 回到卯时后等玩家重新动身，别带着死前的快进越过清晨。
+		speed = 0
 		_after()
 		return
 	_commit_life_change({"run": back, "snapshots": candidate_snaps}, candidate_meta, _recovering_backup)
@@ -516,6 +518,7 @@ func _ensure_rewind_resolved(apply_to_screen := true) -> bool:
 		run = Data.normalize(data.run)
 		snapshots = Data.normalize(data.snapshots)
 		_recovering_backup = false
+		if not replace_old: speed = 0
 		go(_screen_for_phase())
 		changed.emit()
 	if replace_old or not run.is_empty():
