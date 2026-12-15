@@ -3,6 +3,7 @@ extends RefCounted
 ## 每翻一处就涨"阳气外泄"（原版的暴露值），涨满被尸群发现；地点会被搜空、会沦陷。
 
 const Data = preload("res://scripts/core/data.gd")
+const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
@@ -55,7 +56,7 @@ static func point_block(run: Dictionary, pid: String) -> String:
 	if run.pday < int(p.get("unlock_day", 0)):
 		return "第 %d 日后才打听到这里" % p.unlock_day
 	var side_trip := not SideCases.at_site(run, pid).is_empty()
-	if p.has("fall_day") and run.pday >= int(p.fall_day) and not side_trip:
+	if p.has("fall_day") and run.pday >= int(p.fall_day) and not side_trip and Atlas.access(run, pid) == "":
 		return "已沦陷，尸群占了这里"
 	var until := int(run.points.get(pid, {}).get("looted_until", 0))
 	if until > run.pday and not side_trip:
@@ -69,12 +70,13 @@ static func investigation_only(run: Dictionary, pid: String) -> bool:
 	var place: Dictionary = Data.table("map_points").get(pid, {})
 	if place.is_empty(): return false
 	var side_trip := not SideCases.at_site(run, pid).is_empty()
-	if place.has("fall_day") and int(run.pday) >= int(place.fall_day):
+	if place.has("fall_day") and int(run.pday) >= int(place.fall_day) and Atlas.access(run, pid) == "":
 		return side_trip
 	return int(run.points.get(pid, {}).get("looted_until", 0)) > int(run.pday) and (side_trip or not Mainline.objective(run, pid).is_empty())
 
 
 static func fall_warning(run: Dictionary, pid: String) -> String:
+	if Atlas.access(run, pid) == "open": return ""
 	var p: Dictionary = Data.table("map_points")[pid]
 	if p.has("fall_day"):
 		var left := int(p.fall_day) - int(run.pday)
@@ -84,7 +86,7 @@ static func fall_warning(run: Dictionary, pid: String) -> String:
 
 
 static func carry(run: Dictionary) -> float:
-	return float(State.role(run).carry)
+	return Atlas.carry(run)
 
 
 ## 开始外出：花掉一个时段。由 Post.act_explore 调用（它负责时段推进）。
@@ -130,6 +132,7 @@ static func _exposure_amount(run: Dictionary, pid: String, roll: int) -> int:
 	var p: Dictionary = Data.table("map_points")[pid]
 	var reduction := 8 if run.get("explore", {}).get("point", "") == pid and run.get("explore", {}).get("site_ward", false) else 0
 	if run.get("explore", {}).get("point", "") == pid and run.get("explore", {}).get("journey_quiet", false): reduction += 16
+	if Atlas.branch(run, "ferry") == "labor": reduction += 4
 	return maxi(0, maxi(3, int(round(float(int(p.danger) * 8 + roll) * _exposure_multiplier(run)))) - reduction)
 
 

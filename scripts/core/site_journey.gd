@@ -1,6 +1,7 @@
 extends RefCounted
 ## 每次到访的可选现场调查。阶段成果只属于本次现场，不与主线目标相互锁定。
 const Data = preload("res://scripts/core/data.gd")
+const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 const Trails = preload("res://scripts/core/supply_trails.gd")
@@ -135,6 +136,9 @@ static func settle(run: Dictionary, stage_id: String, c: Dictionary) -> Dictiona
 		if str(stage.id) == stage_id and stage.obstacle:
 			message += " 障碍已清除。" if str(c.id) == "careful" else " 障碍仍在，需绕行。"
 			break
+	var sign_text := Atlas.sign(run, stage_id)
+	if sign_text != "" and c.id in ["quick", "careful"] and int(ex.exposure) < 100:
+		message += " 勘记 · %s。平安返家才记进街图。" % sign_text
 	ex.notes.append(message)
 	Trails.discover(run, stage_id)
 	return {"text": message}
@@ -152,7 +156,7 @@ static func transfer(run: Dictionary, stage_id: String, item: String, amount: in
 	if qty <= 0: return 0
 	if take:
 		var w := float(Data.item(item).get("weight", 0))
-		if w > 0: qty = mini(qty, maxi(0, int(floor((float(State.role(run).carry) - Inv.weight(ex.bag)) / w))))
+		if w > 0: qty = mini(qty, maxi(0, int(floor((Atlas.carry(run) - Inv.weight(ex.bag)) / w))))
 	if qty <= 0: return 0
 	Inv.add(source, item, -qty)
 	Inv.add(dest, item, qty)

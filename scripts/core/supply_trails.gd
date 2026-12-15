@@ -1,6 +1,7 @@
 extends RefCounted
 ## 三路旧运单。第一站的去留与第二站剩下的物资都随本世存档。
 const Data = preload("res://scripts/core/data.gd")
+const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 
@@ -63,14 +64,14 @@ static func map_note(run: Dictionary, pid: String) -> String:
 		if status == "found" and pid == source: return "%s尚未定夺，可再查原处。" % trail.name
 		if status not in ["marked", "open"] or pid != trail.dest: continue
 		var fall_day := int(Data.table("map_points")[pid].get("fall_day", 0))
-		if fall_day > 0 and int(run.pday) >= fall_day: return "%s留在%s，地点已沦陷。" % [trail.name, trail.landmark]
+		if fall_day > 0 and int(run.pday) >= fall_day and Atlas.access(run, pid) == "": return "%s留在%s，地点已沦陷。" % [trail.name, trail.landmark]
 		return "%s在%s%s。" % [trail.name, trail.landmark, "，箱中还有" + Data.describe_items(rec.remaining) if status == "open" else "，寻到记号便能取物"]
 	return ""
 
 
 static func room_left(run: Dictionary, item: String) -> int:
 	var weight := float(Data.item(item).weight)
-	return maxi(0, floori((float(State.role(run).carry) - Inv.weight(run.explore.bag) + 0.00001) / weight))
+	return maxi(0, floori((Atlas.carry(run) - Inv.weight(run.explore.bag) + 0.00001) / weight))
 
 
 static func block(run: Dictionary, source: String, action: String) -> String:

@@ -142,6 +142,7 @@ static func _playable_run(value: Dictionary) -> bool:
 		if not chronicle.get("shifts", {}) is Dictionary: return false
 		if not chronicle.get("first_route", "") in ["", "hold", "ritual", "escape"]: return false
 	if not SideCases.valid_saved(value): return false
+	if not preload("res://scripts/core/atlas_save.gd").valid_saved(value): return false
 	if not WindowWatch.valid_saved(value): return false
 	if value.has("furniture") and not value.furniture is Array: return false
 	return true

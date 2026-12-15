@@ -42,7 +42,8 @@ static func _fill(body: VBoxContainer) -> void:
 			body.add_child(UI.label("第 %d 日回音　·　%s" % [last.day, last.title], 19, UI.JADE))
 			body.add_child(UI.para(str(last.result), 17))
 	var cases := Cases.list_cases(run)
-	if not pages.is_empty() or not cases.is_empty():
+	var show_atlas: bool = Post.Atlas.available(run) and Game.screen == "post" and not run.dawn_due and event.is_empty()
+	if not pages.is_empty() or not cases.is_empty() or show_atlas:
 		var row := UI.hbox(8)
 		if not pages.is_empty():
 			row.add_child(UI.expand(UI.button("翻看旧信（%d）" % pages.size(), _open_archive)))
@@ -52,6 +53,10 @@ static func _fill(body: VBoxContainer) -> void:
 			var b := UI.button(caption, Dialogs.street_cases)
 			b.set_meta("street_cases_entry", true)
 			row.add_child(UI.expand(b))
+		if show_atlas:
+			var atlas := UI.button("临川街图", Dialogs.street_atlas)
+			atlas.set_meta("atlas_entry",true)
+			row.add_child(UI.expand(atlas))
 		body.add_child(row)
 	for id in Story.SHIFTS:
 		if Story.unlocked(run, id) and run.get("phase") == "post" and not run.dawn_due:

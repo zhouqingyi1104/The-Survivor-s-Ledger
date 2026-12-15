@@ -20,6 +20,10 @@ const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 var _guide_line: Label
 var _guide_minute := -1
+var _street_targets := {}
+var _street_focus := ""
+var _street_pos := Vector3.INF
+var _street_yaw := INF
 
 ## 这个界面上弹的窗用夜色（main.gd 看这个）
 var dark_ui := true
@@ -142,6 +146,7 @@ func _process(delta: float) -> void:
 	player.cam_yaw = rig.yaw
 	var feature: String = "" if blocked else world.nearest_feature(player.global_position)
 	var journey: String = "" if blocked or feature != "" else world.nearest_journey(player.global_position)
+	if not _street_targets.is_empty() and not blocked: _directions(journey)
 	var near: int = -1 if blocked or feature != "" or journey != "" else world.nearest(player.global_position)
 	if near != _near or feature != _near_feature or journey != _near_journey or Post.is_busy(Game.run) or _work_hint:
 		_near = near
@@ -178,6 +183,7 @@ func _update_hint() -> void:
 		var done: bool = SiteJourney.state(Game.run).get("completed", {}).has(_near_journey)
 		_hint_label.text = "[%s] %s · %s" % [ek, "回看现场" if done else "查看现场行动", str(stage.get("title", "探索"))]
 		var source := SiteJourney.Trails.at_stage(Game.run, _near_journey)
+		if Post.Atlas.sign(Game.run,_near_journey) != "": _hint_label.text += " · 街图勘记"
 		if source != "": _hint_label.text += " · " + str(SiteJourney.Trails.TRAILS[source].name)
 	elif _near == -2:
 		_hint_label.text = "[%s] 回家（背着 %.1f 斤）" % [ek, Inv.weight(ex.bag)]
@@ -331,6 +337,10 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 	var completed: Dictionary = s.get("completed", {})
 	var contents := UI.vbox(6)
 	contents.add_child(UI.para(str(stage.text), 17))
+	var mark := Post.Atlas.sign(Game.run,id)
+	if mark != "":
+		var suffix := "已带上，平安回家才算。" if completed.has(id) else "细查让往后每趟少花 5 分，快取也能带回。"
+		contents.add_child(UI.para("街图勘记 · %s。%s" % [mark,suffix],16,UI.JADE))
 	_supply_trail_controls(contents, id)
 	if Post.rain_beam_here(Game.run, id): _rain_beam_controls(contents, id)
 	if not completed.has(id):
@@ -425,7 +435,9 @@ func _supply_trail_controls(contents: VBoxContainer, stage: String) -> void:
 			contents.add_child(UI.para(str(trail.clue), 16))
 			contents.add_child(UI.para("取舍只此一回。今日可得%s；留记耗去%s，下趟去%s可得%s。" % [Data.describe_items(trail.small), Data.describe_items(trail.cost), SiteJourney.Trails.destination(source), Data.describe_items(trail.goods)], 15, UI.GOLD))
 			var dest: Dictionary = Data.table("map_points")[trail.dest]
-			if dest.has("fall_day"):
+			if Post.Atlas.access(run, trail.dest) != "":
+				contents.add_child(UI.para("街坊能带你回这处旧址。仍要留意物资补齐的日子。",15,UI.JADE))
+			elif dest.has("fall_day"):
 				contents.add_child(UI.para("第 %d 日此地沦陷，记得在此前取回。" % int(dest.fall_day), 15))
 			elif dest.has("unlock_day"):
 				contents.add_child(UI.para("第 %d 日起可前往取回。" % int(dest.unlock_day), 15))
@@ -878,6 +890,8 @@ func build_hud() -> void:
 		_guide_line = UI.wrap_line(FirstSteps.Guide.field_hint(run), 16, UI.INK, 224)
 		_guide_line.name = "FirstFieldHint"
 		corner_panel(_guide_line, Control.PRESET_CENTER_RIGHT)
+	elif Post.Atlas.access(run,ex.point) == "survey" and not ex.get("only_investigate",false):
+		_street_signs(run)
 	corner_panel(UI.log_lines(ex.notes, 4, 15, 560), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
 	var movement := PackedStringArray()
 	for action in ["move_up", "move_left", "move_down", "move_right"]:
@@ -889,6 +903,42 @@ func build_hud() -> void:
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+func _street_signs(run: Dictionary) -> void:
+	_street_targets.clear()
+	_street_pos = Vector3.INF
+	var d: Dictionary = Post.Atlas.districts()[Post.Atlas.site_id(run.explore.point)]
+	var col := UI.vbox(5)
+	col.name = "FieldStreetMarks"
+	col.add_child(UI.heading("%s · 勘记" % d.title,18,UI.GOLD))
+	var completed: Dictionary = run.explore.get("journey",{}).get("completed",{})
+	for stage in SiteJourney.profile(run.explore.point).stages:
+		if not stage.id in d.signs: continue
+		var has_mark := Post.Atlas.sign(run,stage.id) == "" or completed.has(stage.id)
+		var label := UI.label(("✓ " if has_mark else "○ ") + stage.title,16,UI.JADE if has_mark else UI.INK)
+		col.add_child(label)
+		if not has_mark and not run.explore.caught:
+			_street_targets[stage.id] = {"node":label,"name":stage.title}
+	col.add_child(UI.wrap_line("被追上，本趟勘记就没了。" if run.explore.caught else "平安回院才记账，可分两趟。",15,UI.INK_SOFT,200))
+	corner_panel(col, Control.PRESET_CENTER_RIGHT)
+
+
+## 方位相对镜头，墙与锁住的门仍需自己绕行。角色站到可交互位置才显示按键。
+func _directions(near: String) -> void:
+	var here := player.global_position
+	if here.is_equal_approx(_street_pos) and _street_focus == near and is_equal_approx(_street_yaw,rig.yaw): return
+	_street_pos = here
+	_street_focus = near
+	_street_yaw = rig.yaw
+	for id in _street_targets:
+		var row: Dictionary = _street_targets[id]
+		if not world.journey_positions.has(id) or not is_instance_valid(row.node): continue
+		var delta: Vector3 = (world.journey_positions[id] - here).rotated(Vector3.UP,-rig.yaw)
+		var direction := Vector2(delta.x,delta.z)
+		var arrow: String = ["→","↘","↓","↙","←","↖","↑","↗"][posmod(roundi(direction.angle() * 4.0 / PI),8)]
+		var marker := "[%s]" % InputCfg.first_key_name("interact") if id == near else "%s %d" % [arrow,ceili(direction.length())]
+		row.node.text = "%s　%s" % [row.name,marker]
 
 
 ## 废墟里也可能碰上早上的事件。

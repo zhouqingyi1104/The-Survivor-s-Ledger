@@ -3,6 +3,42 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "reopening_campaign",
+      "entry": "tests/reopening_campaign.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[reopening_campaign\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "street_atlas_ui",
+      "entry": "tests/street_atlas_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 270,
+      "success_regex": "(?m)^\\[street_atlas_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "street_route",
+      "entry": "tests/street_route.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[street_route\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "street_atlas",
+      "entry": "tests/street_atlas.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[street_atlas\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "first_steps",
       "entry": "tests/first_steps.gd",
       "kind": "script",

@@ -31,6 +31,7 @@ const Crisis = preload("res://scripts/core/crisis.gd")
 const Npcs = preload("res://scripts/core/npc_autonomy.gd")
 const Mainline = preload("res://scripts/core/mainline.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
+const Atlas = preload("res://scripts/core/street_atlas.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
 const Cycle = preload("res://scripts/core/cycle_inquiry.gd")
@@ -859,6 +860,7 @@ static func _street_supplies(run: Dictionary) -> void:
 			neighbors.append("檐槽接下的清水")
 		if not neighbors.is_empty():
 			State.note(run, "这一趟还捎来了" + "、".join(neighbors) + "。")
+	if Atlas.branch(run, "market") == "stock": share.flatbread += 2
 	Inv.add_all(run.home, share)
 	State.note(run, "街坊从公灶分来%s，已送进自家储藏间。" % Data.describe_items(share))
 
@@ -928,6 +930,32 @@ static func street_shift(run: Dictionary, id: String) -> String:
 	var blocked_reason := street_shift_block(run, id)
 	if blocked_reason != "": return blocked_reason
 	ChronicleStory.begin_shift(run, id)
+	return ""
+
+
+static func atlas_block(run: Dictionary, minutes := 0, energy := 0) -> String:
+	var err := can_act(run, energy)
+	if err != "": return err
+	if not Atlas.available(run): return "还没到街坊约定的日子。"
+	if Floors.current(run) != "courtyard": return "先回宅院再叫街坊来。"
+	if in_night(run) or not run.fight.is_empty(): return "先应付街上的动静。"
+	if day_minute(run) >= DUSK_AT or day_minute(run) + minutes > DUSK_AT:
+		return "要在 18:00 前送完。换条短路，或明天再来。"
+	return ""
+
+
+static func register_street(run: Dictionary, id: String) -> String:
+	var err := atlas_block(run)
+	if err != "": return err
+	return Atlas.register(run, id)
+
+
+static func send_street(run: Dictionary, id: String, index: int, method: String, path: Array) -> String:
+	var offer := Atlas.check_route(run, id, index, method, path)
+	if offer.reason != "": return offer.reason
+	var err := atlas_block(run, offer.minutes, offer.energy)
+	if err != "": return err
+	Atlas.begin(run, id, index, method, path, offer)
 	return ""
 
 
@@ -1120,6 +1148,8 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 
 
 static func _cancel_work(run: Dictionary) -> void:
+	if run.busy.get("kind") == "street_run":
+		Atlas.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "garden" and run.busy.get("data", {}).get("watered", false):
 		Inv.add(run.home, "water", 1)
 	run.busy = {}
@@ -1157,6 +1187,7 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 				run.erase("neighbor_travel")
 				State.note(run, "返程走完，回到宅院。")
 				SideCases.finish_return(run, data)
+				Atlas.finish_return(run, data)
 			else:
 				State.note(run, "已抵达，可以开始搜寻。")
 		"neighbor_wall":
@@ -1178,6 +1209,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			SideCases.finish_search(run, data)
 		"case_work":
 			SideCases.finish_work(run, data)
+		"street_run":
+			Atlas.finish(run, data)
 		"cycle_inquiry":
 			var result := Cycle.complete(run, data)
 			if result != "": Director.note_choice(run, "轮回调查 · 工作完成", result)
@@ -1189,6 +1222,7 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			if result != "": Director.note_choice(run, "主线行动完成", result)
 			if str(data.get("action", "")).begins_with("return_"):
 				SideCases.finish_return(run, data)
+				Atlas.finish_return(run, data)
 		"crisis":
 			var result := Crisis.complete(run, data)
 			if result != "": Director.note_choice(run, "危机行动完成", result)
@@ -1220,6 +1254,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 		"repair":
 			var part: Dictionary = run[data.target]
 			var amount := 35 + 5 * State.prof_level(run, "build")
+			if Atlas.branch(run, "kiln") == "stock": amount += 12
+			amount = mini(amount, int(part.max) - int(part.cur))
 			part.cur = mini(int(part.max), int(part.cur) + amount)
 			State.add_xp(run, "build", 2)
 			var label := "门" if data.target == "door" else ("窗" if data.target == "window" else "院墙")
@@ -1261,6 +1297,9 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.note(run, "%s，得%s。" % [c.name, Data.describe_items(c.out)])
 		"rest":
 			State.add_attr(run, "mood", 4)
+			match Atlas.branch(run, "ward"):
+				"stock": State.add_attr(run, "hp", 6)
+				"labor": State.add_attr(run, "energy", 12)
 			State.note(run, "小憩醒来，精神好些了。")
 		"water":
 			var blocked_well := Crisis.well_block(run)
@@ -1269,6 +1308,7 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 				State.note(run, blocked_well + "这次没有打到水；修复后仍可重新打水。")
 				return
 			var n := 2 + (1 if State.has_facility(run, "water_vat") else 0)
+			if Atlas.branch(run, "waterline") == "stock": n += 1
 			var frozen := int(State.weather(run).cold) >= 25
 			if frozen:
 				n = maxi(1, n - 1)
@@ -1356,6 +1396,7 @@ static func fuel_plan(run: Dictionary, units: int) -> Dictionary:
 static func cook_servings(run: Dictionary, recipe_id: String) -> int:
 	var r: Dictionary = Data.table("recipes")[recipe_id]
 	var n := int(r.out)
+	if recipe_id == "congee" and Atlas.branch(run, "waterline") == "labor": n += 1
 	if State.has_facility(run, "stove"):
 		n += 1
 	if State.has_talent(run, "paoding"):
@@ -2088,11 +2129,13 @@ static func finish_explore(run: Dictionary) -> Dictionary:
 		var detail: bool = field_state.get("case_detail", false)
 		if Mainline.begin_return(run, field_state):
 			if cargo != "": run.busy.data.merge({"case_cargo": cargo, "case_detail": detail, "point": field_state.point}, true)
+			Atlas.pack_return(run, field_state, run.busy.data)
 			return summary
 		run["neighbor_travel"] = true
 		run.busy = {"kind": "travel", "label": "返家赶路", "start": int(run.t),
 			"end": int(run.t) + int(ACTIONS.travel[1]), "data": {"direction": "return", "point": str(field_state.point)}}
 		if cargo != "": run.busy.data.merge({"case_cargo": cargo, "case_detail": detail})
+		Atlas.pack_return(run, field_state, run.busy.data)
 		advance(run, int(ACTIONS.travel[1]))
 		Neighbor.poll(run)
 	return summary

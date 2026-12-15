@@ -94,6 +94,14 @@ func _ready() -> void:
 	main._expire_toast("守卫已就位", null)
 	Game.toast.emit("守卫已就位")
 	check(toasts.get_child_count() == 1 and (recovered.get_child(0) as Label).text == "守卫已就位 ×2", "旧节点清理回调误清除了新提示索引")
+	Game.toast.emit("勘记 · 对一对供碗下的水痕。平安回院才记入街图，路上还剩一个时辰，门槛前有人等我。".repeat(2))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var long_entry: PanelContainer = toasts.get_child(1)
+	var screen := get_viewport().get_visible_rect()
+	check(screen.encloses(long_entry.get_global_rect()), "长提示超出视口")
+	check(absf(long_entry.get_global_rect().get_center().x - screen.get_center().x) < 2.0, "提示须居中")
+	check((long_entry.get_child(0) as Label).get_line_count() >= 2, "过长提示须换行")
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

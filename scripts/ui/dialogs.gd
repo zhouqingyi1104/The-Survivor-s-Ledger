@@ -111,6 +111,10 @@ func street_cases() -> void:
 	Casebook.open()
 
 
+func street_atlas() -> void:
+	preload("res://scripts/ui/dialogs/street_atlas.gd").open()
+
+
 ## 劫余录里的两处延后回调还要一个节点实例，所以这两个壳留在 Dialogs 上，内容在 Journal 里。
 func _journal_log_to_bottom() -> void:
 	Journal._journal_log_to_bottom()
@@ -679,8 +683,8 @@ func _agenda_go(idx: int) -> void:
 
 # ---------- 外出 ----------
 
-func explore_pick() -> void:
-	UI.open_modal("explore_pick", "出门去哪？", _explore_pick.bind({"provision": ""}), true, 900)
+func explore_pick(preferred := "") -> void:
+	UI.open_modal("explore_pick", "出门去哪？", _explore_pick.bind({"provision": "", "preferred": preferred}), true, 900)
 
 
 func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
@@ -709,6 +713,10 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 	body.add_child(supplies)
 	var v := UI.vbox(8)
 	var visible := Explore.visible_points(run)
+	var preferred := str(selection.get("preferred", ""))
+	if preferred in visible:
+		visible.erase(preferred)
+		visible.push_front(preferred)
 	if not "taoist_temple" in visible: visible.append("taoist_temple")
 	for pid in visible:
 		var p: Dictionary = Data.table("map_points")[pid]
@@ -734,6 +742,14 @@ func _explore_pick(body: VBoxContainer, selection: Dictionary) -> void:
 		if not case_file.is_empty():
 			info.add_child(UI.para("%s等你同行 · %s" % [case_file.person, case_file.route.spot], 16, UI.JADE))
 		var investigation_only := Explore.investigation_only(run, pid)
+		var access := Post.Atlas.access(run, pid)
+		if access == "survey" and not investigation_only:
+			var names := []
+			for stage in SiteJourney.profile(pid).stages:
+				if stage.id in Post.Atlas.districts()[Post.Atlas.site_id(pid)].signs: names.append(stage.title)
+			info.add_child(UI.para("街图勘路 · " + "、".join(names) + "。安全回院才算。",16,UI.JADE))
+		elif access == "open":
+			head.add_child(UI.tag("街坊重开",UI.JADE))
 		if not investigation_only:
 			var journey: Dictionary = SiteJourney.profile(str(pid))
 			var grades := {"easy": "简单", "medium": "中等", "hard": "困难"}

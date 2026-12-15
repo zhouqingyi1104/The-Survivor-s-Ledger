@@ -40,6 +40,7 @@ static func _page(title: String, place: String, note: String, next := "") -> Dic
 
 
 static func _fallen(run: Dictionary, place: String) -> bool:
+	if preload("res://scripts/core/street_atlas.gd").access(run, place) != "": return false
 	var visit = run.get("explore", {})
 	if visit is Dictionary and visit.get("point") == place:
 		return false

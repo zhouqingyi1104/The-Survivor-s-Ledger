@@ -1337,7 +1337,7 @@ func _sync_chronicle_guest(run: Dictionary) -> void:
 	var letter := {}
 	if _floor == "courtyard" and Chronicle.enabled(run) and not Post.is_night(run) and run.get("fight", {}).is_empty():
 		letter = Chronicle.current_event(run)
-		if run.get("busy", {}).get("kind") == "case_work" and str(letter.get("person", "")).get_slice("、", 0) == run.busy.data.get("person"):
+		if str(letter.get("person", "")).get_slice("、", 0) == Post.Atlas.partner(run.get("busy", {})).get("person"):
 			letter = {}
 	var visitor: ChronicleVisitor = spot_nodes.get(ChronicleVisitor.SPOT)
 	if visitor != null:
@@ -1354,7 +1354,7 @@ func _sync_chronicle_guest(run: Dictionary) -> void:
 
 func _sync_case_work(run: Dictionary) -> void:
 	var busy: Dictionary = run.get("busy", {})
-	var work: Dictionary = busy.get("data", {}) if busy.get("kind") == "case_work" else {}
+	var work := Post.Atlas.partner(busy)
 	var key := ""
 	if ChronicleVisitor.PEOPLE.has(work.get("person", "")) and CaseScene.ANIMATIONS.has(work.get("prop", "")):
 		key = "%s/%s" % [work.id, work.choice]

@@ -149,6 +149,7 @@ func _ready() -> void:
 	add_child(_modal_layer)
 	_toasts = UI.vbox(6)
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toasts.position.y = 18
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toasts)
@@ -349,6 +350,12 @@ func show_toast(text: String) -> void:
 	else:
 		entry = ToastEntry.new()
 		entry.label = UI.label(text, 18, UI.PAPER_LIGHT)
+		var max_w := minf(get_viewport_rect().size.x - 96.0, 710.0)
+		if entry.label.get_minimum_size().x > max_w - 48.0:
+			entry.label.custom_minimum_size.x = max_w
+			entry.label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		entry.label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		entry.label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		entry.panel = UI.panel(entry.label, Color(UI.INK, 0.88))
 		entry.panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_toasts.add_child(entry.panel)

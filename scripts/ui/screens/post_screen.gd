@@ -52,6 +52,7 @@ const WORK_SOUNDS := {
 	"cook": ["pot", "knife", 0.45], "garden": ["dig", "dig", 0.5], "build": ["chop", "hammer", 0.32],
 	"repair": ["creak", "hammer", 0.32], "neighbor_wall": ["creak", "hammer", 0.32], "read": ["book", "book", 1.2], "craft": ["book_place", "cloth", 0.8],
 	"water": ["water_draw", "", 0.0], "rest": ["cloth", "", 0.0], "travel": ["door_open", "", 0.0],
+	"street_run": ["book_place", "cloth", 1.1],
 }
 
 ## 这个界面上弹的窗用夜色（main.gd 看这个）
@@ -169,6 +170,8 @@ func sync_world() -> void:
 				spot = "broken_window"
 			elif job.get("kind") == "window_guard":
 				spot = "gate" if Game.run.window_watch.side == "gate" else "broken_window"
+			elif job.get("kind") in ["case_work","street_run"]:
+				spot = "case_work"
 			if spot != "":
 				var info := _spot_info(spot)
 				if not info.is_empty():
@@ -176,6 +179,7 @@ func sync_world() -> void:
 					player.position = info.stand
 					player.figure.face(info.get("focus", info.tag) - info.stand)
 					rig.snap()
+		_sync_work_animation(Game.run)
 		var fight: Dictionary = Game.run.get("fight", {})
 		_sync_player_battle(fight)
 		world.show_fight(fight)
@@ -539,16 +543,22 @@ func _scene_audio(run: Dictionary) -> void:
 
 
 ## 忙的时候手上有动作；睡觉、小憩时人躺到床榻上。
+## 抵达回调在物理帧里执行。开工时让玩家和合办人一起切动作，不等下一次渲染帧。
+func _sync_work_animation(run: Dictionary) -> void:
+	var fig: Node3D = player.figure
+	fig.working = Post.is_busy(run) and not run.sleeping and run.busy.kind != "rest"
+	if fig.working:
+		fig.work_anim = WORK_ANIMS.get(run.busy.kind, "Interact")
+		if run.busy.kind in ["case_work","street_run"]:
+			fig.work_anim = preload("res://scripts/world/side_case_scene.gd").ANIMATIONS.get(Post.Atlas.partner(run.busy).get("prop", ""), "Interact")
+		elif run.busy.kind == "chore":
+			fig.work_anim = CHORE_ANIMS.get(run.busy.data.get("id", ""), "Interact")
+
+
 func _update_pose(run: Dictionary) -> void:
 	var fig: Node3D = player.figure
 	var resting: bool = run.sleeping or (Post.is_busy(run) and run.busy.kind == "rest")
-	fig.working = Post.is_busy(run) and not resting
-	if fig.working:
-		fig.work_anim = WORK_ANIMS.get(run.busy.kind, "Interact")
-		if run.busy.kind == "case_work":
-			fig.work_anim = preload("res://scripts/world/side_case_scene.gd").ANIMATIONS.get(run.busy.get("data", {}).get("prop", ""), "Interact")
-		elif run.busy.kind == "chore":
-			fig.work_anim = CHORE_ANIMS.get(run.busy.data.get("id", ""), "Interact")
+	_sync_work_animation(run)
 	if not resting:
 		if fig.lying:
 			fig.lying = false
@@ -1195,6 +1205,8 @@ func _on_arrived() -> void:
 	player.face_point(info.get("focus", info.tag))
 	_conversation_spot = spot if TALK_PANELS.has(spot) else ""
 	cb.call()
+	if is_inside_tree() and Game.screen == "post" and Game.run.get("phase") == "post":
+		_sync_work_animation(Game.run)
 
 
 func conversation_panel(key: String) -> bool:
@@ -1852,6 +1864,21 @@ func _center_bottom(run: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_live["guide"] = FirstSteps.yard(v, _follow_guide)
+	if Post.Atlas.available(run) and Floors.current(run) == "courtyard":
+		var id := preload("res://scripts/ui/dialogs/street_atlas.gd").selected(run)
+		var district: Dictionary = Post.Atlas.districts()[id]
+		var lead := "临川街图"
+		match Post.Atlas.phase(run,id):
+			"offer": lead += " · %s邀你探路" % district.person
+			"survey": lead += " · 去%s勘路" % Data.table("map_points")[district.site].name
+			"route": lead += " · %s等你画路" % district.title
+			"later": lead += " · 第 %d 日再送" % district.jobs[Post.Atlas.routes(run,id).size()].day
+			"complete": lead += " · 看街坊回音"
+			"letter": lead += " · 等你回信"
+		var atlas := Hud.button(lead,Dialogs.street_atlas,false,"开街巷、画送货路，出力和出货能换来不同帮手。",15)
+		atlas.name = "StreetAtlasEntry"
+		v.add_child(atlas)
+		_live["atlas"] = atlas
 	if not run.wish.is_empty():
 		var wish: Dictionary = Data.table("wishes")[run.wish.id]
 		var t := Hud.text(("【心愿·已了】" if run.wish.done else "【心愿】") + wish.text, 16, Hud.GREEN if run.wish.done else Color("#f0c674"), true)
@@ -1896,6 +1923,8 @@ func _update_live() -> void:
 	if _live.is_empty() or run.phase != "post":
 		return
 	FirstSteps.update(_live.get("guide", {}))
+	if _live.has("atlas"):
+		_live.atlas.visible = Game.placing == "" and not _night_hud(run) and not run.sleeping and not Post.is_busy(run)
 	if _live.has("guard_hint"):
 		_update_fight_hint(run.fight)
 	# 挪位时露出左侧地面；确认或取消后恢复日常卡片。

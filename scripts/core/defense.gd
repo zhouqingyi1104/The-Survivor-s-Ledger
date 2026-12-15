@@ -8,6 +8,7 @@ extends RefCounted
 ## 玩家在轮与轮之间修缮、布守具、贴符，或者提刀出门迎战（`sortie`）。
 
 const Data = preload("res://scripts/core/data.gd")
+const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
@@ -270,6 +271,12 @@ static func surface_power(run: Dictionary, sid: String, wave := {}) -> Dictionar
 	if State.has_facility(run, "watchtower"):
 		extra += 2
 		lines.append(["望楼", 2])
+	if sid == "wall" and Atlas.branch(run, "kiln") == "labor":
+		extra += 4
+		lines.append(["垒墙班", 4])
+	if sid in ["gate", "window"] and Atlas.branch(run, "market") == "labor":
+		extra += 2
+		lines.append(["巡街班", 2])
 	if State.is_role(run, "watchman"):
 		extra += 2
 		lines.append(["夜行", 2])

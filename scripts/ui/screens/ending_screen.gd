@@ -75,6 +75,11 @@ func build() -> void:
 	tail.alignment = BoxContainer.ALIGNMENT_CENTER
 	if run.get("hundred_days") is Dictionary:
 		tail.add_child(UI.button("翻看街坊旧信", Dialogs.chronicle))
+		var atlas := preload("res://scripts/core/street_atlas.gd").tally(run)
+		if atlas.routes > 0:
+			var album := UI.button("重开 %d 街 · 回音" % atlas.open,preload("res://scripts/ui/dialogs/street_atlas.gd").history)
+			album.set_meta("street_history",true)
+			tail.add_child(album)
 		var settled := preload("res://scripts/core/side_cases.gd").list_cases(run).filter(func(entry): return entry.stage == "done")
 		if not settled.is_empty():
 			var latest: Dictionary = settled.back()
