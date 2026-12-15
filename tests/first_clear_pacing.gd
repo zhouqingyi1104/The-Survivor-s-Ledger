@@ -1,0 +1,613 @@
+extends "res://tests/reopening_campaign.gd"
+## 用日程、可达门洞、供需和玩家相同的规则，按天推进百日卷。
+## 脚本知道解谜答案，路径耗时按距离估算。真人的思考、阅读和失误在工具端另算。
+const Kitchen = preload("res://scripts/core/street_kitchen.gd")
+const Table = preload("res://scripts/core/meal_table.gd")
+const Patrol = Post.Patrol
+const Walker = preload("res://tests/support/fog_walker.gd")
+const NightTest = preload("res://scripts/core/night_preview.gd")
+const DayWork = preload("res://scripts/core/day_work.gd")
+const Guide = preload("res://scripts/core/first_steps.gd")
+const Found = preload("res://scripts/core/found_goods.gd")
+const ORDERS := ["water_vat","door_bar","window_board","stove"]
+const Outings = preload("res://scripts/core/outings.gd")
+const Locks = preload("res://tests/gate_slips.gd")
+const Positions = preload("res://scripts/world/ruin_positions.gd")
+const Layout = preload("res://scripts/world/ruin_layout.gd")
+const Lights = preload("res://scripts/core/night_lights.gd")
+
+var fog := {}
+var selective := false
+var planned_today := {}
+var picks := {}
+var result := {}
+var calendar := {}
+var combos := {}
+var latest := {}
+var last_attempt := ""
+var sum_home := {}
+var low := {}
+var launched := 0
+var guided := true
+var market := {}
+var arrival := {}
+var checked_watch := false
+var scene: Positions
+var position := Vector3.ZERO
+var sample_life := false
+var light_tally := {}
+
+
+func _init() -> void:
+	Data.ensure()
+	balance_active = true
+	pacing = true
+	# 工具用这三个换算率，游戏调速后须同步校准。
+	check(Post.SPEEDS[1]==4.0 and Post.BUSY_RATE==40.0 and Post.SLEEP_RATE==150.0,"时钟已变，请校准估算器")
+	# 身份选择、手记备荒、固定种子、是否跳过三分之一的支线。
+	var scenarios := [
+		[false,true,5000,false],[true,true,5001,false],
+		[false,false,5000,false],[true,false,5001,false],
+		[false,true,5000,true],[true,true,5001,true]]
+	for details in scenarios:
+		var role := "escort" if details[0] else "scholar"
+		guided = details[1]
+		selective = details[3]
+		_reset_strategy(details[0])
+		sample_life = not selective and guided and role=="scholar" and "--first-clear-samples" in OS.get_cmdline_user_args()
+		checked_watch = false
+		var days := _journey(true,role,details[2])
+		if failures==0: _assert_journey(days)
+		var stats := {
+			"role":role, "guide":guided, "selective":selective, "seed":details[2],
+			"days":days, "failed":balance_first_error, "low":low, "total":result,
+			"pantry":latest, "home":sum_home, "meals":launched, "picks":picks,
+			"arrival":arrival, "market":market, "lamps":light_tally, "watch":checked_watch,
+			"cases":finished.size(), "fog":fog
+		}
+		print("PACE ",JSON.stringify(stats))
+		print("PACE_CH ",JSON.stringify(chapters))
+		if failures>0: break
+	print("[first_clear_pacing] %d checks, %d failures" % [checks,failures])
+	quit(int(failures>0))
+
+
+func _assert_journey(days: int) -> void:
+	check(days==100 and chapters.size()==5 and balance_first_error=="","三日备荒到第百夜")
+	check(checked_watch and result.get("taught",0)>=4,"按手记走过首日窗口")
+	if guided: check(arrival.stops>0,"实际走过城里各铺子")
+	check(result.letters==30 and result.waves==18,"来信或守夜缺失")
+	check(result.landmarks==10 and totals.complete==5 and totals.routes==25,"五街需实地查证并复市")
+	check(result.get("stock",0)+result.get("labor",0)==totals.routes,"送货均有实付")
+	check(finished.size()>=12 and result.case_visits>=finished.size(),"两条同行分支均有回报")
+	check(result.walk_minutes>0 and result.slips>=20 and result.originals>0,"按路程走到线索，进过首访和重访的门")
+	check(launched>=(10 if selective else 14) and result.guests>=launched,"公灶实际入席")
+	check(market.solved==(11 if selective else 16) and result.tags==market.tags,"走过旧街，实交旧物")
+	check(light_tally.nights>=(5 if selective else 8) and light_tally.houses==result.lit*3,"接灯实收")
+	check(fog.done==(13 if selective else 20) and result.escorted==fog.people,"走过雾巷又收队")
+	check(fog.kept==(0 if second_route else fog.done) and result.fog_seconds>result.fog_wait,"两种拾遗和风口过法")
+	for i in chapters.size():
+		var c: Dictionary = chapters[i]
+		check(c.through==(i+1)*20 and c.letters==6 and c.patrols>=2,"逐幕核查日历、事件和路线")
+
+
+func _save_chapter(run: Dictionary, name: String) -> void:
+	super._save_chapter(run,name)
+	var text := FileAccess.get_file_as_string("user://hundred-days-preview/"+name+".jyz")
+	var out := SavePack.parse(text)
+	check(out.ok and out.data.run.phase==run.phase and out.data.run.t==run.t,"重新读回试玩样本 "+name)
+
+
+func _reset_strategy(toggle: bool) -> void:
+	second_route = toggle
+	bot_chores = true
+	_reset_campaign()
+	fog.clear()
+	planned_today = {}
+	picks = {}
+	result.clear()
+	sum_home.clear()
+	low.clear()
+
+	launched = 0
+	calendar.clear()
+	latest.clear()
+	last_attempt = ""
+
+
+## 同桌的几个合法排法，自家先留粮水，再考虑能让几个人入席。
+func _menus(seating: Dictionary) -> Array:
+	if combos.has(seating.id): return combos[seating.id]
+	var out := []
+	var ids := Table.DISHES.keys()
+	ids.append("")
+	for a in ids:
+		for b in ids:
+			for c in ids:
+				var plates := [a,b,c]
+				if not Table.valid(plates): continue
+				var guests := Table.diners(seating,plates)
+				if guests.names.is_empty(): continue
+				out.append({"plates":plates,"score":100*guests.names.size() + (100 if guests.full else 0) + 2*plates.count(""),"req":Table.required(plates)})
+	out.sort_custom(func(a,b): return a.score > b.score)
+	combos[seating.id] = out
+	return out
+
+
+func _prepare(run: Dictionary) -> bool:
+	if selective and (int(run.pday)-21)/5%3==0: return false
+	if not Kitchen.available(run) or State.attr(run,"energy") < 30: return false
+	var stock := {}
+	for group in Table.GROUPS:
+		stock[group] = Inv.total(run.home,Table.GROUPS[group])
+	var token := str(run.pday)+str(stock)
+	if token == last_attempt: return false
+	last_attempt = token
+	stock.grain -= 4
+	stock.water -= 4
+	var seating := Kitchen.current(run)
+	for entry in _menus(seating):
+		if not Inv.has_all(stock,entry.req): continue
+		if entry.score < 400 and Kitchen.closes(run.pday) != run.pday: return false
+		var plan := Kitchen.plan(run,seating.id,entry.plates)
+		var share: bool = not second_route and launched%2 == 0
+		if Post.share_meal(run,seating.id,entry.plates,share,plan.spent) != "": return false
+		_hit("tables")
+		_hit("guests",plan.names.size())
+		if plan.full: _hit("full")
+		if share: _hit("sent")
+		launched += 1
+		return true
+	return false
+
+
+func choose_action(run: Dictionary) -> bool:
+	if _watch(run): return true
+	if _night_plan(run): return true
+	if _depart(run): return true
+	if _light_out(run): return true
+	if Post.day_minute(run) < 480 and _prepare(run): return true
+	bot_chores = run.today.actions.count("chore") < 1
+	var acted := super.choose_action(run)
+	if acted and Post.is_busy(run):
+		var kind: String = run.busy.kind
+		sum_home[kind] = int(sum_home.get(kind,0))+1
+	if not acted and _outing(run): return true
+	return acted
+
+
+func eat_and_drink(run: Dictionary) -> void:
+	if Patrol.away(run):
+		_in_fog(run)
+		return
+	if Found.away(run):
+		_visiting(run)
+		return
+	var old := 0
+	for value in run.home.values(): old += int(value)
+	super.eat_and_drink(run)
+	for value in run.home.values(): old -= int(value)
+	if old > 0:
+		_hit("food_opens")
+		_hit("consumed",old)
+
+
+func _settle_bot_travel(run: Dictionary) -> bool:
+	var ok := super._settle_bot_travel(run)
+	if ok and not run.explore.is_empty():
+		var key := "%d/%s/%d" % [run.pday, run.explore.point, run.points[run.explore.point].visits]
+		var seen := int(calendar.get(key,0))
+		var completed := 0
+		for spot in run.explore.spots:
+			if spot.get("done",false) and not spot.has("side_case"): completed += 1
+		if completed > seen: _hit("searches",completed-seen)
+		calendar[key] = completed
+	return ok
+
+
+func play_day(run: Dictionary) -> void:
+	var day := int(run.pday)
+	bot_max_trips = 0
+
+	super.play_day(run)
+	if failures>0: return
+	light_tally = Lights.tally(run)
+	fog = Patrol.tally(run)
+	if run.phase=="ending" and sample_life: _save_chapter(run,"day-100-ending")
+	market = Found.totals(run)
+	var today: Dictionary = chapters.back() if day % 20 == 0 and not chapters.is_empty() else count
+
+	for key in ["hp","food","water","warmth","mood","energy"]: low[key]=mini(int(low.get(key,999)),State.attr(run,key))
+	latest={"grain":Inv.total(run.home,Inv.GRAINS),"water":Inv.count(run.home,"water"),"firewood":Inv.count(run.home,"firewood"),"veg":Inv.total(run.home,Table.GROUPS.veg)}
+	if day % 20 == 0:
+		for k in today:
+			if today[k] is int and k not in ["health","through"]: result[k] = int(result.get(k,0)) + int(today[k])
+
+func _night_plan(run: Dictionary) -> bool:
+	if planned_today.has(run.pday) or Post.day_minute(run)>480: return false
+	planned_today[run.pday] = true
+	if NightTest.target(run) == 0: return false
+	var choice := NightTest.compare(run)
+	if choice.is_empty() or choice.rows.is_empty() or (choice.before.enter == 0 and choice.before.breaks == 0): return false
+	var row: Dictionary = choice.rows.front()
+	if row.reason != "" or int(row.score) <= 0: return false
+	if DayWork.begin(run,row.item) != "": return false
+	picks[row.key] = int(picks.get(row.key,0))+1
+	return true
+
+
+func shop_pre(run: Dictionary) -> void:
+	var prep_stops := 0
+	if guided:
+		for i in 90:
+			if run.phase != "pre" or failures > 0: break
+			var step := Guide.prep(run)
+			if step.id in ["stock","end"]:
+				check(Pre.end_day(run) == "","入夜不可收工")
+				continue
+			var loc := "home" if step.id == "work" else str(step.id)
+			if run.loc != loc:
+				var err := Pre.travel(run,loc)
+				check(err == "","手记提示了去不了的地方 %s %s" % [loc,err])
+				prep_stops += 1
+				if err != "": break
+			match step.id:
+				"builder":
+					for fac in ORDERS:
+						if Pre.order_block(run,fac) == "": check(Pre.order(run,fac) == "","订工")
+				"work":
+					check(Pre.do_prep_work(run,"home") == "","手记备柴不可办")
+				"home":
+					check(run.cart.is_empty(),"回家卸货")
+				_:
+					var offer := Guide.offer_here(run)
+					if not offer.is_empty(): check(Guide.buy_offer(run,offer) == "","无法照单采买")
+		check(run.phase == "post","手记未能走到灾后")
+	else:
+		super.shop_pre(run)
+	arrival = {"stock":run.home.duplicate(),"silver":run.silver,"fac":run.orders.duplicate(),"stops":prep_stops}
+
+
+func _watch(run: Dictionary) -> bool:
+	if int(run.pday) != 1: return false
+	var step := Guide.yard(run)
+	if step.get("id") == "well":
+		if Post.draw_water(run) == "":
+			_hit("taught")
+			return true
+	if step.get("id") == "cook":
+		for plate in Data.table("recipes"):
+			if Post.recipe_block(run,plate) == "":
+				check(Post.act_cook(run,plate) == "","手记的首餐")
+				_hit("taught")
+				return true
+	if step.get("id") == "window":
+		for clue in ["paper","sill"]:
+			if Post.window_inspect_block(run,clue) == "":
+				check(Post.act_inspect_window(run,clue) == "","首日的查验")
+				_hit("taught")
+				return true
+	if Post.window_guard_block(run,"gate") == "":
+		check(Post.act_guard_window(run,"gate" if second_route else "window") == "","守位")
+		checked_watch = true
+		_hit("taught")
+		return true
+	return false
+
+
+func _light_out(run: Dictionary) -> bool:
+	if State.attr(run,"energy")<30 or Patrol.today(run): return false
+	for row in Patrol.open_pages(run):
+		if selective and int(row.id.right(2))%3==2: continue
+		if Post.patrol_block(run,row.id)!="": continue
+		check(Post.start_patrol(run,row.id,run.pday,{})=="","提灯出院")
+		_hit("patrols")
+		return true
+	return false
+
+
+func _in_fog(run: Dictionary) -> void:
+	var trip := Patrol.visit(run)
+	var lane := Patrol.Lane.new(Patrol.find(trip.id))
+	if sample_life and trip.id in ["lane_01","lane_07","lane_20"]:
+		_save_chapter(run,"day-%03d-fog" % run.pday)
+	var walker := Walker.new(lane,trip.field)
+	check(walker.complete(not second_route,second_route),"带路 "+trip.id+" "+walker.fail)
+	_hit("escorted",trip.field.safe.size())
+	_hit("retrieved",int(trip.field.item==Patrol.Field.HOME))
+	_hit("fog_actions",walker.actions)
+	_hit("fog_meters",roundi(trip.field.meters))
+	_hit("fog_wait",roundi(walker.waiting))
+	_hit("fog_seconds",roundi(walker.seconds))
+	_hit("fog_detours",walker.detours)
+	check(Patrol.leave(run,trip.id)=="","收队")
+
+
+## 只要人在外面就走访问流程，不能顺手吃家里的东西或同时做工。
+func _depart(run: Dictionary) -> bool:
+	if State.attr(run,"energy") < 30 or Found.went_today(run): return false
+	for row in Found.open_pages(run):
+		if selective and (int(row.day)-21)/5%3==1: continue
+		if Post.old_street_block(run,row.id) != "": continue
+		check(Post.visit_old_street(run,row.id,run.pday) == "","院门出发")
+		_hit("old_street")
+		return true
+	return false
+
+
+func _visiting(run: Dictionary) -> void:
+	var visit := Found.visit(run)
+	var row := Found.page(visit.id)
+	var rec := Found.record(run,visit.id)
+	check(visit.place == "home","到桥边")
+	if sample_life and run.pday==21: _save_chapter(run,"day-021-market")
+	_hit("leads",rec.leads.size())
+	for i in row.witnesses.size():
+		if i in rec.heard: continue
+		check(Found.ask(run,row.id,row.witnesses[i].shop) == "","进店询问")
+		_hit("witnesses")
+	var answers := Found.Logic.possibilities(row,rec.heard)
+	check(answers.size() == 1,"听过的证言能唯一认领")
+	if answers.size() != 1: return
+	check(Found.arrange(run,row.id,answers.front()) == "","排签")
+	_hit("tags",rec.order.size())
+	var how := "share" if not second_route and Found.can_pass_word(run,row.id) else "keep"
+	check(Found.leave(run,row.id,how) == "","安全回家")
+	_hit("donated" if how == "share" else "kept")
+
+
+func _outing(run: Dictionary) -> bool:
+	var day := int(run.pday)
+	if day>8 and day%(3 if selective else 2)!=0: return false
+	if Post.can_act(run,26)!="" or "explore" in run.today.actions or Post.day_minute(run)>475: return false
+	var group: String = ["watch","medicine","food","fuel"][day%4]
+	if Inv.total(run.home,Inv.GRAINS)+dishes(run)/3<7: group = "food"
+	if Inv.count(run.home,"firewood")+Inv.count(run.home,"charcoal")*2<5: group = "fuel"
+	if run.plague: group = "medicine"
+	var plan := Outings.itinerary(run)
+	var options := Outings.compare(plan,group)
+	var best := {}
+	var score := -INF
+	for page in options:
+		if page.block!="" or (page.danger>=4 and State.attr(run,"hp")<66): continue
+		var value := (180 if page.match else 0) + (75 if page.target!="" else 0) - int(page.visits)*34
+		if page.priority>=80: value += 350
+		if page.target!="" and group in ["fuel","food"]: value += 100
+		if value>score:
+			score = value
+			best = page
+	if best.is_empty(): return false
+	var answer_id := "accept" if best.offer else ""
+	if Outings.depart(run,best.id,day,"",answer_id,best.target)!="": return false
+	_hit("supply_visits")
+	do_explore(run)
+	return true
+
+
+func _field_open(run: Dictionary) -> bool:
+	if not _settle_bot_travel(run): return false
+	if run.explore.is_empty() or run.explore.get("curfew_due",false) or run.explore.caught: return false
+	if Post.is_busy(run): return false
+	return Post.day_minute(run) < Post.CURFEW_AT-int(Post.ACTIONS.travel[1])-45
+
+
+## 经过门洞再转弯，逐站加上停步时间。途中按正常规则触发晨事、追赶和宵禁。
+func _to(run: Dictionary, target: Vector3) -> bool:
+	if not _field_open(run): return false
+	var pid: String = run.explore.point
+	var completed: Dictionary = run.explore.get("journey",{}).get("completed",{})
+	var path := Layout.route(pid,Layout.room_at(position),Layout.room_at(target),Post.Expedition.state(run).unlocked,Layout.obstacle(pid,completed))
+	check(not path.is_empty(),"现场不能穿墙去 "+pid+" "+str(target))
+	if path.is_empty(): return false
+	var meters := 0.0
+	for i in range(1,path.size()):
+		var a := Layout.center(path[i-1])
+		var b := Layout.center(path[i])
+		var door := (a+b)*0.5
+		meters += position.distance_to(door)
+		position = door
+		if i+1<path.size():
+			meters += position.distance_to(b)
+			position = b
+	meters += position.distance_to(target)
+	position = target
+	var duration := ceili((meters/Walker.SPEED+1.2)*Post.SPEEDS[1])
+	_hit("walk_minutes",duration)
+	_hit("walk_stops")
+	var until := int(run.t)+duration
+	for i in 5:
+		if int(run.t)>=until: return true
+		Post.advance(run,until-int(run.t))
+		if not _field_open(run): return false
+	return false
+
+
+func _probe(run: Dictionary, stage: Dictionary) -> void:
+	if not _to(run,scene.journey_positions[stage.id]): return
+	for i in 3:
+		var res := Post.site_journey_action(run,stage.id,"careful")
+		var interrupted: bool = run.pending_event!=""
+		if not _field_open(run): return
+		if res.has("blocked") and interrupted: continue
+		if res.has("blocked"): return
+		_hit("supply_actions")
+		var item: String = stage.choices[0].item
+		if Post.site_journey_take(run,stage.id,item,1)>0: _hit("units")
+		return
+
+
+func _open_gate(run: Dictionary) -> bool:
+	if not _field_open(run) or Post.day_minute(run)>620: return false
+	for i in 2:
+		if not _to(run,scene.feature_positions["clue_%d" % i]): return false
+		for attempt in 4:
+			var r := Post.expedition_inspect(run,i)
+			if not _field_open(run): return false
+			if not r.has("blocked"):
+				_hit("clues")
+				break
+	if not _to(run,scene.feature_positions.gate): return false
+	var pid: String = run.explore.point
+	var profile := Post.Expedition.profile(pid,run)
+	var solved: String = Locks.answer(profile.slips) if profile.has("slips") else Post.Expedition.ANSWERS[pid]
+	for attempt in 4:
+		var response := Post.expedition_answer(run,solved)
+		if response.get("unlocked",false):
+			_hit("slips" if profile.has("slips") else "originals")
+			return true
+		if not _field_open(run): return false
+	return false
+
+
+func _search(run: Dictionary, idx: int) -> void:
+	if not _to(run,scene.spot_positions[idx]): return
+	var special: bool = idx==scene.locked_spot_index and run.explore.point in ["rice_ruin","lumber","school","pharmacy_ruin","city_god"]
+	for attempt in 4:
+		var res := Post.search(run,idx,"site" if special else "")
+		var interrupted: bool = run.pending_event!=""
+		if not _settle_bot_travel(run): return
+		while Post.is_busy(run) and not Post.blocked(run):
+			Post.advance(run,maxi(1,int(run.busy.end)-int(run.t)))
+			if not _settle_bot_travel(run): return
+		if res.has("blocked") and interrupted: continue
+		if res.has("blocked") or run.explore.is_empty() or run.explore.caught: return
+		for id in res.get("found",{}):
+			var amount := Explore.take(run,idx,str(id),int(res.found[id]))
+			if amount>0: _hit("units",amount)
+		return
+
+
+func do_explore(run: Dictionary) -> void:
+	if not _settle_bot_travel(run) or run.explore.is_empty(): return
+	var pid: String = run.explore.point
+	var spots: Array = run.explore.spots
+	_start_field(run)
+	for i in spots.size():
+		if spots[i].has("mainline") or spots[i].has("neighbor"):
+			_search(run,i)
+			_hit("story_visits")
+	if _field_open(run) and not run.explore.get("only_investigate",false):
+		var priority: String = Post.StreetErrands.JOBS.get(pid,{}).get("item","")
+		var stages: Array = Post.SiteJourney.profile(pid).stages
+		for stage in stages:
+			var opt: Dictionary = stage.choices[0]
+			if opt.effect=="loot" and (opt.item==priority or stage.id==run.explore.get("guide_stage","")):
+				_probe(run,stage)
+				break
+		if scene.locked_spot_index>=0 and _open_gate(run):
+			_search(run,scene.locked_spot_index)
+		for i in spots.size():
+			if not _field_open(run) or int(run.explore.exposure)+Explore.exposure_range(run,pid).y>=95: break
+			if i!=scene.locked_spot_index and not spots[i].done: _search(run,i)
+	if run.explore.is_empty(): return
+	if run.explore.get("caught",false): _hit("caught")
+	Post.finish_explore(run)
+	_settle_bot_travel(run)
+	var next := Post.street_errand_at_gate(run)
+	if next!="":
+		var status := Post.StreetErrands.status(run,next)
+		var why := Post.answer_street_errand(run,next,"deliver" if status=="packed" else "report")
+		check(why=="","交件 "+why)
+		_hit("errands")
+
+
+func _start_field(run: Dictionary) -> void:
+	scene = Positions.new(run.explore.point,run.explore.spots)
+	position = Layout.center(Vector2i.ZERO)
+
+
+func _read_today(run: Dictionary) -> void:
+	if sample_life and int(run.pday) in [1,2,4,6,7,17,20,21,26,40,46,60,80,96,100]:
+		_save_chapter(run,"day-%03d" % run.pday)
+	super._read_today(run)
+
+
+func choose_policy(run: Dictionary) -> void:
+	var day := int(run.pday)
+	if day==26 and sample_life:
+		_save_chapter(run,"day-026-night")
+	var row := Lights.page(day)
+	if not row.is_empty() and (not selective or day not in [33,56,80,94]): _welcome(run,row)
+	super.choose_policy(run)
+
+
+func _welcome(run: Dictionary, row: Dictionary) -> void:
+	var path := Lights.Path.new(row.rows)
+	var mask := 0
+	var turns := 0
+	while path.trace(mask,false).lit!=7 and turns<path.mirrors.size():
+		mask = path.turn(mask,path.hint(mask))
+		turns += 1
+	var flags := Lights.lit(row,mask)
+	check(flags==7,"灯图提示能照全三家")
+	var fire_first := int(count.get("lit",0))%2==int(second_route)
+	for method in (["fire","bowl"] if fire_first else ["bowl","fire"]):
+		if method=="fire" and Inv.count(run.home,"firewood")<6: continue
+		if method=="bowl" and (Inv.count(run.home,"rice")+Inv.count(run.home,"millet")<7 or Inv.count(run.home,"water")<7): continue
+		var bill := Lights.price(run.home,method,3)
+		var err := Lights.commit(run,row.day,mask,method,bill)
+		check(err=="","接灯失败 "+err)
+		_hit("lit")
+		_hit("turns",turns)
+		_hit(method)
+		break
+
+
+func _visit(run: Dictionary, page: Dictionary) -> bool:
+	if Post.act_explore(run, page.route.site) != "": return false
+	if not _settle_bot_travel(run): return true
+	var idx := -1
+	for i in run.explore.spots.size():
+		if run.explore.spots[i].get("side_case") == page.id:
+			idx = i
+			break
+	check(idx >= 0, "实访地点缺少证物：" + str(page.id))
+	if idx < 0: return false
+	_start_field(run)
+	if not _to(run,scene.spot_positions[idx]):
+		Post.finish_explore(run)
+		_settle_bot_travel(run)
+		return true
+	_hit("case_visits")
+	var start: int = run.t
+	var technique := ""
+	if not second_route and page.route.has("inspection"):
+		technique = "inspect:" + str(page.route.inspection.correct)
+	var result := Post.search(run, idx, technique)
+	check(result.get("started", false), "调查没开工：" + str(result))
+	for tick in 32:
+		if not _settle_bot_travel(run) or not Post.is_busy(run): break
+		Post.advance(run, maxi(1, int(run.busy.end) - int(run.t)))
+	check(run.explore.get("case_cargo") == page.id and int(run.t) - start >= int(page.route.minutes), "现场未做完就取得证物")
+	visits[page.id] = str(page.route.site)
+	Post.finish_explore(run)
+	_settle_bot_travel(run)
+	check(Cases.active(run).get("stage") == "returned", "返程没把证物带回")
+	if technique != "":
+		check(Cases.active(run).get("detail", false), "细查没有把发现带回")
+		detailed[page.id] = true
+	return true
+
+
+func _survey(run: Dictionary,id: String) -> bool:
+	var d: Dictionary = Atlas.districts()[id]
+	if Explore.point_block(run,d.site) != "" or Explore.investigation_only(run,d.site): return false
+	if Post.act_explore(run,d.site) != "": return false
+	if not _settle_bot_travel(run): return true
+	_start_field(run)
+	for mark in d.signs:
+		if Atlas.sign(run,mark) == "": continue
+		if not _to(run,scene.journey_positions[mark]): break
+		for attempt in 4:
+			var result := Post.site_journey_action(run,mark,"quick" if second_route else "careful")
+			var retry: bool = result.has("blocked") and run.pending_event != ""
+			if not _settle_bot_travel(run): return true
+			if retry: continue
+			check(not result.has("blocked") and not result.get("caught",false),"未完成现场 " + mark + str(result))
+			_hit("landmarks")
+			break
+	Post.finish_explore(run)
+	_settle_bot_travel(run)
+	check(Atlas.phase(run,id) == "route","已回家，勘记不全 " + id)
+
+	return true

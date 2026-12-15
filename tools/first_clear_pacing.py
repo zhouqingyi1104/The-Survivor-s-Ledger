@@ -1,0 +1,126 @@
+"""按 Godot 百日实走日志估算内容时长。不会改动游戏速度或规则。"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+import sys
+
+# 每次操作的秒数是假设，可换成实际试玩观察值。house 排除了归物、摆席、巡巷和外出。
+# 送货的地图推演、查证、解题和出行收拾分别计，避免同一段路走两次。
+SECONDS = {
+    "prep": 15 * 60, "day": 28, "house": 8, "events": 24, "food_opens": 5,
+    "letters": 44, "case_visits": 80, "new_street": 60, "landmarks": 16,
+    "steps": 6, "errands": 20, "old_street": 125, "witnesses": 15,
+    "tags": 7, "tables": 112, "turns": 12, "lit": 54, "waves": 124,
+    "originals": 62, "slips": 59, "searches": 9, "supply_actions": 12,
+    "outings": 22, "patrols": 30, "fog_actions": 6, "retrieved": 6,
+}
+# 对应 Post.SPEEDS[1]、BUSY_RATE、SLEEP_RATE 和 Walker 的距离与等风。
+# 空等可由「等一刻」跳过，不计入内容。井边完整动作等局部差异未精算。
+FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1}
+MARK = re.compile(r"^\[first_clear_pacing\] [1-9]\d* checks, 0 failures$")
+
+
+def validate(trace: dict) -> None:
+    if trace.get("days") != 100 or trace.get("failed") != "" or len(trace.get("acts", [])) != 5:
+        raise ValueError("需要从第一日走到百日合卷的五幕日志")
+    if [a.get("through") for a in trace["acts"]] != [20, 40, 60, 80, 100]:
+        raise ValueError("五幕日期有遗漏或重复")
+    total = trace["total"]
+    if total.get("letters") != 30 or total.get("waves") != 18:
+        raise ValueError("缺少来信或守夜记录")
+    for key in (SECONDS | FIXED).keys() - {"prep", "day"}:
+        counts = [act.get(key, 0) for act in trace["acts"]]
+        if any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
+            raise ValueError(f"分幕计数与总数不符 {key}")
+
+
+def parse(text: str) -> list[dict]:
+    results = []
+    current = None
+    success = False
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith(("SCRIPT ERROR:", "ERROR:")):
+            raise ValueError("实走日志含错误，先查游戏规则和脚本")
+        if line.startswith("PACE "):
+            if current is not None or success:
+                raise ValueError("日志缺少对应的分幕内容")
+            current = json.loads(line[5:])
+        elif line.startswith("PACE_CH "):
+            if current is None:
+                raise ValueError("分幕统计之前没有整局统计")
+            current["acts"] = json.loads(line[8:])
+            validate(current)
+            results.append(current)
+            current = None
+        elif MARK.fullmatch(line):
+            success = True
+    if current is not None or not success or not results:
+        raise ValueError("缺少完整的 first_clear_pacing 成功标记或统计")
+    return results
+
+
+def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError("节奏系数应为正数")
+    validate(trace)
+    assumptions = SECONDS.copy()
+    for key, value in weights.items():
+        if key not in assumptions or type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+            raise ValueError(f"无效的估计项 {key}")
+        assumptions[key] = value
+    parts = {"prep": assumptions["prep"] * scale}
+    minutes = []
+    for act in trace["acts"]:
+        n = dict(act, day=20)
+        actions = {k: scale * v * n.get(k, 0) for k, v in assumptions.items() if k != "prep"}
+        clock = {k: v * n.get(k, 0) for k, v in FIXED.items()}
+        duration = actions | clock
+        for k, seconds in duration.items():
+            parts[k] = parts.get(k, 0) + seconds
+        minutes.append(round(sum(duration.values()) / 60, 2))
+    return {
+        "role": trace["role"], "guide": trace["guide"], "selective": trace["selective"],
+        "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
+        "total_minutes": round(sum(parts.values()) / 60, 2),
+        "contributions_minutes": {k: round(v / 60, 2) for k, v in parts.items()},
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path, help="本轮 logs/first_clear_pacing.log")
+    parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
+    parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
+    parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
+    args = parser.parse_args()
+    try:
+        traces = parse(args.log.read_text(encoding="utf-8-sig"))
+        weights = json.loads(args.seconds)
+        if not isinstance(weights, dict):
+            raise ValueError("--seconds 需要 JSON 对象")
+        rows = [estimate(t, weights, args.scale) for t in traces]
+    except (OSError, KeyError, TypeError, ValueError, OverflowError) as exc:
+        parser.error(str(exc))
+    if args.json:
+        print(json.dumps({"source": "model", "seconds": SECONDS | weights, "fixed": FIXED,
+                          "scale": args.scale, "runs": rows}, ensure_ascii=False, indent=2))
+        return 0
+    print("预计分钟（含备荒，不计空等与失败重开）。未经过真人首玩标定。")
+    print("身份 / 种子 / 手记备荒 / 支线  |  备荒  |  五幕  |  合计")
+    for r in rows:
+        guide = "按手记" if r["guide"] else "自选"
+        mode = "择做" if r["selective"] else "常参与"
+        acts = "  ".join(f"{m:.1f}" for m in r["acts_minutes"])
+        print(f"{r['role']} / {r['seed']} / {guide} / {mode}  |  {r['prep_minutes']:.1f}  |  {acts}  |  {r['total_minutes']:.1f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
