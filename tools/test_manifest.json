@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "today",
+      "entry": "tests/today.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[today\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "today_ui",
+      "entry": "tests/today_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 250,
+      "success_regex": "(?m)^\\[today_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "handbook",
       "entry": "tests/handbook.gd",
       "kind": "script",

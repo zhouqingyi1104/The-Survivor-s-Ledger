@@ -10,6 +10,7 @@ const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
+const Today = preload("res://scripts/ui/today_card.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
@@ -2011,6 +2012,10 @@ func _center_bottom(run: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 4)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_live["guide"] = FirstSteps.yard(v, _follow_guide)
+	if Today.Notes.enabled(run) and not Today.hidden_by_player():
+		var card := Today.new()
+		_live["today"] = card
+		v.add_child(card)
 	if Post.Atlas.available(run) and Floors.current(run) == "courtyard":
 		var id := preload("res://scripts/ui/dialogs/street_atlas.gd").selected(run)
 		var district: Dictionary = Post.Atlas.districts()[id]
@@ -2078,6 +2083,8 @@ func _update_live() -> void:
 	if _live.is_empty() or run.phase != "post":
 		return
 	FirstSteps.update(_live.get("guide", {}))
+	if _live.has("today"):
+		_live.today.refresh(_show!=null or _menu.visible or _pending.is_valid())
 	if _live.has("atlas"):
 		_live.atlas.visible = Game.placing == "" and not _night_hud(run) and not run.sleeping and not Post.is_busy(run)
 	if _live.has("guard_hint"):

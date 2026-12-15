@@ -1,0 +1,176 @@
+extends RefCounted
+## 百日卷过了入门四天，院中只露出一件当下能去看的事。推介可以换、可以合起。
+## 不替玩家接约或花用。日期、可达性和历史均读原系统，不再存一套任务进度。
+const Book = preload("res://scripts/core/chapter_book.gd")
+const Post = Book.Post
+const State = Book.State
+const Plan = preload("res://scripts/core/day_plan.gd")
+const Defense = preload("res://scripts/core/defense.gd")
+const Atlas = Book.Atlas
+const Kitchen = Book.Kitchen
+const Found = Book.Found
+const Patrol = Book.Patrol
+const Light = Book.Light
+const Cases = Book.Cases
+const PRIORITY := 90
+
+
+static func enabled(run: Dictionary) -> bool:
+	return run.get("phase")=="post" and run.get("hundred_days") is Dictionary and not run.get("endless",false) \
+		and int(run.pday)>4 and int(run.pday)<=State.CHRONICLE_DAYS
+
+
+static func visible(run: Dictionary) -> bool:
+	return enabled(run) and Post.Floors.current(run)=="courtyard" and run.fight.is_empty() \
+		and not Post.in_night(run) and Post.day_minute(run)<Post.CURFEW_AT and Post.can_act(run,0)==""
+
+
+static func _note(kind: String, id: String, score: int, title: String, text: String, action: String) -> Dictionary:
+	return {"kind":kind,"id":id,"key":kind+"/"+id,"score":score,"title":title,"text":text,"action":action}
+
+
+static func _home(run: Dictionary, notes: Array, minute: int) -> void:
+	var day := int(run.pday)
+	var danger := Plan.danger(run)
+	var items := Plan.stock(run)
+	if danger!="":
+		var remedy := {
+			"口渴":"存货里有清水，先喝一瓢。" if items.water>0 else "今天还能从井边打水吗？差事里也有取水的法子。",
+			"饥饿":"存货里有熟食，挑一样吃。" if items.meals>0 else "先安排口粮，灶台能下锅就赶紧备一餐。",
+			"疲乏":"先歇一歇。留意手里的约定和入夜的时辰。",
+			"受伤":"气血不足，先查看有哪些能用的药。",
+			"过冷":"暖身要紧，看看手里能用的东西。",
+			"尸瘟":"留意避瘟散。手上没有，就看看工作台的方子。"
+		}
+		var stock: bool = danger in ["受伤","尸瘟","过冷"] or (danger=="饥饿" and items.meals>0) or (danger=="口渴" and items.water>0)
+		notes.append(_note("stock" if stock else "agenda",str(day),112,"先照料自己 · "+danger,remedy[danger],"看存货" if stock else "排差事"))
+	elif items.cold:
+		notes.append(_note("agenda",str(day),94 if minute>=540 else 72,"今晚缺柴","20:00 生火。备足两捆柴或一筐炭，也可以留柴油给发电机。","排差事"))
+	elif (items.water==0 or items.grain+items.meals==0) and minute<Post.DUSK_AT:
+		var food: bool = items.water>0
+		notes.append(_note("agenda",str(day),83,"该添米了" if food else "水瓢见底","可以去废弃米行，也可在院里挑一件换口粮的差事。" if food else "用水之前先看井边，也看看今天能接什么差事。","排差事"))
+	for promise in Plan.Brief.expiring_promises(run,day*Post.DAY):
+		if promise.actor!="":
+			notes.append(_note("debt",promise.actor,105,promise.label,promise.text,"看账"))
+	var wave := Book.Night.target(run)
+	if wave<=0: return
+	var tonight := wave==day
+	var breach := false
+	for sid in Defense.SURFACES:
+		var part := Defense.part_of(run,sid)
+		if part.cur<=part.max*0.3: breach = true
+	var urgent := tonight and (breach or minute>=660)
+	var lead := "先看薄弱处" if breach else "试排守夜"
+	var note := "21:00 定方针，22:00 第一轮。先试试补哪一处最管用。"
+	if not tonight: note = "提前看看三轮走势。推演不动用材料，真正动工才花时辰。"
+	notes.append(_note("night",str(wave),102 if urgent else (61 if tonight else 28),"第 %d 夜 · %s"%[wave,lead],note,"推演"))
+	if Light.accessible(run,wave) and not Light.record(run,wave).has("mask"):
+		var page := Light.page(wave)
+		notes.append(_note("light",str(wave),98 if tonight and minute>=480 else (80 if tonight else 45),page.title,
+			"先转镜子把光送到窗前。第 %d 夜 21:00 定方针时再选接应。"%wave,"试接灯"))
+
+
+static func _investigation(run: Dictionary, notes: Array) -> void:
+	var day := int(run.pday)
+	if day>State.STORY_DAYS: return
+	var stage := str(run.get("mainline",{}).get("stage",""))
+	var steps := {
+		"contact":["道士还在等你","第 12 日 18:00 前决定是否接待。先听听他带了什么消息。"],
+		"fallback":["打听义庄","不等道士，也能花一斗米打听旧路线。"],
+		"mortuary":["查一查义庄","去找运尸簿。取证后记得留一小时回家。"],
+		"mortuary_choice":["运尸簿已到手","截断支路、抄录或封存，会改变接下来的路。"],
+		"temple":["上青云观","去看七灯图和后山道图。查完带回家，再定出路。"],
+		"routes":["守，走，还是破阵","第 12 日起能定出路。筹备前看清代价和期限。"],
+		"escape_ready":["护送街坊","第 19 日 18:00 前走完，过了第二十夜再回城。"],
+		"ritual_ready":["七灯未熄","去青云观。第 19 日 18:00 前在阵眼做完。"]
+	}
+	if stage not in steps: return
+	var due := (day>=11 and stage=="contact") or (day>=17 and stage in ["routes","escape_ready","ritual_ready"])
+	var fresh := (day==5 and stage in ["contact","fallback"]) or (day==12 and stage=="routes")
+	notes.append(_note("story",stage,96 if due else (77 if fresh else 47),steps[stage][0],steps[stage][1],"查来历"))
+
+
+static func _cases(run: Dictionary, notes: Array) -> void:
+	var active := Cases.active(run)
+	if active.is_empty():
+		var options := Cases.list_cases(run)
+		options.reverse()
+		for entry in options:
+			if entry.stage!="offered" or Cases.accept_block(run,entry.id)!="": continue
+			notes.append(_note("case",entry.id,76 if entry.day==run.pday else 34,entry.title,
+				"%s想邀你同行。先听缘由，再决定要不要一起出门。"%entry.person,"听一听"))
+			return
+	elif active.stage=="returned":
+		notes.append(_note("case",active.id,85,active.title,"证物到家了。%s等着和你商量下一步。"%active.person,"去合办"))
+	elif active.stage=="field":
+		var site: String = Book.Data.table("map_points")[active.route.site].name
+		notes.append(_note("case",active.id,60,active.title,"约好了跟%s去%s。看清地点，打点好再动身。"%[active.person,site],"看约定"))
+
+
+static func _streets(run: Dictionary, notes: Array, minute: int) -> void:
+	if Post.atlas_block(run)!="": return
+	var choice := {}
+	var ids := Atlas.districts().keys()
+	ids.reverse()
+	for id in ids:
+		var scene := Atlas.phase(run,id)
+		if scene not in ["offer","survey","route"]: continue
+		var district: Dictionary = Atlas.districts()[id]
+		var item := {}
+		if scene=="offer":
+			item = _note("atlas",id,78 if district.jobs[0].day==run.pday else 44,district.title+" · 找人探路",
+				"%s在等回音。约下差事才会在废墟看见勘记。"%district.person,"看街图")
+		elif scene=="survey":
+			var site: String = Book.Data.table("map_points")[district.site].name
+			item = _note("atlas",id,53,district.title+" · 勘路","去%s核对两处记号，分两趟带回来也行。"%site,"看勘记")
+		else:
+			var job := Atlas.current_job(run,id)
+			if minute+30>Post.DUSK_AT or State.attr(run,"energy")<4: continue
+			item = _note("atlas",id,74 if job.day==run.pday else 48,district.title+" · "+str(job.name),
+				"画路送货，18:00 前办完。出货省时，出力省料。","去画路")
+		if choice.is_empty() or item.score>choice.score: choice = item
+	if not choice.is_empty(): notes.append(choice)
+
+
+static func _visits(run: Dictionary, notes: Array) -> void:
+	if not Found.went_today(run):
+		var rows := Found.open_pages(run)
+		rows.reverse()
+		for row in rows:
+			if Post.old_street_block(run,row.id)!="": continue
+			var time := Found.travel_minutes(run,row)
+			notes.append(_note("goods",row.id,73 if row.day==run.pday else 38,row.title,
+				"过桥认领旧物。问遍证人再回来要 %d 分钟，18:00 前回院。"%time,"看归物单"))
+			break
+	if not Patrol.today(run):
+		var rows := Patrol.open_pages(run)
+		rows.reverse()
+		for row in rows:
+			if Post.patrol_block(run,row.id)!="": continue
+			var n := Patrol.minutes(row)
+			notes.append(_note("patrol",row.id,77 if row.day==run.pday else 37,row.title,
+				"%s在雾巷口等你。一次带两人，留 %d 分钟往返。"%[row.person,n],"看巷图"))
+			break
+
+
+static func options(run: Dictionary) -> Array:
+	if not visible(run): return []
+	var notes := []
+	var minute := Post.day_minute(run)
+	_home(run,notes,minute)
+	var event := Book.Story.current_event(run)
+	if not event.is_empty():
+		notes.append(_note("letter",event.id,87 if event.day==run.pday else 54,event.title,
+			"%s送来一封信。怎么回，往后街坊都会记得。"%event.person,"读信"))
+	if minute<Post.DUSK_AT:
+		_investigation(run,notes)
+		_cases(run,notes)
+		_streets(run,notes,minute)
+		_visits(run,notes)
+		if Kitchen.available(run) and "stove" not in run.broken and State.attr(run,"energy")>=2 and minute+Kitchen.Table.cook_minutes(1)<=Post.DUSK_AT:
+			var current := Kitchen.current(run)
+			var until := Kitchen.closes(run.pday)
+			notes.append(_note("meal",current.id,92 if until==run.pday else (71 if until==run.pday+Kitchen.SPAN-1 else 40),current.title,
+				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
+	notes.sort_custom(func(a,b): return a.score>b.score)
+	return notes

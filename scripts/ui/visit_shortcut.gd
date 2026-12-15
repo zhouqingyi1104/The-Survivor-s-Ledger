@@ -1,0 +1,24 @@
+extends RefCounted
+## 来自长卷或今日笺的同一个去处，打开同一页。调用方先重查入口，当事人自己确认花费。
+const Places = preload("res://scripts/ui/dialogs/street_atlas.gd")
+const Cases = preload("res://scripts/ui/dialogs/side_cases.gd")
+const Goods = preload("res://scripts/ui/dialogs/found_goods.gd")
+const Preview = preload("res://scripts/ui/dialogs/night_preview.gd")
+const Lamps = preload("res://scripts/ui/dialogs/night_lights.gd")
+const Lanes = preload("res://scripts/ui/dialogs/fog_patrol.gd")
+
+
+static func open(kind: String, id: String) -> void:
+	match kind:
+		"letter": Dialogs.chronicle()
+		"night": Preview.open()
+		"light": Lamps.open(int(id))
+		"case": Cases.open(id)
+		"atlas": Places.open(id)
+		"goods": Goods.open(id)
+		"patrol": Lanes.open(id)
+		"meal": Dialogs.shared_meals()
+		"story": Dialogs.mainline()
+		"stock": Dialogs.inventory()
+		"agenda": Dialogs.agenda()
+		"debt": Dialogs.social_trade(id)

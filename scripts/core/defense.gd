@@ -131,6 +131,13 @@ static func forecast(run: Dictionary) -> Array:
 		var omen: String = Data.table("waves").omen_plain
 		if not w.mods.is_empty():
 			omen = Data.table("waves").mods[w.mods[0]].omen
+		if "blood_moon" in w.mods:
+			if run.get("endless",false):
+				omen = "月色殷红如血。守过这一夜，还得为以后的日子留些余粮。"
+			elif run.get("hundred_days") is Dictionary:
+				omen = "月色殷红如血。守过第二十夜，天亮就能与街坊搭伙。"
+		if d == State.CHRONICLE_DAYS and run.get("hundred_days") is Dictionary and not run.get("endless",false):
+			omen += "这是百日卷的最后一夜。"
 		var line := "%s尸潮。%s" % [when, omen]
 		var intervention := str(Mainline.wave_effect(run, d).get("reason", ""))
 		var identity_reason := str(Identity.wave_effect(run, d).get("reason", ""))

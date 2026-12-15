@@ -3,10 +3,7 @@ extends RefCounted
 const Book = preload("res://scripts/core/chapter_book.gd")
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const ScrollArt = preload("res://scripts/ui/widgets/town_scroll.gd")
-const Places = preload("res://scripts/ui/dialogs/street_atlas.gd")
-const Cases = preload("res://scripts/ui/dialogs/side_cases.gd")
-const Goods = preload("res://scripts/ui/dialogs/found_goods.gd")
-const Preview = preload("res://scripts/ui/dialogs/night_preview.gd")
+const Visit = preload("res://scripts/ui/visit_shortcut.gd")
 
 
 static func open(which := -1) -> void:
@@ -119,11 +116,4 @@ static func _page(sheet: VBoxContainer, which: int) -> void:
 static func _go(which: int, action: Array) -> void:
 	if Game.screen != "post" or not action in Book.errands(Game.run,which): return
 	for key in ["chapter_book","journal","hundred_days"]: UI.close_modal(key)
-	match action[0]:
-		"letter": Dialogs.chronicle()
-		"night": Preview.open()
-		"case": Cases.open(action[1])
-		"atlas": Places.open(action[1])
-		"goods": Goods.open(action[1])
-		"patrol": preload("res://scripts/ui/dialogs/fog_patrol.gd").open(action[1])
-		"meal": Dialogs.shared_meals()
+	Visit.open(action[0],action[1])
