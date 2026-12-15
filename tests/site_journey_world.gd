@@ -73,6 +73,11 @@ func _ready() -> void:
 		add_child(world)
 		var spots := [{"name": Explore.SITE_SPOTS[site], "done": false}, {"name":"普通物资甲", "done":false}, {"name":"普通物资乙", "done":false}, {"name":"普通物资丙", "done":false}, {"name":"邻居任务", "done":false, "neighbor":"cabinet"}, {"name":"主线任务", "done":false, "mainline":"mortuary"}]
 		world.setup(site, spots)
+		var placed := World.Positions.new(site,spots)
+		check(placed.journey_positions==world.journey_positions and placed.feature_positions==world.feature_positions,site+" 纸面地标和现场位置一致")
+		check(placed.gate_center==world.gate_center and placed.gate_normal==world.gate_normal and placed.locked_spot_index==0,site+" 锁门和后区位置不漂移")
+		for i in spots.size():
+			check(placed.spot_positions[i]==world.spot_position(i),site+" 翻找位置和步行终点一致")
 		var ex := {"point":site, "spots":spots, "caught":false, "expedition":{"clues":[false,false],"unlocked":false}}
 		var run := {"explore": ex, "mainline": {}}
 		world.sync(run)
