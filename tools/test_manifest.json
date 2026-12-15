@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "yard_overview_ui",
+      "entry": "tests/yard_overview_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[yard_overview_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "market_relief",
       "entry": "tests/market_relief.gd",
       "kind": "script",

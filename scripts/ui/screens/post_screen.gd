@@ -12,6 +12,7 @@ const Post = preload("res://scripts/core/post.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const Today = preload("res://scripts/ui/today_card.gd")
 const YardLabels = preload("res://scripts/ui/yard_labels.gd")
+const YardOverview = preload("res://scripts/ui/yard_overview.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
@@ -731,7 +732,6 @@ func _hourly() -> void:
 	if _show == null:
 		world.sync(Game.run)
 	_update_live()
-	_update_crops()
 
 
 # ---------- 入夜尸潮 ----------
@@ -1483,7 +1483,6 @@ func build_hud() -> void:
 	_crisis_hud(run)
 	refresh_key_hints()
 	_update_live()
-	_update_crops()
 	_scene_audio(run)
 
 
@@ -1522,41 +1521,27 @@ func _crisis_hud(run: Dictionary) -> void:
 
 
 func _left_top(run: Dictionary) -> void:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	# 菜畦清单
-	var g := VBoxContainer.new()
-	g.add_theme_constant_override("separation", 3)
-	var planted := 0
-	for plot in run.plots:
-		if plot.crop != "":
-			planted += 1
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	head.add_child(Hud.title("全宅菜畦", 19, Hud.GOLD))
-	head.add_child(Hud.tag("%d/%d" % [planted, run.plots.size()], Color("#5d7d4f")))
-	g.add_child(head)
-	var crops: Dictionary = Data.table("crops")
-	for plot in run.plots:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		if plot.crop == "":
-			h.add_child(Hud.text("○", 13, Hud.FAINT))
-			h.add_child(Hud.text("空着", 14, Hud.FAINT))
-		else:
-			var icon := Hud.text("", 13, Hud.GREEN)
-			h.add_child(icon)
-			var n := Hud.text(crops[plot.crop].name, 14, Hud.TEXT, true)
-			n.custom_minimum_size.x = 48
-			h.add_child(n)
-			var right := Hud.text("", 13, Hud.SUB)
-			h.add_child(right)
-			_live.get_or_add("crops", []).append([plot, icon, right])
-		g.add_child(h)
-	var garden_panel := Hud.panel(g)
-	garden_panel.name = "GardenHUDCard"
-	v.add_child(garden_panel)
-	_live["garden_panel"] = garden_panel
+	var overview := YardOverview.new()
+	overview.setup(run, _defense_card(run), _visit_garden, _visit_neighbor)
+	hud.add_child(overview)
+	_live["yard_cards"] = overview
+	Hud.pin(overview, Control.PRESET_TOP_LEFT, 14)
+
+
+func _visit_neighbor() -> void:
+	do_at("neighbor_home", func(): preload("res://scripts/ui/neighbor_home.gd").open())
+
+
+func _visit_garden() -> void:
+	if modal_open(): return
+	if _day_queue.active() or _pending.is_valid():
+		Game.toast.emit("正在赶路或连办差事，等这趟办完再看菜畦。")
+		return
+	if Floors.current(Game.run) != "courtyard" or Post.can_act(Game.run,0) != "": return
+	do_at("garden", Dialogs.garden)
+
+
+func _defense_card(run: Dictionary) -> Control:
 	# 尸潮预警
 	var f := VBoxContainer.new()
 	f.add_theme_constant_override("separation", 2)
@@ -1630,59 +1615,7 @@ func _left_top(run: Dictionary) -> void:
 			int(forecast.gate.count), int(forecast.window.count), int(forecast.wall.count), leak], 13, Hud.RED if leak > 0 else Hud.GREEN))
 	elif pending_wave:
 		f.add_child(Hud.text("21:00 听锣定方针 · 灵觉可先知来数",13,Hud.SUB))
-	v.add_child(Hud.panel(f))
-	var quest := VBoxContainer.new()
-	var quest_row := HBoxContainer.new()
-	quest_row.add_child(Hud.title("邻里事务", 18, Hud.GOLD))
-	quest_row.add_child(Hud.button("查看 / 处理", Dialogs.neighbor))
-	if Post.Found.enabled(run):
-		var todo := Post.Found.open_pages(run).size()
-		var lost := Hud.button("归物 · %d" % todo if todo > 0 else "归物单",Dialogs.found_goods,false,"过桥回旧街，访证人、排物签。第 21 日起每天可去一趟。",14)
-		lost.set_meta("goods_entry",true)
-		quest_row.add_child(lost)
-	quest.add_child(quest_row)
-	if Floors.current(run) == "courtyard":
-		var west := Hud.button("走到西邻 · 隔墙交谈", func(): do_at("neighbor_home", func(): preload("res://scripts/ui/neighbor_home.gd").open()), false, "人物会走到西侧院墙后交谈。", 13)
-		west.set_meta("neighbor_home_entry", true)
-		var visits := UI.hbox(5)
-		visits.add_child(UI.expand(west))
-		if Post.Patrol.enabled(run):
-			var remaining := Post.Patrol.open_pages(run).size()
-			var patrol := Hud.button("雾巷 · %d" % remaining if remaining>0 else "雾巷簿",Dialogs.fog_patrol,false,"提灯领街坊回家。停步不费油，没接完的明天再来。",14)
-			patrol.set_meta("patrol_entry",true)
-			visits.add_child(patrol)
-		quest.add_child(visits)
-	var task := Hud.text(Neighbor.summary(run), 14)
-	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	task.custom_minimum_size.x = 280
-	quest.add_child(task)
-	_live["neighbor"] = task
-	var main_row := HBoxContainer.new()
-	main_row.add_child(Hud.title("尸劫来历", 18, Hud.GOLD))
-	var main_entry := Hud.button("调查 / 出路", Dialogs.mainline)
-	main_entry.set_meta("mainline_entry", true)
-	main_row.add_child(main_entry)
-	quest.add_child(main_row)
-	var main_summary := Hud.text(Mainline.summary(run), 13, Hud.GOLD)
-	main_summary.custom_minimum_size.x = 280
-	main_summary.clip_text = true
-	main_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	quest.add_child(main_summary)
-	_live["mainline"] = main_summary
-	var cycle_row := HBoxContainer.new()
-	cycle_row.add_child(Hud.title("轮回旧案", 18, Hud.GOLD))
-	var cycle_entry := Hud.button("调查 / 续诺", Dialogs.cycle_inquiry)
-	cycle_entry.set_meta("cycle_entry", "hud")
-	cycle_entry.tooltip_text = "查访前世的承诺、失约与救助；旧梦和邻人的觉醒片段都须今世查证。"
-	cycle_row.add_child(cycle_entry)
-	quest.add_child(cycle_row)
-	var quest_panel := Hud.panel(quest)
-	quest_panel.name = "QuestHUDCard"
-	v.add_child(quest_panel)
-	_live["quest_panel"] = quest_panel
-	hud.add_child(v)
-	_live["yard_cards"] = v
-	Hud.pin(v, Control.PRESET_TOP_LEFT, 14)
+	return Hud.panel(f)
 
 
 func _right_top(run: Dictionary) -> void:
@@ -2102,11 +2035,9 @@ func _update_live() -> void:
 	# 挪位时露出左侧地面；确认或取消后恢复日常卡片。
 	_live.yard_cards.visible = Game.placing == ""
 	# 18:00 可能只更新时钟，按当前状态显隐，避免等下一次重画才收起。
-	for key in ["garden_panel", "quest_panel", "agenda_row"]:
-		if _live.has(key):
-			(_live[key] as Control).visible = not _night_hud(run)
-	if _live.has("neighbor"):
-		(_live.neighbor as Label).text = Neighbor.summary(run)
+	var night := _night_hud(run)
+	(_live.yard_cards as YardOverview).sync(run, night)
+	if _live.has("agenda_row"): _live.agenda_row.visible = not night
 	if _live.has("window_entry"):
 		var button: Button = _live.window_entry
 		var watch: Dictionary = run.get("window_watch", {})
@@ -2121,9 +2052,6 @@ func _update_live() -> void:
 		elif stage == "resolved":
 			caption = "查看二更的门窗损伤"
 		button.text = caption
-	if _live.has("mainline"):
-		(_live.mainline as Label).text = Mainline.summary(run)
-		(_live.mainline as Label).tooltip_text = Mainline.summary(run)
 	if _live.has("npc_pending"):
 		var count: int = Dialogs.npc_pending_count(run)
 		var journal_hint: String = _live.journal_key if run.fight.is_empty() else "点印翻阅"
@@ -2189,16 +2117,3 @@ func _night_hud(run: Dictionary) -> bool:
 
 
 ## 菜畦清单里的倒计时（整点和重画时更新；每帧改字体颜色会让界面每帧重新排版）。
-func _update_crops() -> void:
-	var run: Dictionary = Game.run
-	var crops: Dictionary = Data.table("crops")
-	for row in _live.get("crops", []):
-		var plot: Dictionary = row[0]
-		if plot.crop == "":
-			continue
-		var ripe := Post.crop_ripe(plot)
-		var dry := Post.plot_dry(run, plot)
-		(row[1] as Label).text = "✓" if ripe else ("◌" if dry else "●")
-		(row[1] as Label).add_theme_color_override("font_color", Hud.GOLD if ripe else (Hud.CYAN if dry else Hud.GREEN))
-		(row[2] as Label).text = "可收获" if ripe else ("缺水停长" if dry else Hud.duration((float(crops[plot.crop].days) - float(plot.days)) * 1440.0))
-		(row[2] as Label).add_theme_color_override("font_color", Hud.GOLD if ripe else (Hud.CYAN if dry else Hud.SUB))
