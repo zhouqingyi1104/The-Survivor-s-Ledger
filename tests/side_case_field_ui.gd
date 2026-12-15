@@ -9,32 +9,6 @@ const Ruins = preload("res://scripts/world/ruin_world.gd")
 const Station = preload("res://scripts/world/side_case_scene.gd")
 
 
-func click(button: Button) -> void:
-	if not check(is_instance_valid(button) and not button.disabled, "界面没有可用按钮"): return
-	var clip := get_viewport().get_visible_rect()
-	var parent := button.get_parent()
-	while parent != null:
-		if parent is ScrollContainer:
-			parent.ensure_control_visible(button)
-			await frames(3)
-			clip = clip.intersection(parent.get_global_rect())
-		parent = parent.get_parent()
-	var visible := clip.intersection(button.get_global_rect())
-	if not check(visible.has_area(), "按钮滚动后仍被裁切：" + button.text): return
-	var motion := InputEventMouseMotion.new()
-	motion.position = visible.get_center()
-	# global_rect 已经是视口内的位置，窗口缩放或无头显示时不能再当成物理屏幕像素。
-	get_viewport().push_input(motion, true)
-	# 同一次点击的按下与抬起打在同一可见像素，避免两者之间窗口收到别处的光标移动。
-	for down in [true, false]:
-		var edge := InputEventMouseButton.new()
-		edge.button_index = MOUSE_BUTTON_LEFT
-		edge.position = motion.position
-		edge.pressed = down
-		get_viewport().push_input(edge, true)
-	await frames(6)
-
-
 func button_named(modal: String, meta: String, value: String) -> Button:
 	if not main.has_modal(modal): return null
 	for button in main._modals[modal].find_children("*", "Button", true, false):

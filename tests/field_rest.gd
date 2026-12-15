@@ -49,6 +49,7 @@ func _ready() -> void:
 	check(SiteJourney.state(Game.run).completed.get("s2") == "rest" and int(Game.run.t) == now + 30,
 		"歇脚按钮未结算：时刻 %s / %s，现场 %s，待办 %s，当前弹窗 %s" % [Game.run.t, now + 30, SiteJourney.state(Game.run).completed, Game.run.pending_event, main._modals.keys()])
 	check(journey_button("journey_choice", "rest") == null and journey_button("journey_take", "book_farm") == null, "休息后不能重复歇脚或领取枕下笔记")
+	await leave_world()
 	_finish_rest()
 
 

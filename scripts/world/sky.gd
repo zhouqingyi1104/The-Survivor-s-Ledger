@@ -2,6 +2,7 @@ extends RefCounted
 ## 天光：天空、日月光、雾、环境光、下雪。晨 / 午 / 暮 / 夜四档，备劫时按时辰插值。
 
 static var _snowflake: GradientTexture2D
+static var _before_draw: Array[Sky] = []
 
 const PRESETS := {
 	"dawn":  {"elev": 18.0, "az": 70.0,  "sun": Color(1.0, 0.82, 0.66), "energy": 0.95, "top": Color("#8ea4bb"), "horizon": Color("#e9d3bb"), "ambient": Color("#b9b2a8"), "amb_e": 0.38, "fog": Color("#d9d2c7"), "fog_d": 0.010},
@@ -28,15 +29,29 @@ static func snowflake() -> GradientTexture2D:
 	return _snowflake
 
 
+## 兼容渲染器在第一次绘制时完成辐照贴图的初始化。
+## 读档或快速切屏可能在那以前就释放整个世界。只托管天空到帧末，不留场景节点。
+static func make_sky(material: Material) -> Sky:
+	var sky := Sky.new()
+	sky.sky_material = material
+	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		if _before_draw.is_empty():
+			RenderingServer.frame_post_draw.connect(_release_skies, CONNECT_ONE_SHOT)
+		_before_draw.append(sky)
+	return sky
+
+
+static func _release_skies() -> void:
+	_before_draw.clear()
+
+
 ## 建好天空、光、雾、雪，挂在 parent 下。返回句柄字典。
 static func make(parent: Node3D, snow_extent := 24.0, residential := false) -> Dictionary:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
-	env.sky = sky
+	env.sky = make_sky(sky_mat)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.92

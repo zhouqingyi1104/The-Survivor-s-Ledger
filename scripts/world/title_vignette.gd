@@ -69,16 +69,14 @@ func set_parallax(p: Vector2) -> void:
 
 func _sky() -> void:
 	var env := Environment.new()
-	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color("#0a1220")
 	sm.sky_horizon_color = Color("#1d2a3a")
 	sm.ground_horizon_color = Color("#182130")
 	sm.ground_bottom_color = Color("#0b1119")
 	sm.sun_angle_max = 12.0
-	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
-	env.sky = sky
+	env.sky = SkyArt.make_sky(sm)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy = 1.35
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY

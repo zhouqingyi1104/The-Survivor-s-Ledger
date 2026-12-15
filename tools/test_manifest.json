@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "sky_lifetime_ui",
+      "entry": "tests/sky_lifetime_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[sky_lifetime_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "seasonal_work",
       "entry": "tests/seasonal_work.gd",
       "kind": "script",
