@@ -353,6 +353,9 @@ static func rewind(run: Dictionary, snapshots: Dictionary, meta: Dictionary) -> 
 	merge_memory(run, meta)
 	meta.deaths = int(meta.deaths) + 1
 	var restored: Dictionary = snapshots[target].duplicate(true)
+	# 翻回昨日可重做选择，已花掉的真实时间仍计入这一卷。
+	if run.has("play_time"):
+		restored.play_time = run.play_time.duplicate(true)
 	restored.rebirths_left = int(run.rebirths_left) - 1
 	restored.known_clues = run.known_clues.duplicate()
 	restored.clues_new = run.clues_new.duplicate()

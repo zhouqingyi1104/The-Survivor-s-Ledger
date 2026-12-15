@@ -27,6 +27,8 @@ func build() -> void:
 		if id in run.known_clues:
 			known += 1
 	var truth := "残卷 %d / %d。" % [known, clues.size()]
+	if run.has("play_time"):
+		truth = preload("res://scripts/core/play_time.gd").summary(run) + "　" + truth
 	truth += "这一世查到的、选下的，都记在这一卷里；合卷或再入轮回时，会写进前世档案。"
 	var t := UI.para(truth, 18, UI.DAI)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

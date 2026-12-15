@@ -115,6 +115,8 @@ static func _paint_journal_tabs(tabs: HBoxContainer, pages: Dictionary) -> void:
 static func _fill_journal_now(page: VBoxContainer) -> void:
 	var run := Game.run
 	page.add_child(UI.para(Brief.goal(run), 18, UI.GOLD))
+	if run.has("play_time"):
+		page.add_child(UI.para(preload("res://scripts/core/play_time.gd").summary(run, true), 15, UI.INK_SOFT))
 	var todos := Brief.lines(run)
 	if not todos.is_empty():
 		page.add_child(UI.label("今日要务", 15, UI.INK_FAINT))

@@ -26,6 +26,7 @@ var _modals := {}
 var _screen: Control
 var _backdrop: Control
 var _reading_wash: ColorRect
+var _play_time := preload("res://scripts/core/play_time.gd").new()
 
 
 class ToastEntry extends RefCounted:
@@ -168,8 +169,19 @@ func _show(target: String) -> void:
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
 	_holder.add_child(_screen)
+	_play_time.enter(Time.get_ticks_msec())
 	if _modals.is_empty() and not ("uses_world" in _screen):
 		MenuFocus.restore(_screen)
+
+
+func _process(_delta: float) -> void:
+	if Game.no_save or Game.screen not in ["pre", "post", "explore"]:
+		return
+	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
+	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback")
+	if Game.screen == "post" and Game.speed == 0 and _modals.is_empty():
+		active = false
+	_play_time.sample(Game.run, Time.get_ticks_msec(), active)
 
 
 # ---------- 弹窗 ----------
@@ -189,6 +201,8 @@ func _focus_scope() -> Control:
 
 
 func _input(event: InputEvent) -> void:
+	if event.is_pressed() or (event is InputEventMouseMotion and event.button_mask != 0):
+		_play_time.activity(Time.get_ticks_msec())
 	var key_event := event as InputEventKey
 	if key_event == null or not key_event.pressed or _screen == null:
 		return

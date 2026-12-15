@@ -211,6 +211,7 @@ func new_game(role_id: String, difficulty_id := "normal", goals: Array = [], boo
 			return "这项身份已不可选，请返回重新选择。"
 	# Validate and apply on a candidate. A stale/invalid selection cannot replace a life.
 	var candidate := State.new_run(role_id, next_meta, daily_seed() if daily else randi(), difficulty_id, goals, boons, vows, hundred_days and not endless and not daily)
+	candidate.play_time = preload("res://scripts/core/play_time.gd").fresh()
 	# 守到死：Post.ack_dawn 看 run.endless —— 第 20 日天亮照常开新的一天，不进结局
 	candidate.endless = endless
 	if daily:

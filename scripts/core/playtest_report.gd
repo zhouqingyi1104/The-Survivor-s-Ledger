@@ -85,6 +85,9 @@ static func _run_section(run: Dictionary) -> Array:
 	out.append("世次：第 %d 世　种子：%d（拿这个能在同一版本复现）" % [
 		int(Past.state(run).generation) + 1, int(run.get("seed", 0))])
 	out.append("开局：%s" % _opening_text(run))
+	out.append(preload("res://scripts/core/play_time.gd").summary(run, true))
+	if run.has("play_time"):
+		out.append("按前台游玩时间累计，含读信和回溯前的尝试。切到后台、设置、手动暂停待机和连续 90 秒无操作后的时间不计。")
 	if not vows.is_empty() or not goals.is_empty():
 		out.append("挑战：誓约 %d 条、了愿 %d 条" % [vows.size(), goals.size()])
 	out.append("")

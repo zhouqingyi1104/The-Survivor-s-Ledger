@@ -119,6 +119,7 @@ static func _as_dict(value) -> Dictionary:
 
 ## 只核验旧版本也应有的基本事实和容器，其他新增字段交给 Migrate 补全。
 static func _playable_run(value: Dictionary) -> bool:
+	if value.has("play_time") and not preload("res://scripts/core/play_time.gd").valid(value.play_time): return false
 	if str(value.get("phase", "")) not in ["pre", "post", "dead", "ending"]: return false
 	if str(value.get("role", "")) not in Data.table("roles"): return false
 	for key in ["home", "attrs", "flags", "explore"]:
