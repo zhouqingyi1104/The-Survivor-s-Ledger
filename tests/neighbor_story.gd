@@ -46,8 +46,17 @@ func request(r: Dictionary, action := "promise") -> void:
 
 func fetch(r: Dictionary, quiet := false) -> void:
 	if quiet:
+		var wood := Inv.count(r.home,"wood")
+		var copy := r.duplicate(true)
+		check(Neighbor.pry_block(r)=="" and r==copy,"检查行前木料不扣货")
 		check(Neighbor.prepare_pry(r) == "", "Prepare pry failed")
+		check(Inv.count(r.home,"wood")==wood-1 and r.neighbor.pry,"准备只用一根木料")
+		copy = r.duplicate(true)
+		check(Neighbor.pry_block(r)!="" and Neighbor.prepare_pry(r)!="" and r==copy,"已经备好不能重复花掉木料")
 	check(Post.act_explore(r, "pharmacy_ruin") == "", "Cannot depart")
+	var before_pry := r.duplicate(true)
+	check(Neighbor.pry_block(r)!="" and Neighbor.prepare_pry(r)!="" and before_pry==r,"途中不能临时从家里扣木料")
+	if not quiet: check("没带撬杆" in Neighbor.summary(r) and "24" in Neighbor.summary(r),"途中说明砸锁的代价")
 	check(r.explore.spots[0].name == Neighbor.CABINET, "Fixed cabinet missing")
 	var before := int(r.t)
 	Post.search(r, 0)

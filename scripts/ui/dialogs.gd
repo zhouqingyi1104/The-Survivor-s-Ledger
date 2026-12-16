@@ -546,8 +546,8 @@ func _neighbor(body: VBoxContainer) -> void:
 	if q.stage == "fetch":
 		body.add_child(UI.para("药柜中的药会贴身收好，不占背囊，被追赶也不丢。来回赶路也计入期限。", 16))
 		if not q.pry:
-			var can_prepare: bool = Neighbor.ready_for_home(run) and run.pending_event == "" and Inv.count(run.home, "wood") >= 1 and int(run.t) < Neighbor.DEADLINE
-			body.add_child(UI.button("准备随身撬杆 · 木料 1", func(): _act(func(): return Neighbor.prepare_pry(Game.run)), not can_prepare))
+			var reason := Neighbor.pry_block(run)
+			body.add_child(UI.button("准备随身撬杆 · 木料 1", func(): _act(func(): return Neighbor.prepare_pry(Game.run)), reason!="", reason))
 		else:
 			body.add_child(UI.label("撬杆已备好；撬开柜子就坏了。", 17))
 	var target := "pharmacy_ruin" if q.stage == "fetch" else ("mortuary" if q.stage == "investigate" else "")

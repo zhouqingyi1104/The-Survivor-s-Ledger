@@ -8,6 +8,7 @@ const Past = preload("res://scripts/core/past_lives.gd")
 const Trade = preload("res://scripts/core/social_trade.gd")
 const DEADLINE := 3 * 1440 + 720 # Day 4, 18:00; time begins at day 1, 06:00.
 const CABINET := "封存药柜"
+const FORCE_EXPOSURE := 24
 const ACCOUNT := "守庄人药账"
 
 static func fresh() -> Dictionary:
@@ -107,7 +108,7 @@ static func choice_block(run: Dictionary, choice: Dictionary) -> String:
 	if not expected_event(run, str(run.get("pending_event", ""))):
 		return "这段事情已经处理过了。"
 	if choice.get("pry", false) and not state(run).pry:
-		return "出门前在劫余录中准备撬杆（木料 1）。"
+		return "出门前可在药铺路线页或劫余录里准备撬杆（木料 1）。"
 	if not Inv.has_all(run.home, choice.get("req", {})):
 		return "东西不够。"
 	return ""
@@ -147,7 +148,7 @@ static func choose(run: Dictionary, index: int) -> String:
 			q.medicine = true
 			q.stage = "carrying"
 			if action == "force":
-				run.explore.exposure = mini(100, int(run.explore.exposure) + 24)
+				run.explore.exposure = mini(100, int(run.explore.exposure) + FORCE_EXPOSURE)
 				# Shared capture path: breaking the cabinet can trigger the same chase.
 				if int(run.explore.exposure) >= 100:
 					run.explore["neighbor_capture_due"] = true
@@ -189,14 +190,19 @@ static func choose(run: Dictionary, index: int) -> String:
 static func resolution_text(q: Dictionary) -> String:
 	return {"donated": "你把药给了邻人", "refused": "你没有应下求药", "kept": "你把取回的药留给自己", "late": "你没能按期送药"}.get(str(q.resolution), "尚在求药")
 
-static func prepare_pry(run: Dictionary) -> String:
-	var q := state(run)
-	if run.get("phase", "") != "post" or not ready_for_home(run) or run.get("pending_event", "") != "" or q.stage != "fetch" or q.pry or int(run.t) >= DEADLINE:
+static func pry_block(run: Dictionary) -> String:
+	var q: Dictionary = run.get("neighbor", {})
+	if run.get("phase", "") != "post" or not ready_for_home(run) or run.get("pending_event", "") != "" or q.get("stage","") != "fetch" or q.get("pry",false) or int(run.t) >= DEADLINE:
 		return "现在不能准备撬杆。"
 	if Inv.count(run.home, "wood") < 1:
 		return "需要木料 1。"
+	return ""
+
+static func prepare_pry(run: Dictionary) -> String:
+	var err := pry_block(run)
+	if err != "": return err
 	Inv.add(run.home, "wood", -1)
-	q.pry = true
+	run.neighbor.pry = true
 	record(run, "prepare_pry", "用一根木料制成随身撬杆，下次开药柜可免去砸锁的 24 点阳气。")
 	return ""
 
@@ -219,7 +225,9 @@ static func summary(run: Dictionary) -> String:
 	var q := state(run)
 	match q.stage:
 		"waiting": return "邻里动静：第 2 日早间留意墙外求助。"
-		"fetch": return "隔墙求药：去药铺翻封存药柜；第 4 日 18:00 前送回。" + ("已带撬杆。" if q.pry else "可用木料 1 准备撬杆。")
+		"fetch":
+			var supply := "已带撬杆。" if q.pry else ("可用木料 1 准备撬杆。" if ready_for_home(run) else "没带撬杆，砸锁会多泄 %d 点阳气。" % FORCE_EXPOSURE)
+			return "隔墙求药：去药铺翻封存药柜；第 4 日 18:00 前送回。" + supply
 		"carrying": return "隔墙求药：药已贴身收好，回家再定给不给；第 4 日 18:00 截止。"
 		"aftermath": return "隔墙求药：%s，等对方来信（第 %d 日起）。" % [resolution_text(q), int(q.due) / 1440 + 1]
 		"lead": return "邻人消息：第 %d 日起留意义庄药账线索。" % (int(q.due) / 1440 + 1)

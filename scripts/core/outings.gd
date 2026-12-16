@@ -49,6 +49,7 @@ static func _promises(run: Dictionary, pid: String, page: Dictionary, profile: D
 	var available := int(run.pday)<int(site.get("fall_day",999999))
 	var neighbor: String = run.get("neighbor",{}).get("stage","")
 	if available and pid == "pharmacy_ruin" and neighbor == "fetch":
+		page["cabinet"] = true
 		page.reasons.append("隔墙求药")
 		page.notes.append("认准封存药柜，捡到药草不算。" if int(run.pday)==1+Post.Neighbor.DEADLINE/Post.DAY else "找封存药柜。第 4 日 18:00 前须把药送回，捡到药草不算。")
 		page.priority = 100

@@ -199,6 +199,8 @@ static func _details(body: VBoxContainer, page: Dictionary) -> void:
 		var advice := "留给普通翻找的时间不到 %d 分钟，先别耽搁。"%Post.ACTIONS.search[1] if page.rush else "来回后剩下的时间偏短，挑一两处就回。"
 		body.add_child(UI.para(advice,16,UI.GOLD))
 	for line in page.notes: body.add_child(UI.para(line,16,UI.CINNABAR if page.late and line==page.notes.front() else UI.JADE))
+	if page.get("cabinet",false) and not page.late and page.block=="":
+		_cabinet(body,Game.run)
 	if page.only:
 		body.add_child(UI.para("此行只沿线索查访，不开放普通搜寻。",17,UI.GOLD))
 		return
@@ -214,6 +216,29 @@ static func _details(body: VBoxContainer, page: Dictionary) -> void:
 	if page.gate != "": body.add_child(UI.para(page.gate+"　·　这趟要重新对两张纸条。",16,UI.GOLD))
 	else: body.add_child(UI.para("找齐两条线索，解开机关才能进后区。",16,UI.INK_SOFT))
 	body.add_child(UI.para(Explore.site_brief(page.id),16,UI.INK_SOFT))
+
+
+static func _cabinet(body: VBoxContainer, run: Dictionary) -> void:
+	var line := UI.hbox(8)
+	body.add_child(line)
+	if run.neighbor.pry:
+		line.add_child(UI.label("撬杆已带上，开柜时可选安静取药。",16,UI.JADE))
+		return
+	var reason := Post.Neighbor.pry_block(run)
+	var make := UI.button("备撬杆 · 木料 1",_prepare.bind(run,line),reason!="",reason)
+	make.set_meta("outing_gear","pry")
+	make.add_theme_font_size_override("font_size",16)
+	line.add_child(make)
+	var charge := Map.Inv.count(run.home,"wood")
+	var note := "家中剩 %d 根。砸锁会让阳气外泄 +%d。" % [charge,Post.Neighbor.FORCE_EXPOSURE]
+	if charge==0: note = "没木料也能取药，砸锁会让阳气外泄 +%d。" % Post.Neighbor.FORCE_EXPOSURE
+	line.add_child(UI.expand(UI.wrap_line(note,15,UI.GOLD,197)))
+
+
+static func _prepare(run: Dictionary, line: Control) -> void:
+	if not is_same(run,Game.run) or not UI.has_modal(KEY) or not is_instance_valid(line) or not line.is_visible_in_tree(): return
+	if Map.Clock.view(run,true,"pharmacy_ruin").left<0 or Post.explore_block(run,"pharmacy_ruin")!="": return
+	Kit.act(Post.Neighbor.prepare_pry.bind(run))
 
 
 static func _go(page: Dictionary, state: Dictionary, choice: String) -> void:

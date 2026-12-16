@@ -50,7 +50,7 @@ static func _build(body: VBoxContainer) -> void:
 		if str(run.pending_event).begins_with("world:"):
 			body.add_child(UI.para(Director.effect_hint(c), 15, UI.INK_SOFT))
 		if c.get("pry", false) and not Neighbor.state(run).pry:
-			body.add_child(UI.para("未准备撬杆：须在家中打开劫余录 → 邻里事务，用木料 1 制作。", 15, UI.CINNABAR))
+			body.add_child(UI.para("这趟没带撬杆，只能砸锁。撬杆要出发前在家用木料 1 备好。", 15, UI.CINNABAR))
 
 
 static func _answer(run: Dictionary, id: String, k: int) -> void:

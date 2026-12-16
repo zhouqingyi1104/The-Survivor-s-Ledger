@@ -11,13 +11,62 @@ func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await frames(6)
-	await _limit_day()
+	await _pack()
+	if not failed: await _limit_day()
 	if not failed: await _ordinary()
 	print("[return_clock_ui] %d checks, %d failures"%[checks,int(failed)])
 	if failed:
 		await leave_world()
 		get_tree().quit(1)
 	else: main.quit_game()
+
+
+func _pack() -> void:
+	var r := Timing.prepare(3,0)
+	Post.Neighbor.state(r).stage = "fetch"
+	r.home.erase("wood")
+	Game.run = r
+	Game.go("post")
+	await frames(12)
+	Dialogs.explore_pick("pharmacy_ruin")
+	await frames(6)
+	var gear := button_named("explore_pick","outing_gear","pry")
+	if not check(gear!=null and gear.disabled and "没木料也能取药" in labels(main._modals.explore_pick),"缺木料不拦取药"): return
+	if not check(not button_named("explore_pick","explore_depart","pharmacy_ruin").disabled,"空手也可出发"): return
+	await key(KEY_ESCAPE)
+	Inv.add(r.home,"wood",2)
+	Dialogs.explore_pick("rice_ruin")
+	await frames(6)
+	var panel: Control = main._modals.explore_pick
+	if not check(button_named("explore_pick","outing_gear","pry")==null,"米铺不摆药柜工具"): return
+	var old := r.duplicate(true)
+	var pick: OptionButton = panel.find_children("*","OptionButton",true,false).front()
+	for i in pick.item_count:
+		if pick.get_item_metadata(i)=="water":
+			pick.select(i)
+			pick.item_selected.emit(i)
+	await click(button_named("explore_pick","outing_area","pharmacy_ruin"))
+	gear = button_named("explore_pick","outing_gear","pry")
+	if not check(gear!=null and not gear.disabled and r==old,"只看路线不制作撬杆"): return
+	if not check("剩 2 根" in labels(panel) and "+24" in labels(panel) and "木料 1" in gear.text,"库存、代价和砸锁风险"): return
+	if not check(panel.find_child("Preview",true,false).get_global_rect().encloses(gear.get_global_rect()),"无需滚动就能看到工具"): return
+	await _save("14-gear")
+	await click(gear)
+	if not check(r.neighbor.pry and Inv.count(r.home,"wood")==1 and Inv.count(r.home,"water")==8 and old.t==r.t and r.explore.is_empty(),"只扣木料，不取行粮，不代出发"): return
+	pick = panel.find_children("*","OptionButton",true,false).front()
+	if not check(pick.get_item_metadata(pick.selected)=="water" and button_named("explore_pick","outing_area","pharmacy_ruin").button_pressed,"备好工具后仍选中水和药铺"): return
+	if not check("撬杆已带上" in labels(panel) and button_named("explore_pick","outing_gear","pry")==null,"不能重复花费"): return
+	await key(KEY_ESCAPE)
+	if not check(r.neighbor.pry and r.explore.is_empty() and main.modal_count()==0,"取消出行仍留着工具"): return
+	var late := Timing.prepare(4,580)
+	Post.Neighbor.state(late).stage = "fetch"
+	Game.run = late
+	Game.refresh()
+	await frames()
+	Dialogs.explore_pick("pharmacy_ruin")
+	await frames()
+	if not check("赶不及" in labels(main._modals.explore_pick) and button_named("explore_pick","outing_gear","pry")==null,"已不可能守约，不推荐再花木料"): return
+	await key(KEY_ESCAPE)
 
 
 func _limit_day() -> void:
