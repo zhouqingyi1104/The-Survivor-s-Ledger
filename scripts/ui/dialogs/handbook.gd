@@ -6,9 +6,9 @@ const Book = preload("res://scripts/core/handbook.gd")
 const Lesson = preload("res://scripts/ui/widgets/lesson.gd")
 const Town = preload("res://scripts/ui/widgets/town_scroll.gd")
 const READING := {"start":"先活过头一夜","day":"一昼一夜","keys":"常用按键"}
-const TOPICS := {"cart":"装车回家","repair":"守住院子","fog":"雾巷牵人","route":"画路送货","meal":"围桌分菜","claim":"名签认领","light":"灯火引路"}
+const TOPICS := {"cart":"装车回家","heat":"天黑前的柴水","repair":"守住院子","fog":"雾巷牵人","route":"画路送货","meal":"围桌分菜","claim":"名签认领","light":"灯火引路"}
 const SHORTCUTS := {
-	"shop":"cart", "night_preview":"repair", "fog_book":"fog", "atlas":"route",
+	"shop":"cart", "agenda":"heat", "night_preview":"repair", "fog_book":"fog", "atlas":"route",
 	"meals":"meal", "lost_book":"claim", "night_lights":"light"
 }
 var _tabs := {}
@@ -23,7 +23,7 @@ func setup(page: String) -> void:
 	name = "Handbook"
 	_dark = UI.dark
 	add_theme_constant_override("separation",22)
-	var nav := UI.vbox(4)
+	var nav := UI.vbox(3)
 	add_child(UI.fixed_width(nav,188))
 	nav.add_child(UI.heading("查一查",18,UI.GOLD))
 	var group := ButtonGroup.new()
@@ -35,7 +35,7 @@ func setup(page: String) -> void:
 	for id in Book.TITLES:
 		_tab(nav,group,id,"%02d　%s" % [i+1,TOPICS[id]])
 		i += 1
-	nav.add_child(UI.para("练习可随时重试。\n不耗本局物资和时辰。",15))
+	nav.add_child(UI.para("随时重试，不动本局。",15))
 	_pages = UI.vbox(9)
 	add_child(UI.expand(_pages))
 	_select(page if page in _tabs else "start")

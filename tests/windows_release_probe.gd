@@ -167,7 +167,7 @@ func _journey(game) -> void:
 	if not await _click(_button(main._screen,"玩法说明")): return
 	if not _require(main.has_modal("manual"),"handbook did not open"): return
 	var manual = main._modals.manual.find_child("Handbook",true,false)
-	if not _require(manual!=null and manual._tabs.has("fog") and manual._tabs.size()==10,"expected seven practices and three reference pages"): return
+	if not _require(manual!=null and manual._tabs.has("heat") and manual._tabs.has("fog") and manual._tabs.size()==11,"expected eight practices and three reference pages"): return
 	if not await _click(manual._tabs.fog): return
 	if not await _click(_button(manual,"牵上小春")): return
 	if not _require(manual._pages.get_child(0).board.paper.field.group==[0] and game.run.is_empty(),"interactive tutorial must be isolated from play"): return

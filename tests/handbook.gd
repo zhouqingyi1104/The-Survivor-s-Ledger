@@ -1,6 +1,7 @@
 extends SceneTree
 ## 实习时不能借用当前局。重新开一本手册，上一桌的摆法、名签和银两都要消失。
 const Book = preload("res://scripts/core/handbook.gd")
+const Heat = preload("res://scripts/core/work_lesson.gd")
 const Fog = preload("res://scripts/core/fog/lesson.gd")
 const Data = preload("res://scripts/core/data.gd")
 var checks := 0
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	Data.ensure()
 	for id in Book.TITLES:
 		check(Book.GOALS.has(id) and Book.LESSONS.has(id) and not Book.GOALS[id].is_empty(),id)
+	_heat()
 	var a := Book.new("cart")
 	var b := Book.new("cart")
 	var before: Dictionary = b.run.duplicate(true)
@@ -125,3 +127,29 @@ func _fog() -> void:
 		page.action()
 		page.walk(lane.tiles.find("1"))
 		check(end==page.field and page.hint()=="","接齐不再误走")
+
+
+func _heat() -> void:
+	var page := Heat.new()
+	var original := page._yard.duplicate(true)
+	check(Heat.Post.clock_text(page._yard)=="14:00" and Heat.LIMIT==240 and Heat.Post.cold_of(page._yard)>=20,"雪天，四小时")
+	check(not page.undo() and not page.add_job("absent") and page.order.is_empty(),"不能插入题外动作")
+	check(not page.add_job("chop_wood") and "木料" in page.message and page.spent==0,"还没取到木料")
+	check(page.add_job("pull_rafters") and not page.add_job("pull_rafters"),"同一根椽子只拆一次")
+	check(not page.add_job("strip_planks") and "18:00" in page.message and page.stock=={"firewood":2},"赶不及不扣时")
+	check(page.add_job("melt_snow") and not page.done and "半夜" in page.message and "撤" in page.hint(),"化雪要扣一捆柴")
+	check(page.undo() and page.stock=={"firewood":2} and "挑" in page.hint(),"提示跟着已排工序变")
+	check(page.add_job("haul_water") and page.done and page.spent==240 and not page.add_job("strip_planks"),"先拆再挑，暖一夜")
+	check(page.undo() and not page.done and page.undo() and page.order.is_empty(),"做对后仍能另试")
+	check(page.add_job("haul_water") and page.add_job("pull_rafters") and page.done,"先挑水也成")
+	check(original==page._yard,"重排不改变起点")
+	var second := Heat.new()
+	var second_original := second._yard.duplicate(true)
+	var first_order := page.order.duplicate()
+	var first_stock := page.stock.duplicate()
+	check(second.order.is_empty() and second.stock.is_empty() and not is_same(page._yard,second._yard),"新练习独立开局")
+	for id in ["strip_planks","chop_wood","melt_snow"]:
+		check(second.add_job(id) and second.cost_and_gain(id)!="","另一条路 "+id)
+	check(second.done and second.stock=={"firewood":2,"water":3} and second.spent==240,"先拆再劈最后化雪")
+	check(page.stock=={"water":1,"firewood":2} and page.order.size()==2 and first_stock==page.stock and first_order==page.order,"另一张单不改上一次的水柴和顺序")
+	check(original==page._yard and second_original==second._yard,"两本起点各自不改")

@@ -15,10 +15,11 @@ func _ready() -> void:
 	await frames(8)
 	await _from_title()
 	if not failed: await _in_game()
-	main.queue_free()
-	await frames(6)
 	print("[handbook_ui] %d checks, %d failures" % [checks,int(failed)])
-	get_tree().quit(int(failed))
+	if failed:
+		await leave_world()
+		get_tree().quit(1)
+	else: main.quit_game()
 
 
 func _take(id: String) -> void:
@@ -73,6 +74,20 @@ func _from_title() -> void:
 	if not check(_lesson().done,"回家入仓"): return
 	await _take("04-home")
 	await _do(["next"])
+	if not _fit("heat"): return
+	await _do(["work_chop_wood"])
+	if not check(not _lesson().done and "木料" in _lesson()._status.text and _lesson().board.trial.spent==0,"没有木料不扣工时"): return
+	await _do(["work_pull_rafters","work_melt_snow"])
+	if not check(not _lesson().done and _lesson()._next.disabled and "半夜" in _lesson()._status.text,"看见少一捆柴的后果"): return
+	await _take("19-half")
+	await _do(["work_undo","hint"])
+	if not check("挑" in _lesson()._status.text,"提示另一种取水办法"): return
+	await _do(["work_haul_water"])
+	if not check(_lesson().done and _lesson().board.trial.spent==240,"挑水不用烧柴"): return
+	await _do(["reset","work_strip_planks","work_chop_wood","work_melt_snow"])
+	if not _fit("heat") or not check(_lesson().done and _lesson().board.trial.stock=={"water":3,"firewood":2} and guide._seen.size()==2,"不同解法都能过，同一题只记一次"): return
+	await _take("20-ready")
+	await _do(["next"])
 	if not _fit("repair"): return
 	await _do(["repair_door"])
 	if not check(not _lesson().done and _lesson().book.after.enter>0,"试补错位置"): return
@@ -106,7 +121,7 @@ func _from_title() -> void:
 	await _do(["hint"])
 	if not check(_lesson().board.marked==6,"先看第一面薄镜"): return
 	await _do([6,16],"mirror")
-	if not check(_lesson().done and guide._seen.size()==7 and guide._count.text=="练一练　7 / 7","七个练习都能做完"): return
+	if not check(_lesson().done and guide._seen.size()==8 and guide._count.text=="练一练　8 / 8","八个练习都能做完"): return
 	await _take("09-lights")
 	await _do(["next"])
 	if not _fit("start"): return
@@ -206,3 +221,17 @@ func _in_game() -> void:
 	await key(KEY_ESCAPE)
 	check(main.has_modal("fog_book") and entry.has_focus() and not main.has_modal("manual"),"回到原雾巷簿")
 	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"演练用茶、油和名单不写回原局")
+	await key(KEY_ESCAPE)
+	Dialogs.agenda()
+	await frames()
+	if not check(main.has_modal("agenda"),"打开正式差事单"): return
+	entry = button_named("agenda","handbook_entry","heat")
+	before = Game.run.duplicate(true)
+	await click(entry)
+	if not _fit("heat"): return
+	await _do(["work_strip_planks","work_chop_wood","work_melt_snow"])
+	if not check(_lesson().done,"局内也能练"): return
+	await _take("21-in-game")
+	await key(KEY_ESCAPE)
+	check(main.has_modal("agenda") and entry.has_focus() and not main.has_modal("manual"),"从练习回到原差事单")
+	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"练习不改库存、时辰、回溯和传承")
