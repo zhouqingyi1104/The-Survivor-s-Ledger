@@ -91,9 +91,11 @@ func test_quick_no_save() -> void:
 	var quick := menu_button("新开一卷")
 	check(quick != null and quick.tooltip_text.contains("寻常年景") and quick.tooltip_text.contains("落第书生"),
 		"「新开一卷」没说清用什么身份和难度")
+	Game.speed = 3
 	await click(quick)
 	await frames(10)
 	check(Game.screen == "pre", "点一次「新开一卷」没有直接进城备劫：%s" % Game.screen)
+	check(Game.speed == 1 and Game.run.get("hundred_days") is Dictionary, "百日卷不继承旧的快进")
 	var run: Dictionary = Game.run
 	check(str(run.get("phase", "")) == "pre", "新局不在备劫阶段")
 	check(Game.quick_role() == "scholar" and str(run.get("role", "")) == "scholar", "快速开局的身份不是表里第一个已解锁的")
@@ -115,6 +117,10 @@ func test_quick_with_save() -> void:
 	Game.go("title")
 	await frames(6)
 	check(Game.has_save(), "上一局没留下存档")
+	Game.speed = 2
+	var previous := FileAccess.get_sha256(Game.save_path)
+	var refused := Game.new_game("missing_role", "normal", [], [], [], false, false, [], "plain", true, true)
+	check(refused != "" and Game.speed == 2 and FileAccess.get_sha256(Game.save_path) == previous, "开局失败不应拨动旧卷时钟或更换旧卷")
 	# 有旧卷时菜单最长，竖排书封印章和每个可见按钮都须留在各自的区域。
 	var seal_bounds := Rect2()
 	for label in main._screen.find_children("*", "Label", true, false):
@@ -135,9 +141,11 @@ func test_quick_with_save() -> void:
 	check(lowest == "退出", "旧卷菜单末项应为退出，实际为：" + lowest)
 	await click(menu_button("新开一卷"))
 	check(main.has_modal("confirm_new"), "有旧卷时没先确认合卷")
+	check(Game.speed == 2, "确认前不应改变时钟")
 	await click(button_in(main._modals.get("confirm_new"), "合上旧卷"))
 	await frames(10)
 	check(Game.screen == "pre", "合上旧卷后没有直接进城：%s" % Game.screen)
+	check(Game.speed == 1, "合上旧卷后仍带着上一世的加速")
 	check(int(Game.meta.runs) == 1, "旧卷没结算：runs=%d" % int(Game.meta.runs))
 	var new_life := str(Game.run.get("past_lives", {}).get("id", ""))
 	check(old_life != "" and new_life != "" and new_life != old_life, "还是旧的那一局：%s → %s" % [old_life, new_life])
@@ -181,7 +189,9 @@ func test_custom_with_save() -> void:
 	await click(button_in(main._modals.get("confirm_new"), "再想想"))
 	check(Game.screen == "challenge" and not main.has_modal("confirm_new") and str(Game.run.past_lives.id) == life, "取消没有保留挑好的开局和旧卷")
 	await click(menu_button("普通行囊，跳过挑战"))
+	Game.speed = 0
 	await click(button_in(main._modals.get("confirm_new"), "合上旧卷"))
+	check(Game.speed == 0, "主动暂停未保留")
 	check(Game.screen == "pre" and str(Game.run.past_lives.id) != life and int(Game.meta.runs) == runs_before + 1, "最终确认须结算一次并进入新局")
 	check(not FileAccess.file_exists(Game.save_path + ".bak"), "已合的旧卷不能作为新一局的恢复备份")
 	finished += 1

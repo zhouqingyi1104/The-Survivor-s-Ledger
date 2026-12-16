@@ -275,6 +275,8 @@ func new_game(role_id: String, difficulty_id := "normal", goals: Array = [], boo
 				return "新一世保存失败，请检查存档目录后重试；旧卷仍在。"
 	_clear_placement()
 	run = candidate
+	# 加速只对旧卷有意。确认写入新卷后再回到常速，保留主动暂停。
+	speed = mini(speed, 1)
 	_recovering_backup = false
 	snapshots = {}
 	last_gain = {}
@@ -564,7 +566,7 @@ func _ensure_rewind_resolved(apply_to_screen := true) -> bool:
 		run = Data.normalize(data.run)
 		snapshots = Data.normalize(data.snapshots)
 		_recovering_backup = false
-		if not replace_old: speed = 0
+		speed = mini(speed, 1) if replace_old else 0
 		go(_screen_for_phase())
 		changed.emit()
 	if replace_old or not run.is_empty():

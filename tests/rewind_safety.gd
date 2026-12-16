@@ -43,6 +43,7 @@ func _ready() -> void:
 	_scenario_frozen()
 	_scenario_existing_temporary_files()
 	_scenario_single_notification()
+	_scenario_replace_clock()
 	print("[rewind_safety] %d checks, %d failures" % [count, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -293,3 +294,19 @@ func _scenario_single_notification() -> void:
 	Game.rewind()
 	check(Game.run.phase == "post" and Game.speed == 0, "本地演示回溯也要等玩家继续")
 	Game.no_save = false
+
+
+func _scenario_replace_clock() -> void:
+	for speed in [3, 2, 1, 0]:
+		_prepare()
+		Game.speed = speed
+		var previous := Game.run.duplicate(true)
+		var before := FileAccess.get_sha256(Game.save_path)
+		_block_tmp(Game.save_path)
+		var failure := Game.quick_start(true)
+		_unblock_tmp(Game.save_path)
+		check(failure != "" and Game._rewind_pending(), "合卷故障必须保留事务")
+		check(Game.run == previous and FileAccess.get_sha256(Game.save_path) == before and Game.speed == speed, "失败前不接管旧卷或变速")
+		check(Game._ensure_rewind_resolved() and not Game._rewind_pending(), "重试应完成合卷")
+		check(Game.run.phase == "pre" and Game.run.get("hundred_days") is Dictionary and Game.snapshots.is_empty(), "重试应切换至百日卷，不继承备份")
+		check(Game.speed == (0 if speed == 0 else 1), "合卷重试后应保留暂停、消除旧快进")
