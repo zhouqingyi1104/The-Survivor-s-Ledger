@@ -91,6 +91,7 @@ static func _open_archive() -> void:
 
 
 static func _archive(body: VBoxContainer) -> void:
+	preload("res://scripts/ui/dialogs/letter_album.gd").link(body,true)
 	var pages := Story.journal(Game.run)
 	pages.reverse()
 	var entries := UI.vbox(8)

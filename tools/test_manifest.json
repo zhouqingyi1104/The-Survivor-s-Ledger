@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "letter_album",
+      "entry": "tests/letter_album.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[letter_album\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "letter_album_ui",
+      "entry": "tests/letter_album_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[letter_album_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "branch_journey",
       "entry": "tests/branch_journey.gd",
       "kind": "script",

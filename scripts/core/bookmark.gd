@@ -39,7 +39,7 @@ static func page(source: Dictionary) -> Dictionary:
 	var reminder := _next(r)
 	return {"title":title, "part":part, "role":role, "time":time, "line":reminder,
 		"day":clampi(count,0,limit), "limit":limit, "backup":source.kind=="backup",
-		"hint":_hint(r)}
+		"hint":_hint(r),"letter":Post.Album.cover(r)}
 
 
 static func _hint(r: Dictionary) -> String:

@@ -2,7 +2,7 @@ extends RefCounted
 ## 宅院里最常开的四个面板：灶房、菜畦、营造守具、读书。
 ##
 ## 从 dialogs.gd 搬出来（工程债第 1 条的第一次搬家）。入口仍是 Dialogs.cook() / garden() / build() / read()，
-## 那四个只是转发到这里，调用点一个没改；面板内容与搬之前逐字一致，用控件树导出对照过。
+## 读书面板也能翻到按本卷答复生成的补信册。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Data = preload("res://scripts/core/data.gd")
@@ -220,6 +220,7 @@ static func read() -> void:
 
 static func _read(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
+	preload("res://scripts/ui/dialogs/letter_album.gd").link(body)
 	var books := Inv.ids_in_cat(run.home, "书")
 	if books.is_empty():
 		body.add_child(UI.para("家里一本书也没有。县学里兴许能翻到。", 17))

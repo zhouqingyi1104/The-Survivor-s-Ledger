@@ -44,7 +44,7 @@ const WORK_ANIMS := {"cook": "Cook", "garden": "Crouch_Idle", "build": "Fixing_K
 	"window_inspect": "Crouch_Idle", "window_guard": "Idle", "shared_meal": "Cook",
 	"neighbor_wall": "Fixing_Kneeling", "fix_furniture": "Fixing_Kneeling", "furnish": "Fixing_Kneeling", "attic_build": "Fixing_Kneeling",
 	"expansion_build": "Fixing_Kneeling", "expansion_clear": "Crouch_Idle", "mend": "Fixing_Kneeling", "ward": "PickUp_Table",
-	"read": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "Water_Draw"}
+	"read": "Sitting_Idle", "bind_letter": "Sitting_Idle", "craft": "Spell_Simple_Idle", "water": "Water_Draw"}
 const TALK_PANELS := {"chronicle_visitor": "hundred_days", "guest_talk": "neighbor_home", "neighbor_home": "neighbor_home"}
 const CHORE_ANIMS := {
 	"haul_water": "Water_Draw", "melt_snow": "Cook", "ginger_tea": "Cook", "practice_cook": "Cook",
@@ -61,6 +61,7 @@ const WATCHES := {19: 1, 21: 2, 23: 3, 1: 4, 3: 5}
 const WORK_SOUNDS := {
 	"cook": ["pot", "knife", 0.45], "garden": ["dig", "dig", 0.5], "build": ["chop", "hammer", 0.32],
 	"repair": ["creak", "hammer", 0.32], "neighbor_wall": ["creak", "hammer", 0.32], "read": ["book", "book", 1.2], "craft": ["book_place", "cloth", 0.8],
+	"bind_letter": ["book", "book", 1.5],
 	"water": ["water_draw", "", 0.0], "rest": ["cloth", "", 0.0], "travel": ["door_open", "", 0.0],
 	"street_run": ["book_place", "cloth", 1.1],
 	"street_out": ["door_open", "step_stone", 0.6],
@@ -1094,7 +1095,8 @@ func actions_for(id: String) -> Array:
 		"shrine":
 			return [["上香求签…", Dialogs.omens, ""]]
 		"desk":
-			return [["读书…", Dialogs.read, can]]
+			var available := not Post.Album.entries(run).is_empty()
+			return [["读书 · 补旧信…" if available else "读书…", Dialogs.read, Post.can_act(run,Post.Album.ENERGY) if available else can]]
 		"storage":
 			return [["打开储物柜", Dialogs.inventory, ""]]
 		"bench":

@@ -41,6 +41,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v33：首卷旧约沿用真实去路。旧档随时能补读，没答复就不记选择、不补捎物。
 ## v34：串门只记实际答复。旧档手边的事照原样处理，下个清晨按当日空档接续。
 ## v35：去路包袱只记已从屋中取出的材料。旧档保持原库存，不代留。
+## v36：补信册按本卷实答记录开页。旧卷不代拼，回过的信可以随时取来补。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

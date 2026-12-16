@@ -126,7 +126,7 @@ func _availability(route: String) -> void:
 	old.version = 32
 	set_day(old,27)
 	old = reload_save(old)
-	check(old.version == 35 and not old.hundred_days.has("calls") and not old.hundred_days.has("promises") and Old.waiting(old),"旧档只开放不代选")
+	check(old.version == 36 and not old.hundred_days.has("calls") and not old.hundred_days.has("promises") and Old.waiting(old),"旧档只开放不代选")
 	var before := old.duplicate(true)
 	check(agree(old,0,1)!="" and agree(old,1,0)!="" and old==before,"没办过事不能代说")
 	check(Today.options(old).any(func(item):return item.kind=="promise"),"今日笺报信")

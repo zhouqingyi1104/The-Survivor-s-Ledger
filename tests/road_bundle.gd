@@ -178,7 +178,7 @@ func _store() -> void:
 	var r := ready()
 	r.version=34
 	var old := imported(r)
-	check(old.ok and old.data.run.version==35 and not old.data.run.mainline.has("bundle") and old.data.run.home==r.home,"旧档不凭空留料")
+	check(old.ok and old.data.run.version==36 and not old.data.run.mainline.has("bundle") and old.data.run.home==r.home,"旧档不凭空留料")
 	r.version=35
 	check(move_one(r,ESC,"wood")=="","留木")
 	for key in ["old","wrong_day","tag","wrong_stage","evidence","revision","home","extra","method","extra_good","empty","negative","fraction","bool","max","route","busy","perks","clock"]:

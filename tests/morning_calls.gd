@@ -211,7 +211,7 @@ func _priority_cases() -> void:
 	r.version = 33
 	r.pending_event = "grain_moths"
 	var old := reload_save(r)
-	check(old.version==35 and Calls.book(old).is_empty() and old.pending_event=="grain_moths","旧档不补写，不换手头的随机事件")
+	check(old.version==36 and Calls.book(old).is_empty() and old.pending_event=="grain_moths","旧档不补写，不换手头的随机事件")
 	check(Events.choose(old,2)=="" and old.pending_event=="", "旧事仍可答")
 	set_day(old,26,119)
 	check(Post.advance(old,1)=="event" and Events.entry(old).appointment.part==0,"下一天从自己没听过的开头接上")

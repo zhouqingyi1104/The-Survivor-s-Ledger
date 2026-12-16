@@ -10,6 +10,7 @@ const PLASTER := Color("#b5a884")
 const STONE := Color("#486462")
 var _panels: Array
 var _active := -1
+var sun_x := 726.0
 
 
 func setup(panels: Array, which := -1, height := 152.0) -> void:
@@ -52,8 +53,8 @@ func _sky() -> void:
 	var haze := Color("#efc887")
 	draw_polygon(PackedVector2Array([Vector2.ZERO,Vector2(W,0),Vector2(W,117),Vector2(0,117)]),
 		PackedColorArray([top,top,haze,haze]))
-	draw_circle(Vector2(726,42),25,Color("#ffdea036"),true,-1.0,true)
-	draw_circle(Vector2(726,42),18,Color("#ffe1a0"),true,-1.0,true)
+	draw_circle(Vector2(sun_x,42),25,Color("#ffdea036"),true,-1.0,true)
+	draw_circle(Vector2(sun_x,42),18,Color("#ffe1a0"),true,-1.0,true)
 	for layer in 3:
 		var ridge := PackedVector2Array([Vector2(0,119)])
 		for j in 213:
@@ -80,7 +81,7 @@ func _river() -> void:
 		var y := 117.0+fposmod(37*k,44)
 		_line(x,y,x+12+fposmod(k*2,30),y,Color("#99b9a65d"),1.0)
 	for k in 14:
-		var x := 728.0+sin(k*3.2)*24
+		var x := sun_x+2.0+sin(k*3.2)*24
 		_line(x-k*1.8,117+k*3,x+13+k*1.3,117+k*3,Color("#f6bd6a74"),1.2)
 
 

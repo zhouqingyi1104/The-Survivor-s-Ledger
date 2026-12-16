@@ -21,6 +21,7 @@ const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
 const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
+const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Expansion = preload("res://scripts/core/home_expansion.gd")
 const Floors = preload("res://scripts/core/home_floor.gd")
@@ -85,6 +86,7 @@ const ACTIONS := {
 	"expansion_build": ["施工侧院", Expansion.BUILD_MINUTES, 8],
 	"attic_build": ["施工阁楼", Floors.ATTIC_MINUTES, 8],
 	"read": ["读书", 120, 4], "craft": ["画符", 60, 6], "rest": ["小憩", 120, 0], "water": ["打水", 15, 2],
+	"bind_letter": ["补旧信", Album.MINUTES, Album.ENERGY],
 	"travel": ["赶路", 60, 8], "search": ["翻找", 20, 4],
 	"mend": ["夜修", 25, 4], "ward": ["布守具", 20, 6],
 }
@@ -1405,6 +1407,9 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			run.devices.append({"id": data.device, "dur": int(wd.dur)})
 			State.add_xp(run, "build", 2)
 			State.note(run, "趁着间隙布下了%s。" % wd.name)
+		"bind_letter":
+			if Album.finish(run,data):
+				Ledger.check_wish(run,"action","read")
 		"read":
 			var r: Dictionary = Data.item(data.book).read
 			if r.has("prof"):
@@ -1477,6 +1482,31 @@ static func sleep(run: Dictionary, at_attic_bed := false) -> String:
 
 static func _at_bed(run: Dictionary, attic: bool) -> bool:
 	return Floors.current(run) == ("attic" if attic else "courtyard")
+
+
+static func letter_block(run: Dictionary, id: String) -> String:
+	var reason := can_act(run,Album.ENERGY)
+	if reason!="": return reason
+	if Floors.current(run)!="courtyard" or not run.fight.is_empty() or in_night(run): return "等在自家书桌前坐稳再动笔。"
+	if day_minute(run)+Album.MINUTES>CURFEW_AT: return "今夜来不及了，明天再补。"
+	return Album.block(run,id)
+
+
+static func bind_letter(run: Dictionary, id: String, reply: String, day: int, strips: Array) -> String:
+	var reason := letter_block(run,id)
+	if reason!="": return reason
+	var row := Album.entry(run,id)
+	if day!=int(run.pday) or reply!=row.reply: return "信页有变，请重新翻开。"
+	if not Album.aligned(row,strips): return "对齐每处接缝，再放到书桌上压平。"
+	_start(run,Album.KIND,{"id":id,"reply":reply,"day":day})
+	return ""
+
+
+static func pin_letter(run: Dictionary, id: String) -> String:
+	var reason := can_act(run,0)
+	if reason!="": return reason
+	if Floors.current(run)!="courtyard" or not run.fight.is_empty() or in_night(run): return "先回到自家书桌前。"
+	return Album.pin(run,id)
 
 
 static func act_read(run: Dictionary, book_id: String) -> String:
