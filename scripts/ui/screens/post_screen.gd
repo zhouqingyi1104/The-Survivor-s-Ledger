@@ -21,6 +21,7 @@ const Wish = preload("res://scripts/ui/dialogs/wish.gd")
 const Outings = preload("res://scripts/core/outings.gd")
 const Workshop = preload("res://scripts/ui/dialogs/worksite.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
+const ArrivalNotes = preload("res://scripts/ui/arrival_notes.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
@@ -90,6 +91,7 @@ var _hover := ""
 var _hover_node: Node3D
 var _pending := Callable()
 var _day_queue := DayQueue.new()
+var _arrival_notes := ArrivalNotes.new()
 var _pending_spot := ""
 var _pending_stand := Vector3.ZERO
 var _conversation_spot := ""
@@ -268,6 +270,7 @@ func _process(delta: float) -> void:
 	if _menu.visible and _menu_spot in ["floor_bed", "floor_storage"] and world.spot_info(_menu_spot).is_empty():
 		_close_menu()
 	var ui_blocked := modal_open() or _show != null or _menu.visible
+	if _arrival_notes.show_when_clear(run,ui_blocked): ui_blocked = true
 	_day_queue.tick(self,ui_blocked)
 	var fight_paused: bool = Game.speed == 0 and not run.fight.is_empty()
 	_sync_player_battle(run.fight)
@@ -660,9 +663,7 @@ func advance(mins: int) -> void:
 	var run: Dictionary = Game.run
 	var busy_before := Post.is_busy(run)
 	var term := str(run.busy.data.id) if run.busy.get("kind")=="chore" else ""
-	var meal_id := str(run.busy.data.id) if run.busy.get("kind") == "shared_meal" else ""
-	var parcel := str(run.busy.data.id) if run.busy.get("kind") == Post.Found.BACK else ""
-	var patrol := str(run.busy.data.id) if run.busy.get("kind") == Post.Patrol.BACK else ""
+	var job: Dictionary = run.busy
 	var clue := str(run.busy.data.clue) if run.busy.get("kind") == "window_inspect" else ""
 	var watched_before := Post.WindowWatch.stage(run)
 	var sleep_before: bool = run.sleeping
@@ -675,24 +676,8 @@ func advance(mins: int) -> void:
 	if Post.visiting(run):
 		Game.refresh()
 		return
-	if patrol != "" and not Post.is_busy(run) and run.phase == "post":
-		if stop == "" and UI.host.modal_count() == 0:
-			preload("res://scripts/ui/dialogs/fog_patrol.gd").receipt(patrol)
-		else:
-			Game.toast.emit("提灯的人回院了。点「雾巷」看回音。")
-	if parcel != "" and not Post.is_busy(run) and run.phase == "post":
-		if Post.Found.record(run,parcel).get("outcome","") == "":
-			Game.toast.emit("归物单收好了。明天可接着问。" if int(run.pday) < State.CHRONICLE_DAYS else "归物单收进了卷末。")
-		elif stop == "" and UI.host.modal_count() == 0:
-			preload("res://scripts/ui/dialogs/found_goods.gd").receipt(parcel)
-		else:
-			Game.toast.emit("失物已交还。在旧街归物里翻看回音。")
-	if meal_id != "" and Post.Kitchen.history(run).has(meal_id) and run.phase == "post":
-		Sfx.play("pot",-5.0)
-		if stop == "" and UI.host.modal_count() == 0:
-			preload("res://scripts/ui/dialogs/shared_meals.gd").archive()
-		else:
-			Game.toast.emit("公灶散席了。灶房里可看席间的后话。")
+	_arrival_notes.settle(run,job,stop)
+
 	if clue != "" and clue in run.get("window_watch", {}).get("clues", []):
 		Game.toast.emit(Post.WindowWatch.CLUES[clue].found)
 	if watched_before in ["inspected", "committed"] and Post.WindowWatch.stage(run) == "resolved":

@@ -26,10 +26,11 @@ func _ready() -> void:
 	await frames(14)
 	await _first()
 	if not failed: await _last()
-	main.queue_free()
-	await frames()
 	print("[found_goods_ui] %d checks, %d failures" % [checks,int(failed)])
-	get_tree().quit(int(failed))
+	if failed:
+		await leave_world()
+		get_tree().quit(1)
+	else: main.quit_game()
 
 
 func _day(day: int) -> void:
@@ -158,6 +159,14 @@ func _first() -> void:
 
 
 func _last() -> void:
+	# 本幕第十六日不再新开串门。先实际应过一回，让第二次来访在过桥时补上。
+	_day(82)
+	Game.run.t-=31
+	if not check(Post.advance(Game.run,1)=="event" and Game.run.pending_event.begins_with(Events.Calls.PREFIX),"街坊头一次来访"): return
+	var guest: String = Events.entry(Game.run).appointment.id
+	for i in Events.entry(Game.run).choices.size():
+		if Events.choose(Game.run,i)=="": break
+	if not check(Game.run.pending_event=="" and Events.Calls.book(Game.run)[guest].size()==1,"先答复一次，保留选择"): return
 	_day(96)
 	Game.run.t -= 75
 	var row: Dictionary = Found.pages().back()
@@ -177,10 +186,12 @@ func _last() -> void:
 	await frames(12)
 	if not check(Game.screen == "old_street" and Found.record(Game.run,row.id).heard == [0],"旧信有用"): return
 	if not check(main.has_modal("event") and Game.run.pending_event != "","抵达时恰逢晨事，先处理"): return
+	if not check(Events.entry(Game.run).appointment.id==guest and Events.entry(Game.run).appointment.part==1,"来的是同一人，旧事可以回想"): return
 	for b in main._modals.event.find_children("*","Button",true,false):
-		if b.disabled: continue
+		if b.disabled or not b.name.begins_with("VisitorReply"): continue
 		await click(b)
 		break
+	if not check(Events.Calls.book(Game.run)[guest].size()==2,"确已作答，回想不算"): return
 	if not check(Game.run.pending_event == "" and main.has_modal("event") and labels(main._modals.event).contains(Game.run.event_result),"晨事选择后先看到结果"): return
 	await click(main._modals.event.find_children("*","Button",true,false).front())
 	if not check(main._screen.hud.visible and not main.has_modal("event"),"处理完才可访问"): return

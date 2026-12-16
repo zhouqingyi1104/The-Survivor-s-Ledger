@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "arrival_notes_ui",
+      "entry": "tests/arrival_notes_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 185,
+      "success_regex": "(?m)^\\[arrival_notes_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "wish_journey",
       "entry": "tests/wish_journey.gd",
       "kind": "script",
