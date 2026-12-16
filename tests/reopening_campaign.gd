@@ -176,19 +176,25 @@ func play_day(run: Dictionary) -> void:
 	_hit("idle_minutes",pac_idle-start_idle)
 	_hit("sleep_minutes",pac_sleep-start_sleep)
 	_hit("busy_minutes",pac_busy-start_busy)
-	if day in answered.values(): _hit("letters")
+	_hit("played")
+	_hit("letters",answered.values().count(day))
 	if day % 20 == 0:
-		totals = Atlas.tally(run)
-		count["locations"] = locations.duplicate()
-		count["through"] = day
-		count["days_out"] = days_out.size()
-		count["health"] = State.attr(run,"hp")
-		count["pantry"] = [Inv.total(run.home, Inv.GRAINS),Inv.count(run.home,"water"),Inv.count(run.home,"firewood"),Inv.count(run.home,"chive")]
+		_close_chapter(run,day)
 		check(totals.complete == day / 20,"第%d日按日历应完工%d街，实际%s" % [day,day/20,str(totals)])
-		chapters.append(count.duplicate(true))
-		locations.clear()
-		days_out.clear()
-		count.clear()
 	if run.phase == "ending":
 		check(Atlas.epilogue(_reload(run)) == Atlas.epilogue(run),"合卷重载保留街坊后话")
 		if save_examples and not second_route: _save_chapter(run,"street-day100-ending")
+
+
+func _close_chapter(run: Dictionary, day: int) -> void:
+	totals = Atlas.tally(run)
+	count["locations"] = locations.duplicate()
+	count["through"] = day
+	count["days_out"] = days_out.size()
+	count["street_runs"] = int(count.get("labor",0))+int(count.get("stock",0))
+	count["health"] = State.attr(run,"hp")
+	count["pantry"] = [Inv.total(run.home, Inv.GRAINS),Inv.count(run.home,"water"),Inv.count(run.home,"firewood"),Inv.count(run.home,"chive")]
+	chapters.append(count.duplicate(true))
+	locations.clear()
+	days_out.clear()
+	count.clear()

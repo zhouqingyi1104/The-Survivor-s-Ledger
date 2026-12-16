@@ -20,6 +20,37 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_early_departure_counts_real_actions(self):
+        boat, seal = sample(), sample()
+        for trace, route in ((boat, "escape"), (seal, "ritual")):
+            trace.update(route=route, days=98 if route == "escape" else 100)
+            first = trace["acts"][0]
+            first.update(reserved=9 if route == "escape" else 4, commitments=3,
+                         field_minutes=90, slow_field_minutes=60, waves=17 if route == "escape" else 18)
+            for i, row in enumerate(trace["acts"]):
+                row["played"] = 18 if route == "escape" and i == 0 else 20
+                row["letters"] = [5, 7, 6, 6, 6][i] if route == "escape" else 6
+                row["street_runs"] = [4, 6, 5, 5, 5][i] if route == "escape" else 5
+                row["labor"] = row["street_runs"]
+            trace["total"] = {k: sum(row.get(k, 0) for row in trace["acts"])
+                              for k in first if k != "through"}
+        text = (log(boat).split("[first_clear_pacing]")[0] + log(seal)).replace("first_clear_pacing", "branch_journey")
+        self.assertEqual(parse(text), [boat, seal])
+        duration = estimate(boat, {})
+        self.assertEqual(duration["days"], 98)
+        self.assertEqual(duration["contributions_minutes"]["day"], round(98 * 28 / 60, 2))
+        self.assertEqual(duration["contributions_minutes"]["waves"], round(17 * 124 / 60, 2))
+        for invalid in (log(boat), text.replace("[branch_journey]", "[first_clear_pacing]"),
+                        text.replace('"days": 98', '"days": 100')):
+            with self.assertRaises(ValueError):
+                parse(invalid)
+        for key in ("letters", "played", "reserved", "labor"):
+            wrong = json.loads(json.dumps(boat))
+            wrong["acts"][0][key] -= 1
+            wrong["acts"][1][key] = wrong["acts"][1].get(key, 0) + 1
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                estimate(wrong, {})
+
     def test_partial_well_and_field_work(self):
         trace = sample()
         before = estimate(trace, {})

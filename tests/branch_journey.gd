@@ -94,10 +94,22 @@ func _through(role: String, seed_value: int) -> void:
 	check(run.mainline.evidence.mortuary and run.mainline.evidence.temple,"必须实取两份证物")
 	if route=="escape":
 		check(open_times.escape_ready==12 and sites.has("nails"),"托运行装和铁钉")
+		check(chapters[0].street_runs==4 and chapters[1].street_runs==6,"乘船前送四单，归来后补第五单并跑通第二街")
 	else:
 		check(open_times.sealed==12 and sites.has("dog_blood") and sites.has("lamp_oil"),"筹办封阵法具")
 	check(epilogue.visitors==60 and epilogue.seen==20,"跨幕串门及节令差事完整")
 	check(epilogue.visits==5 and epilogue.promises==4 and epilogue.last_word==1,"旧约到了归市 "+str(epilogue))
+	check(first_route==route and chapters.size()==5 and result.played==days,"五幕逐日统计 "+route)
+	check(result.letters==30 and result.waves==(17 if route=="escape" else 18),"实答三十封信及亲历守夜 "+route)
+	check(result.reserved==packed_total and result.commitments>=2,"逐份预留、亲自答复")
+	check(result.slow_field_minutes>0 and result.field_minutes>=result.slow_field_minutes,"查证与返程")
+	for i in chapters.size():
+		var ch: Dictionary = chapters[i]
+		check(ch.through==(i+1)*20 and ch.played==(18 if route=="escape" and i==0 else 20),"按亲历天数统计第%d幕"%(i+1))
+		var moved := 0
+		if route=="escape" and i in [0,1]: moved = -1 if i==0 else 1
+		check(ch.letters==6+moved,"归来多答的一封信计在第二幕")
+	if failures==0: _emit_trace(role,seed_value,days)
 	print("ROUTE ",JSON.stringify([route,role,seed_value,days,packed_total,open_times,sites,epilogue]))
 
 
@@ -108,6 +120,9 @@ func _old_route(run: Dictionary) -> bool:
 func _leave(r: Dictionary) -> void:
 	check(r.mainline.stage=="escape_ready","行装未备妥 "+str([r.mainline.stage,r.home,Bundle.summary(r),sites]))
 	if failures>0: return
+	var morning := int(r.t)
+	var events := pac_events
+	var day := int(r.pday)
 	for index in 12:
 		if r.pending_event!="":
 			if not handle_event(r): return
@@ -122,6 +137,15 @@ func _leave(r: Dictionary) -> void:
 	check(Post.advance(r,119)=="" and r.mainline.stage=="escape_ready","走完才算")
 	check(Post.advance(r,1)=="arrival" and r.pday==21 and r.t==20*Post.DAY,"渡口归来")
 	check(r.mainline.interventions.escape_t==start+120,"记录走完时刻")
+	# 上船后，船上的两日没有院里的行动、报时或守夜。
+	_hit("played")
+	_hit("letters",answered.values().count(day))
+	_hit("idle_minutes",start-morning)
+	_hit("events",pac_events-events)
+	_hit("busy_minutes",int(r.mainline.interventions.escape_t)-start)
+	_hit("commitments")
+	_close_chapter(r,20)
+	check(totals.complete==0 and totals.open==1 and totals.routes==4,"不虚记船上的第五单")
 
 
 func choose_action(run: Dictionary) -> bool:
@@ -136,7 +160,9 @@ func _leave_some(run: Dictionary, method: String) -> bool:
 		if row.home<=0 or row.packed>=row.need: continue
 		var err := Post.pack_road(run,method,row.id,1,view.token)
 		check(err=="","留料 "+err)
-		if err=="": packed_total+=1
+		if err=="":
+			packed_total+=1
+			_hit("reserved")
 		return true
 	if view.full or Post.day_minute(run)>440 or Post.can_act(run,30)!="": return false
 	for key in view.missing:
@@ -169,7 +195,9 @@ func _branch_act(run: Dictionary) -> bool:
 	var action: String = {"contact":"host","fallback":"self_route","mortuary_choice":"copy","routes":method}.get(stage,"")
 	if action!="":
 		if stage=="routes" and int(run.pday)<12: return false
-		return Post.mainline_action(run,action,Mainline.view(run).token)==""
+		if Post.mainline_action(run,action,Mainline.view(run).token)!="": return false
+		_hit("commitments")
+		return true
 	if stage not in ["mortuary","temple","ritual_ready"] or Post.day_minute(run)>480 or Post.can_act(run,22)!="": return false
 	var pid := "mortuary" if stage=="mortuary" else "taoist_temple"
 	if sought.has(stage): return false

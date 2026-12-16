@@ -46,6 +46,7 @@ var light_tally := {}
 var epilogue := {}
 var stock_open := false
 var portions := 0
+var first_route := ""
 
 
 func _init() -> void:
@@ -68,21 +69,25 @@ func _init() -> void:
 		selective = details[3]
 		_reset_strategy(details[4])
 		sample_life = not selective and guided and role=="scholar" and "--first-clear-samples" in OS.get_cmdline_user_args()
-		checked_watch = false
 		var days := _journey(true,role,details[1])
 		if failures==0: _assert_journey(days)
-		var stats := {
-			"role":role, "guide":guided, "selective":selective, "seed":details[1],
-			"days":days, "failed":balance_first_error, "low":low, "total":result,
-			"pantry":latest, "home":sum_home, "meals":launched, "picks":picks,
-			"arrival":arrival, "market":market, "lamps":light_tally, "watch":checked_watch,
-			"cases":finished.size(), "fog":fog, "epilogue":epilogue
-		}
-		print("PACE ",JSON.stringify(stats))
-		print("PACE_CH ",JSON.stringify(chapters))
+		if failures==0: _emit_trace(role,details[1],days)
 		if failures>0: break
 	print("[first_clear_pacing] %d checks, %d failures" % [checks,failures])
 	quit(int(failures>0))
+
+
+func _emit_trace(role: String, seed_value: int, days: int, extra: Dictionary = {}) -> void:
+	var stats := {
+		"role":role, "guide":guided, "selective":selective, "seed":seed_value,
+		"route":first_route, "days":days, "failed":balance_first_error, "low":low, "total":result,
+		"pantry":latest, "home":sum_home, "meals":launched, "picks":picks,
+		"arrival":arrival, "market":market, "lamps":light_tally, "watch":checked_watch,
+		"cases":finished.size(), "fog":fog, "epilogue":epilogue
+	}
+	stats.merge(extra)
+	print("PACE ",JSON.stringify(stats))
+	print("PACE_CH ",JSON.stringify(chapters))
 
 
 func _audit_clock() -> void:
@@ -106,6 +111,7 @@ func _audit_clock() -> void:
 
 func _assert_journey(days: int) -> void:
 	check(days==100 and chapters.size()==5 and balance_first_error=="","三日备荒到第百夜")
+	check(result.played==days and first_route=="hold","守院没有略过日子")
 	check(checked_watch and result.get("taught",0)>=4,"按手记走过首日窗口")
 	if guided: check(arrival.stops>0,"实际走过城里各铺子")
 	check(result.letters==30 and result.waves==18,"来信或守夜缺失")
@@ -149,6 +155,8 @@ func _save_chapter(run: Dictionary, name: String) -> void:
 
 func _reset_strategy(toggle: bool) -> void:
 	second_route = toggle
+	first_route = ""
+	checked_watch = false
 	bot_chores = true
 	_reset_campaign()
 	fog.clear()
@@ -413,7 +421,6 @@ func _settle_bot_travel(run: Dictionary) -> bool:
 
 
 func play_day(run: Dictionary) -> void:
-	var day := int(run.pday)
 	bot_max_trips = 0
 
 	super.play_day(run)
@@ -421,16 +428,21 @@ func play_day(run: Dictionary) -> void:
 	light_tally = Lights.tally(run)
 	fog = Patrol.tally(run)
 	if run.phase=="ending":
+		first_route = run.hundred_days.first_route
 		if sample_life: _save_chapter(run,"day-100-ending")
 		_afterwards(run)
 	market = Found.totals(run)
-	var today: Dictionary = chapters.back() if day % 20 == 0 and not chapters.is_empty() else count
 
 	for key in ["hp","food","water","warmth","mood","energy"]: low[key]=mini(int(low.get(key,999)),State.attr(run,key))
 	latest={"grain":Inv.total(run.home,Inv.GRAINS),"water":Inv.count(run.home,"water"),"firewood":Inv.count(run.home,"firewood"),"veg":Inv.total(run.home,Table.GROUPS.veg)}
-	if day % 20 == 0:
-		for k in today:
-			if today[k] is int and k not in ["health","through"]: result[k] = int(result.get(k,0)) + int(today[k])
+
+
+func _close_chapter(run: Dictionary, day: int) -> void:
+	super._close_chapter(run,day)
+	var chapter: Dictionary = chapters.back()
+	for k in chapter:
+		if chapter[k] is int and k not in ["health","through"]: result[k] = int(result.get(k,0)) + int(chapter[k])
+
 
 func _night_plan(run: Dictionary) -> bool:
 	if planned_today.has(run.pday) or Post.day_minute(run)>480: return false
