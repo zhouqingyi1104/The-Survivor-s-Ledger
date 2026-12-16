@@ -16,11 +16,11 @@ const Kit = preload("res://scripts/ui/dialogs/kit.gd")
 
 # ---------- 灶房 ----------
 
-static func cook() -> void:
-	UI.open_modal("cook", "灶房", _cook, true, 860)
+static func cook(preferred := "") -> void:
+	UI.open_modal("cook", "灶房", _cook.bind(preferred), true, 860)
 
 
-static func _cook(body: VBoxContainer) -> void:
+static func _cook(body: VBoxContainer, preferred := "") -> void:
 	var run: Dictionary = Game.run
 	var stove := UI.hbox(8)
 	var fuel := UI.para("柴 %d 捆 · 木炭 %d 筐（没柴时一筐炭顶两捆）　庖厨 %d 级　每锅另加 %d 份" % [
@@ -36,7 +36,11 @@ static func _cook(body: VBoxContainer) -> void:
 	stove.add_child(UI.button("晒匾 · " + Post.Drying.summary(run), func(): UI.open_modal("drying", "灶边晒匾", _drying, true, 690)))
 	body.add_child(stove)
 	var recipes: Dictionary = Data.table("recipes")
-	for rid in recipes:
+	var ids := recipes.keys()
+	if preferred in ids:
+		ids.erase(preferred)
+		ids.push_front(preferred)
+	for rid in ids:
 		var r: Dictionary = recipes[rid]
 		var h := UI.hbox(10)
 		h.add_child(UI.icon(rid, 44))
@@ -50,6 +54,7 @@ static func _cook(body: VBoxContainer) -> void:
 		if block == "":
 			block = Post.can_act(run)
 		Kit.action(h, "下锅（%d 分钟）" % Post.ACTIONS.cook[1], func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
+		h.get_child(-1).set_meta("cook_recipe",rid)
 		body.add_child(h)
 
 
@@ -198,7 +203,7 @@ static func _build(body: VBoxContainer) -> void:
 		v.add_child(h)
 	v.add_child(UI.sep())
 	v.add_child(UI.label("修缮　用木料 1 根（有 %d），没木料时拆 2 捆柴顶上（有 %d），耐久 +%d" % [
-		Inv.count(run.home, "wood"), Inv.count(run.home, "firewood"), 35 + 5 * State.prof_level(run, "build")], 20, UI.CINNABAR))
+		Inv.count(run.home, "wood"), Inv.count(run.home, "firewood"), Post.repair_gain(run)], 20, UI.CINNABAR))
 	for part in [["door", "门"], ["window", "窗"], ["wall", "墙"]]:
 		var h := UI.hbox(10)
 		var p: Dictionary = run[part[0]]
@@ -206,7 +211,7 @@ static func _build(body: VBoxContainer) -> void:
 		h.add_child(UI.bar(int(p.cur), int(p.max), UI.GOLD))
 		h.add_child(UI.label("%d / %d" % [p.cur, p.max], 16, UI.INK_SOFT))
 		var key: String = part[0]
-		var block := "完好" if int(p.cur) >= int(p.max) else Post.can_act(run)
+		var block := Post.repair_block(run,key)
 		Kit.action(h, "修（%d 分钟）" % Post.ACTIONS.repair[1], func(): Kit.start("build", func(): return Post.act_repair(Game.run, key)), block)
 		v.add_child(h)
 	body.add_child(UI.scroll(v, 480))

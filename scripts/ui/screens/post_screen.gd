@@ -17,6 +17,7 @@ const CrisisCard = preload("res://scripts/ui/crisis_card.gd")
 const WaitStrip = preload("res://scripts/ui/wait_strip.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
+const Wish = preload("res://scripts/ui/dialogs/wish.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
@@ -1100,8 +1101,8 @@ func actions_for(id: String) -> Array:
 		"storage":
 			return [["打开储物柜", Dialogs.inventory, ""]]
 		"bench":
-			var can_mend := Inv.count(run.home, "wood") > 0 or Inv.count(run.home, "firewood") >= 2
-			var mend := "" if can_mend else "没有木料（两捆柴也行）"
+			var materials := Post.repair_cost(run)
+			var cost := "木料 1 或柴 2" if materials.is_empty() else Data.describe_items(materials)
 			var decor_block := "夜袭中不能装修。" if not run.get("fight", {}).is_empty() else can
 			var out := [["营造守具 · 画符…", Dialogs.build, ""], ["添置家具…", Dialogs.furnish, ""], ["宅院装修…", func(): preload("res://scripts/ui/home_decoration.gd").open(), decor_block], ["东侧院扩建…", func(): preload("res://scripts/ui/home_expansion.gd").open(), ""]]
 			if Floors.unlocked(run, "cellar"):
@@ -1115,12 +1116,11 @@ func actions_for(id: String) -> Array:
 				out = _fix_menu("bench") + out
 			for row in [["door", "门"], ["window", "窗"], ["wall", "墙"]]:
 				var sid: String = row[0]
-				var part: Dictionary = run[sid]
-				var block := can if can != "" else (mend if int(part.cur) < int(part.max) else "%s完好" % row[1])
-				out.append(["修%s（木料 1，%d 分钟）" % [row[1], Post.ACTIONS.repair[1]], _act(func(): return Post.act_repair(Game.run, sid)), block])
+				var block := Post.repair_block(run,sid)
+				out.append(["修%s（%s，%d 分钟）" % [row[1], cost, Post.ACTIONS.repair[1]], _act(func(): return Post.act_repair(Game.run, sid)), block])
 			return out
 		"gate":
-			var out := can
+			var out := Post.can_act(run,10)
 			if out == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
 				out = "天快黑了"
 			var list := []
@@ -1963,11 +1963,7 @@ func _center_bottom(run: Dictionary) -> void:
 			street.add_child(meals)
 		v.add_child(street)
 		_live["atlas"] = street
-	if not run.wish.is_empty():
-		var wish: Dictionary = Data.table("wishes")[run.wish.id]
-		var t := Hud.text(("【心愿·已了】" if run.wish.done else "【心愿】") + wish.text, 16, Hud.GREEN if run.wish.done else Color("#f0c674"), true)
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(Hud.panel(t, Hud.BG_SOFT))
+	Wish.link(self,v)
 	if not run.log.is_empty():
 		var last: String = run.log[-1]
 		var cut := last.find("】")

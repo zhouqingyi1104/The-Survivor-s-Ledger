@@ -1382,13 +1382,12 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.note(run, "%s做好了。" % d.name)
 		"repair":
 			var part: Dictionary = run[data.target]
-			var amount := 35 + 5 * State.prof_level(run, "build")
-			if Atlas.branch(run, "kiln") == "stock": amount += 12
-			amount = mini(amount, int(part.max) - int(part.cur))
+			var amount := repair_gain(run,data.target)
 			part.cur = mini(int(part.max), int(part.cur) + amount)
 			State.add_xp(run, "build", 2)
 			var label := "门" if data.target == "door" else ("窗" if data.target == "window" else "院墙")
 			State.note(run, "修补了%s，耐久 +%d。" % [label, amount])
+			if amount>0: Ledger.check_wish(run,"action","build")
 		"mend":
 			_tend_surface(run, str(data.surface))
 			State.add_xp(run, "build", 2)
@@ -1747,20 +1746,36 @@ static func act_build(run: Dictionary, device_id: String) -> String:
 	return ""
 
 
-static func act_repair(run: Dictionary, target: String) -> String:
+static func repair_gain(run: Dictionary, target := "") -> int:
+	var amount := 35 + 5 * State.prof_level(run,"build")
+	if Atlas.branch(run,"kiln")=="stock": amount += 12
+	if target=="": return amount
+	var part: Dictionary = run[target]
+	return clampi(int(part.max)-int(part.cur),0,amount)
+
+
+static func repair_cost(run: Dictionary) -> Dictionary:
+	if Inv.count(run.home,"wood")>0: return {"wood":1}
+	if Inv.count(run.home,"firewood")>=2: return {"firewood":2}
+	return {}
+
+
+static func repair_block(run: Dictionary, target: String) -> String:
+	if target not in ["door","window","wall"]: return "这里只修门、窗或院墙。"
 	var err := can_act(run)
 	if err != "":
 		return err
 	var part: Dictionary = run[target]
 	if int(part.cur) >= int(part.max):
 		return "完好无损，不用修。"
-	if Inv.count(run.home, "wood") > 0:
-		Inv.add(run.home, "wood", -1)
-	elif Inv.count(run.home, "firewood") >= 2:
-		# 没木料就拆柴垛：两捆柴顶一根木料
-		Inv.add(run.home, "firewood", -2)
-	else:
-		return "没有木料（两捆柴也能拆着补门板）。"
+	if repair_cost(run).is_empty(): return "还缺一根木料或两捆柴。"
+	return ""
+
+
+static func act_repair(run: Dictionary, target: String) -> String:
+	var err := repair_block(run,target)
+	if err!="": return err
+	Inv.take_all(run.home,repair_cost(run))
 	_start(run, "repair", {"target": target})
 	if target == "door":
 		# 修过几次门（誓约「不修门」要查这个）
