@@ -9,6 +9,7 @@ const Trade = preload("res://scripts/core/social_trade.gd")
 const DEADLINE := 3 * 1440 + 720 # Day 4, 18:00; time begins at day 1, 06:00.
 const CABINET := "封存药柜"
 const FORCE_EXPOSURE := 24
+const CABINET_CLOSED := "送药期限已过，阿宁带父亲去了医馆。这趟没取到药。"
 const ACCOUNT := "守庄人药账"
 
 static func fresh() -> Dictionary:
@@ -53,7 +54,7 @@ static func poll(run: Dictionary) -> String:
 		if str(run.get("pending_event", "")) in ["n_cabinet", "n_delivery"]:
 			run.pending_event = ""
 			run.event_result = "期限已过，邻人已另投医馆。"
-		record(run, "deadline", "期限过了，阿宁带父亲另投了医馆。没送到的药留给了自己，答应的事没办成。")
+		record(run, "deadline", "送药期限已过，阿宁带父亲去了医馆。身上的药只能留给自己了。" if q.medicine else CABINET_CLOSED)
 	if q.resolution == "late" and q.medicine and ready_for_home(run):
 		Inv.add(run.home, "plague_powder", 1)
 		q.medicine = false
@@ -213,7 +214,21 @@ static func add_objective(run: Dictionary, pid: String, spots: Array) -> void:
 	elif pid == "mortuary" and stage == "investigate":
 		spots.push_front({"name": ACCOUNT, "done": false, "neighbor": "account"})
 
+## 药柜和药账可能与别的调查同场。根据实际目标和结果答复，不能从没有弹窗推断取到了药账。
+static func cabinet_closed(run: Dictionary, spot: Dictionary) -> bool:
+	return spot.get("neighbor","")=="cabinet" and int(run.get("t",0))>=DEADLINE and run.get("neighbor",{}).get("approach","")==""
+
+
+static func search_note(run: Dictionary, spot: Dictionary) -> String:
+	if cabinet_closed(run,spot): return CABINET_CLOSED
+	if spot.get("neighbor")=="cabinet":
+		return "已检视封存药柜，请选择开锁方式。" if run.pending_event=="n_cabinet" else "看过药柜了，先处理眼前的事。"
+	if spot.get("neighbor")=="account" and state(run).stage=="report": return "药账已贴身收好，回宅决定去向。"
+	return ""
+
+
 static func search_objective(run: Dictionary, spot: Dictionary) -> Dictionary:
+	if cabinet_closed(run,spot): return {"blocked":CABINET_CLOSED}
 	spot.done = true
 	if spot.neighbor == "account" and state(run).stage == "investigate":
 		state(run).stage = "report"

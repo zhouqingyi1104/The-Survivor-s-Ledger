@@ -83,6 +83,7 @@ static func options(run: Dictionary) -> Array:
 		var name: String = spot.name
 		var story := spot.has("neighbor") or spot.has("side_case") or spot.has("mainline")
 		if story:
+			if Post.Neighbor.cabinet_closed(run,spot): continue
 			if spot.done: brought = true
 			else: _add(list,id,"查访 · "+name,100)
 		elif not only:

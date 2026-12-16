@@ -268,6 +268,11 @@ func sync(run: Dictionary) -> void:
 	if is_instance_valid(_gate_body):
 		_gate_body.set_collision_layer_value(1, not _unlocked)
 	for k in mini(_spots.size(), ex.spots.size()):
+		if Explore.Neighbor.cabinet_closed(run,ex.spots[k]):
+			_spots[k].glow.visible = false
+			_spots[k].label.text = _spots[k].name + "（已逾期）"
+			_spots[k].label.modulate = Color("#9a948a")
+			continue
 		var done: bool = ex.spots[k].done or ex.caught
 		if _spots[k].cabinet != null:
 			_spots[k].cabinet.set_searched(ex.spots[k].done)

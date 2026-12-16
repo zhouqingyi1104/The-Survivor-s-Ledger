@@ -2194,6 +2194,7 @@ static func search(run: Dictionary, idx: int, option_id := "") -> Dictionary:
 			advance(run, int(res.get("minutes", ACTIONS.search[1])))
 			run.erase("neighbor_searching")
 		Neighbor.poll(run)
+		if res.get("story",false): res["text"] = Neighbor.search_note(run,spot)
 	return res
 
 

@@ -111,6 +111,24 @@ func _limit_day() -> void:
 	if not check(Post.advance(r,1)=="","再过一分钟"): return
 	await frames()
 	if not check("送药已赶不及" in view._remaining.text and not view._return_button.disabled,"错过仍能回家"): return
+	if not await walk("spot:0"): return
+	if not check(Post.advance(r,79)=="" and int(r.t)==Post.Neighbor.DEADLINE-1,"在药柜前待到 17:59"): return
+	await frames()
+	if not check(view._guide.active=="spot:0" and "调查" in view._hint_label.text,"期限尚未过仍可查柜"): return
+	Game.speed = 1
+	for i in 160:
+		if r.t>=Post.Neighbor.DEADLINE: break
+		await get_tree().physics_frame
+	Game.speed = 0
+	await frames(8)
+	var spot: Dictionary = view.world._spots[0]
+	if not check(r.neighbor.resolution=="late" and main.modal_count()==0 and main._toast_entries.has(Post.Neighbor.CABINET_CLOSED),"真实走时跨过 18:00 后提示未取到药"): return
+	if not check(view._guide.active!="spot:0" and not spot.glow.visible and "已逾期" in spot.label.text and "送药期限已过" in view._hint_label.text,"目标、发光和近身提示同时撤下"): return
+	if not check("送药截止" not in labels(view.hud) and "已经调查" not in labels(view.hud),"不再显示失效目标或虚构进度"): return
+	var expired := r.duplicate(true)
+	await key(KEY_E)
+	if not check(expired==r and main.modal_count()==0,"过期后再点不扣费，不取药账"): return
+	await _save("15-expired")
 
 
 func _ordinary() -> void:

@@ -127,7 +127,8 @@ func test_investigation_endings() -> void:
 		if ending != "fortify":
 			Post.act_explore(r, "mortuary")
 			check(r.explore.spots[0].name == Neighbor.ACCOUNT, "Mortuary unique target missing")
-			Post.search(r, 0)
+			var found := Post.search(r, 0)
+			check("药账" in found.text and "柜" not in found.text, "义庄确实找到药账才提示收好")
 			check(r.neighbor.stage == "report", "Searching ledger did not advance")
 			Post.finish_explore(r)
 			check(r.pending_event == "n_evidence", "Ledger return event missing")
@@ -187,6 +188,29 @@ func test_chase_and_capacity() -> void:
 	completed += 1
 
 func test_deadline_and_travel() -> void:
+	for offset in [-1,0,1]:
+		var trip := sample()
+		request(trip)
+		at(trip,4,640+offset)
+		check(Post.act_explore(trip,"pharmacy_ruin")=="","抵达时尚未过期")
+		var result := Post.search(trip,0)
+		check(trip.t==Neighbor.DEADLINE+offset and result.get("story",false),"跨越交药时刻的查柜按实扣时")
+		if offset<0:
+			check(trip.pending_event=="n_cabinet" and "开锁" in result.text,"尚能自己选开柜办法")
+			pick(trip,"force")
+			Post.finish_explore(trip)
+			check(trip.neighbor.resolution=="late" and Inv.count(trip.home,"plague_powder")==2 and "身上的药" in trip.neighbor.history.back().result,"虽迟到仍保留贴身药")
+		else:
+			check(trip.pending_event=="" and trip.neighbor.resolution=="late" and not trip.neighbor.medicine,"压线没带药")
+			check("没取到药" in result.text and "药账" not in result.text and trip.neighbor.history.back().result==result.text,"不会无中生有写成取到药账或有药")
+			Post.finish_explore(trip)
+			check(Inv.count(trip.home,"plague_powder")==1,"未开柜不能带来药")
+	var missed := sample()
+	request(missed)
+	at(missed,4,659)
+	check(Post.act_explore(missed,"pharmacy_ruin")=="" and Post.advance(missed,1)=="" and missed.neighbor.resolution=="late","在药铺等到过期")
+	var stopped := missed.duplicate(true)
+	check(Post.search(missed,0).get("blocked")==Neighbor.CABINET_CLOSED and stopped==missed,"过期后误点不扣时间与精力")
 	var r := sample()
 	request(r)
 	Post.act_explore(r, "pharmacy_ruin")

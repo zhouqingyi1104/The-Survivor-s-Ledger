@@ -112,15 +112,20 @@ func _process(delta: float) -> void:
 			var mins := int(_acc)
 			_acc -= mins
 			var busy_before := Post.is_busy(Game.run)
+			var before := int(Game.run.t)
 			var stop := Post.advance(Game.run, mins)
-			if busy_before and not Post.is_busy(Game.run):
+			var expired: bool = before<Neighbor.DEADLINE and int(Game.run.t)>=Neighbor.DEADLINE and Game.run.neighbor.get("resolution","")=="late"
+			if expired:
+				_near = -99
+				Game.toast.emit("送药期限已过，贴身的药会留在家里。" if Game.run.neighbor.medicine else Neighbor.CABINET_CLOSED)
+			if expired or (busy_before and not Post.is_busy(Game.run)):
 				Game.refresh()
 				if Game.run.explore.is_empty(): return
 			if stop == "curfew":
 				Game.toast.emit("天快黑透了，得赶紧回家！")
 				finish()
 				return
-			if stop != "":
+			if stop != "" and not expired:
 				Game.refresh()
 	if _clock != null:
 		_clock.text = "%s  %s" % [Post.shichen(Game.run), Post.clock_text(Game.run)]
@@ -225,6 +230,8 @@ func _update_hint() -> void:
 			_hint_label.text = "[%s] %s · %s" % [ek, "回看证物" if s.done else "与%s一起调查" % s.person, s.name]
 		elif s.done and not s.has("mainline") and not s.has("neighbor"):
 			_hint_label.text = "[%s] 查看 · %s（可整理背囊）" % [ek, s.name]
+		elif Neighbor.cabinet_closed(Game.run,s):
+			_hint_label.text = "封存药柜 · 送药期限已过"
 		elif s.has("mainline") or s.has("neighbor"):
 			_hint_label.text = "%s · 已经查过了" % s.name if s.done else "[%s] 调查 · %s" % [ek, s.name]
 		elif Explore.site_options(Game.run, _near).size() > 1:
@@ -684,7 +691,7 @@ func _execute_search(idx: int, option_id: String) -> void:
 			_near = -99
 			return
 		if res.get("story", false):
-			Game.toast.emit("已检视封存药柜，请选择开锁方式。" if Game.run.pending_event == "n_cabinet" else "药账已贴身收好，回宅决定去向。")
+			if res.get("text","")!="" and Game.run.pending_event!="n_cabinet": Game.toast.emit(res.text)
 			_near = -99
 			return
 		if offering:
