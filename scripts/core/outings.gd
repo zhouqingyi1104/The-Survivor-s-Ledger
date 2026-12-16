@@ -5,6 +5,7 @@ const Explore = preload("res://scripts/core/explore.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Journey = preload("res://scripts/core/site_journey.gd")
+const Clock = preload("res://scripts/core/return_clock.gd")
 const GROUPS := {
 	"all":["都看看",[]],
 	"errands":["约定与查访",[]],
@@ -17,15 +18,19 @@ const GRADES := {"easy":"简单","medium":"中等","hard":"困难"}
 
 
 static func budget(run: Dictionary) -> Dictionary:
-	var travel := int(Post.ACTIONS.travel[1])
+	var clock := Clock.view(run,true)
+	var travel := int(clock.travel)
 	var after := Post.CURFEW_AT-Post.day_minute(run)-travel
-	var usable := after-travel
+	var usable := int(clock.left)
 	var remain := maxi(0,usable)
 	var msg := "留好回程，还能在外面待 %d 分钟。" % remain
-	if usable < 0: msg = "现在出门，来回会赶过宵禁。"
+	if clock.special:
+		msg = clock.hint if usable<0 else "为%s留时，余 %d 分钟。" % [clock.title,remain]
+	elif usable < 0: msg = "现在出门，来回会赶过宵禁。"
 	elif usable < int(Post.ACTIONS.search[1]): msg = "扣去来回只剩 %d 分钟，赶不及普通翻找。" % remain
 	var start_back := Post.CURFEW_AT+Post.DAWN-travel
 	return {"leg":travel,"arrival":maxi(0,after),"free":remain,"tight":usable<=0,"message":msg,
+		"appointment":clock.detail if clock.special else "",
 		"leave":"%02d:%02d" % [start_back/60,start_back%60]}
 
 
@@ -45,7 +50,7 @@ static func _promises(run: Dictionary, pid: String, page: Dictionary, profile: D
 	var neighbor: String = run.get("neighbor",{}).get("stage","")
 	if available and pid == "pharmacy_ruin" and neighbor == "fetch":
 		page.reasons.append("隔墙求药")
-		page.notes.append("找封存药柜。第 4 日 18:00 前须把药送回，捡到药草不算。")
+		page.notes.append("认准封存药柜，捡到药草不算。" if int(run.pday)==1+Post.Neighbor.DEADLINE/Post.DAY else "找封存药柜。第 4 日 18:00 前须把药送回，捡到药草不算。")
 		page.priority = 100
 	if available and pid == "mortuary" and neighbor == "investigate":
 		page.reasons.append("邻人的旧账")
@@ -100,6 +105,12 @@ static func _destination(run: Dictionary, pid: String, free: int) -> Dictionary:
 		"grade":GRADES[profile.grade],"estimate":profile.estimated,"warning":Explore.fall_warning(run,pid),
 		"full":false,"group_items":[],"match":false,"target":"","target_name":"","outcome":""}
 	_promises(run,pid,page,profile)
+	var clock := Clock.view(run,true,pid)
+	page["late"] = clock.special and clock.left<0
+	page["rush"] = clock.left<int(Post.ACTIONS.search[1])
+	if clock.special:
+		free = mini(free,int(clock.left))
+		page.notes.push_front(clock.detail if free>=0 else "若先来这里，%s就赶不及了。" % clock.title)
 	if only: return page
 	page.gate = Post.Expedition.Slips.preview(run,pid)
 	page.full = int(profile.min_minutes) <= free

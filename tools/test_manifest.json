@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "return_clock",
+      "entry": "tests/return_clock.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[return_clock\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "return_clock_ui",
+      "entry": "tests/return_clock_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 245,
+      "success_regex": "(?m)^\\[return_clock_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "morning_calls_ui",
       "entry": "tests/morning_calls_ui.tscn",
       "kind": "scene",

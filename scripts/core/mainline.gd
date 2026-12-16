@@ -9,6 +9,9 @@ const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const CONTACT_END := 11 * 1440 + 720 # Day12 18:00.
 const FINAL_END := 18 * 1440 + 720 # Day19 18:00.
 const ESCAPE_OPEN := 17 * 1440 + 120 # Day18 08:00.
+const UNTIL_FINAL := ["contact", "fallback", "mortuary", "mortuary_choice", "temple", "routes", "escape_ready", "ritual_ready"]
+const RITUAL_MINUTES := 90
+const INQUIRY_MINUTES := 20
 const COSTS := {"host": {"water": 1, "firewood": 1}, "self_route": {"rice": 1},
 	"disrupt": {"talisman": 1, "lamp_oil": 1}, "copy": {},
 	"prepare_escape": {"rice": 3, "water": 3, "wood": 2, "nails": 1},
@@ -83,7 +86,7 @@ static func poll(run: Dictionary) -> String:
 		s.stage = "fallback"
 		facts.append(_fact(run, "contact_timeout", "道士走了。没花东西，也没得到他的符和画符的法子；还可以付米 1 自己打听义庄的路。"))
 	var finishing_escape: bool = not s.work.is_empty() and s.work.action == "escape" and int(s.work.end_t) == now and now == FINAL_END and _same_busy(run, s.work)
-	if now >= FINAL_END and not finishing_escape and s.stage in ["contact", "fallback", "mortuary", "mortuary_choice", "temple", "routes", "escape_ready", "ritual_ready"]:
+	if now >= FINAL_END and not finishing_escape and s.stage in UNTIL_FINAL:
 		var previous := str(s.route)
 		if not s.work.is_empty():
 			_reset_spot(run, s.work)
@@ -161,7 +164,7 @@ static func _action_block(run: Dictionary, action: String) -> String:
 	if action in ["prepare_escape", "prepare_light_escape", "prepare_convoy"]:
 		var travel := 150 if action == "prepare_light_escape" else (180 if action == "prepare_convoy" else 120)
 		if end + travel > FINAL_END: return "备完行装就剩不下撤离要的 %d 分钟了，不必再花这份料。" % travel
-	if action in ["prepare_ritual", "prepare_paper_ritual"] and end + 60 + 90 >= FINAL_END: return "备完法具就来不及上山封阵（要 90 分钟）了，不必再花这份料。"
+	if action in ["prepare_ritual", "prepare_paper_ritual"] and end + 60 + RITUAL_MINUTES >= FINAL_END: return "备完法具就来不及上山封阵（要 90 分钟）了，不必再花这份料。"
 	if action == "escape":
 		var method := str(s.get("escape_method", "normal"))
 		if method == "convoy" and not _identity_cap(run, "early_convoy"): return "这一世用不上趟子手的旧路经验。"
@@ -235,6 +238,12 @@ static func options(run: Dictionary) -> Array:
 		rows.append({"id": action, "text": labels[action], "hint": hints[action], "block": _action_block(run, action)})
 	return rows
 
+## 外出时只读已经定下的撤离办法，不在预览时推进主线。
+static func escape_minutes(run: Dictionary) -> int:
+	var method := str(run.get("mainline",{}).get("escape_method","normal"))
+	return int(_escape_spec(run,method if method!="" else "normal")[1])
+
+
 static func objective(run: Dictionary, pid: String) -> Dictionary:
 	var s := state(run)
 	var id := ""
@@ -242,7 +251,7 @@ static func objective(run: Dictionary, pid: String) -> Dictionary:
 	elif s.stage == "temple" and pid == "taoist_temple": id = "temple"
 	elif s.stage == "ritual_ready" and pid == "taoist_temple": id = "ritual"
 	if id == "": return {}
-	var minutes := 90 if id == "ritual" else 20
+	var minutes := RITUAL_MINUTES if id == "ritual" else INQUIRY_MINUTES
 	var energy := 10 if id == "ritual" else 4
 	var names := {"mortuary": "炼尸阵的运尸簿", "temple": "观主七灯图与后山道图", "ritual": "七星灯阵眼 · 按图封阵"}
 	var hints := {"mortuary": "20 分钟、精力 4、外泄 35。查到的先贴身带着，再走 60 分钟回到家才算数；路上被追上就丢了，可以再去。", "temple": "20 分钟、精力 4、外泄 35。灯图和道图先贴身带着，再走 60 分钟回到家才算数；路上被追上就丢了，可以再去。", "ritual": "90 分钟、精力 10、外泄 45，第 19 日 18:00 前在阵眼做完。灯一熄，第 20 夜没有血月，来的也少两成；残潮还得守。"}

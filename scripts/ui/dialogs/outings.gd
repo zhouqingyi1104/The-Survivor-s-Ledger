@@ -74,7 +74,10 @@ static func _build(body: VBoxContainer, state: Dictionary) -> void:
 	_details(details,chosen)
 	body.add_child(pair)
 	body.add_child(UI.sep())
-	body.add_child(UI.label("完整探索约需的游戏时间含行走、机关和翻找，不含往返。找路可能更久。外泄满 100 会被追上，尽量在 %s 前返程。" % times.leave,15,UI.INK_SOFT))
+	if times.appointment!="":
+		body.add_child(UI.label("点地名看绕路是否耽误约定。完整探索用时不含往返，找路也要留时间。外泄满 100 会被追上。",15,UI.INK_SOFT))
+	else:
+		body.add_child(UI.label("完整探索约需的游戏时间含行走、机关和翻找，不含往返。找路可能更久。外泄满 100 会被追上，尽量在 %s 前返程。" % times.leave,15,UI.INK_SOFT))
 
 
 static func _flag(button: Button, group: ButtonGroup, on: bool) -> void:
@@ -135,6 +138,7 @@ static func _row(parent: VBoxContainer, details: VBoxContainer, state: Dictionar
 	var time: String = "不开放普通搜寻" if page.only else "%s　%s" % [page.grade,page.estimate]
 	var line := "%s · 险 %d" % [time,page.danger]
 	if page.warning != "": line += "  "+page.warning
+	elif page.late and not blocked: line += "  误约"
 	elif not page.full and not page.only and not blocked: line += "  仅短访"
 	var ink := UI.INK_SOFT if blocked else UI.INK
 	brief.add_child(UI.line(line,15,ink,202))
@@ -152,7 +156,7 @@ static func _row(parent: VBoxContainer, details: VBoxContainer, state: Dictionar
 	elif page.offer:
 		message = page.errand+"托带　"+page.exchange
 	elif not page.full:
-		message = "只够短访，记得早回"
+		message = "时间不够翻找" if page.rush else "只够短访，记得早回"
 	elif page.visits == 0: message = "没去过"
 	else: message = "已去 %d 趟" % page.visits
 	if page.gate != "" and page.gate != message and not blocked and not page.match: message += "　"+page.gate
@@ -182,8 +186,10 @@ static func _details(body: VBoxContainer, page: Dictionary) -> void:
 	body.add_child(head)
 	body.add_child(UI.para(page.desc,16,UI.INK))
 	if page.block != "": body.add_child(UI.para(page.block,17,UI.CINNABAR))
-	elif not page.only and not page.full: body.add_child(UI.para("来回后剩下的时间偏短，挑一两处就回。",16,UI.GOLD))
-	for line in page.notes: body.add_child(UI.para(line,16,UI.JADE))
+	elif not page.only and not page.full and not page.late:
+		var advice := "留给普通翻找的时间不到 %d 分钟，先别耽搁。"%Post.ACTIONS.search[1] if page.rush else "来回后剩下的时间偏短，挑一两处就回。"
+		body.add_child(UI.para(advice,16,UI.GOLD))
+	for line in page.notes: body.add_child(UI.para(line,16,UI.CINNABAR if page.late and line==page.notes.front() else UI.JADE))
 	if page.only:
 		body.add_child(UI.para("此行只沿线索查访，不开放普通搜寻。",17,UI.GOLD))
 		return

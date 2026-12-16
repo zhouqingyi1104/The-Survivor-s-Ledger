@@ -20,7 +20,7 @@ static func view(run: Dictionary) -> Dictionary:
 	var stage := str(run.get("mainline",{}).get("stage",""))
 	if stage=="contact" and t<Story.CONTACT_END and t+advance>=Story.CONTACT_END:
 		result.note = _tip("story","contact","道士将走","18:00 道士就走。没见到他，往后还能花一斗米问路。")
-	elif stage in ["contact","fallback","mortuary","mortuary_choice","temple","routes","escape_ready","ritual_ready"] \
+	elif stage in Story.UNTIL_FINAL \
 			and t<Story.FINAL_END and t+advance>=Story.FINAL_END:
 		result.note = _tip("story",stage,"出路将定","到 18:00 还没办完，就要留在院里守过第二十夜。")
 	elif stop==Post.DUSK_AT:

@@ -4,6 +4,7 @@ extends "res://scripts/ui/screens/world_screen.gd"
 const Inv = preload("res://scripts/core/inv.gd")
 const Explore = preload("res://scripts/core/explore.gd")
 const Post = preload("res://scripts/core/post.gd")
+const ReturnClock = preload("res://scripts/core/return_clock.gd")
 const RuinWorld = preload("res://scripts/world/ruin_world.gd")
 const Player = preload("res://scripts/world/player.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
@@ -43,6 +44,7 @@ var _resume_button: Button
 var _work_label: Label
 var _work_hint := false
 var _budget_label: Label
+var _curfew: Label
 var _remaining: Label
 var _remaining_value := -9999
 var _conversation_idx := -1
@@ -381,18 +383,23 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 	_supply_trail_controls(contents, id)
 	if Post.rain_beam_here(Game.run, id): _rain_beam_controls(contents, id)
 	if not completed.has(id):
-		contents.add_child(UI.para("距 21:00 还有 %d 分钟；返程另需 %d 分钟。时间不足或途中遇事可能中断行动。" % [maxi(0, Post.CURFEW_AT - Post.day_minute(Game.run)), int(Post.ACTIONS.travel[1])], 15, UI.INK_SOFT))
+		var budget := ReturnClock.view(Game.run)
+		var plain := "距 21:00 还有 %d 分钟，返程另需 %d 分钟。途中遇事可能中断行动。" % [maxi(0,Post.CURFEW_AT - Post.day_minute(Game.run)),budget.travel]
+		contents.add_child(UI.para(budget.detail if budget.special else plain, 15, UI.INK_SOFT))
 		contents.add_child(UI.para("本次到访此处只能选择一种处理方式，完成后不可改选；取消不消耗时间。", 15, UI.GOLD))
 		for choice in stage.get("choices", []):
 			var reason := Post.field_rest_block(Game.run) if choice.id == "rest" else ""
 			var button := UI.button(str(choice.text), _choose_journey.bind(id, str(choice.id)), reason != "", reason)
 			button.set_meta("journey_choice", str(choice.id))
 			contents.add_child(button)
+			var arrival := ReturnClock.after(budget,int(choice.minutes))
+			var late: bool = int(choice.minutes)>budget.left
+			button.tooltip_text = reason if reason!="" else arrival+"。"
 			contents.add_child(UI.para(str(choice.description), 15))
+			if choice.id!="rest" and late: contents.add_child(UI.para(arrival+"。",15,UI.CINNABAR))
 			if choice.id == "rest":
-				var arrival := Post.clock(Game.run) + int(choice.minutes) + int(Post.ACTIONS.travel[1])
-				var forecast := "现在精力 %d/100。歇完立即返程，预计 %02d:%02d 到家%s。" % [State.attr(Game.run, "energy"), arrival / 60, arrival % 60, "，已过宵禁" if arrival > Post.DAWN + Post.CURFEW_AT else ""]
-				contents.add_child(UI.para(reason if reason != "" else forecast, 15, UI.GOLD))
+				var forecast := "现在精力 %d/100。歇完%s%s。" % [State.attr(Game.run, "energy"),"" if budget.special else "立即返程，",arrival]
+				contents.add_child(UI.para(reason if reason != "" else forecast, 15, UI.CINNABAR if late else UI.GOLD))
 	else:
 		contents.add_child(UI.para("此处已完成，本次到访不能改选处理方式。", 15, UI.INK_SOFT))
 		for choice in stage.get("choices", []):
@@ -813,16 +820,17 @@ func _use_bag_item(id: String) -> void:
 
 
 func _return_hint(run: Dictionary) -> void:
-	var travel := int(Post.ACTIONS.travel[1])
-	var left := Post.CURFEW_AT-Post.day_minute(run)-travel
-	if left==_remaining_value: return
-	_remaining_value = left
-	_budget_label.text = "距 21:00 还有 %d 分钟 · 返程 %d 分钟" % [maxi(0,left+travel),travel]
-	var soon := left<=int(Post.ACTIONS.search[1])
-	_remaining.add_theme_color_override("font_color",UI.CINNABAR if soon else UI.DAI)
-	if left<=0: _remaining.text = "该赶路了，点右上角回家。"
-	elif soon: _remaining.text = "留好回程，只剩 %d 分钟，别再翻找了。" % left
-	else: _remaining.text = "留好回程，还能待 %d 分钟。" % left
+	if int(run.t)==_remaining_value: return
+	_remaining_value = int(run.t)
+	var clock := ReturnClock.view(run)
+	var until_curfew := Post.CURFEW_AT-Post.day_minute(run)
+	_curfew.text = "距 21:00 还有 %d 分钟" % maxi(0,until_curfew)
+	_curfew.add_theme_color_override("font_color",UI.CINNABAR if until_curfew<=clock.travel+int(Post.ACTIONS.search[1]) else UI.INK_SOFT)
+	var when := "办完就走" if clock.away>0 else "现在走"
+	_budget_label.text = "返程 %d 分钟 · %s %s 到家" % [clock.travel,when,ReturnClock.Ahead.clock(clock.home)]
+	_remaining.text = clock.hint
+	_remaining.tooltip_text = clock.detail if clock.special else "要在 21:00 前回家。找路、翻找和查线索都会花时间。"
+	_remaining.add_theme_color_override("font_color",UI.CINNABAR if clock.urgent else (UI.GOLD if clock.special else UI.DAI))
 
 
 func build_hud() -> void:
@@ -848,6 +856,7 @@ func build_hud() -> void:
 		if trail_note != "": v.add_child(UI.wrap_line(trail_note, 15, UI.GOLD, 300))
 	_budget_label = UI.label("", 15, UI.INK_SOFT)
 	v.add_child(_budget_label)
+	_curfew = UI.label("",15,UI.INK_SOFT)
 	_remaining = UI.label("",15,UI.DAI)
 	_remaining_value = -9999
 	_return_hint(run)
@@ -915,12 +924,16 @@ func build_hud() -> void:
 	row.add_child(UI.label("%d / %d" % [ex.exposure, Explore.EXPOSURE_MAX], 18))
 	e.add_child(row)
 	var risk := Explore.exposure_range(run, str(ex.point))
-	var tip := "普通翻找 +%d～%d，外泄满 %d 会被追上。记得留 %d 分钟回家。" % [risk.x, risk.y, Explore.EXPOSURE_MAX, int(Post.ACTIONS.travel[1])]
+	var tip := "普通翻找 +%d～%d，外泄满 %d 会被追上。" % [risk.x, risk.y, Explore.EXPOSURE_MAX]
 	if ex.caught: tip = "被尸群嗅到了！快逃！"
 	elif ex.get("only_investigate", false):
 		tip = "若被尸群追上，来不及带走证物。"
 		if not case_file.is_empty(): tip = "现场查证外泄 +%d。" % case_file.route.risk + tip
-	e.add_child(UI.label(tip, 15, UI.CINNABAR if ex.caught else UI.INK_SOFT))
+	var limits := UI.hbox(4)
+	limits.add_child(UI.label(tip, 15, UI.CINNABAR if ex.caught else UI.INK_SOFT))
+	limits.add_child(UI.spacer())
+	limits.add_child(_curfew)
+	e.add_child(limits)
 	corner_panel(e, Control.PRESET_CENTER_TOP, 14, 0.9)
 
 	var top := UI.hbox(6)
