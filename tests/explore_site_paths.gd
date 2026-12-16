@@ -142,5 +142,10 @@ func _ready() -> void:
 			check(shot.save_png(OS.get_temp_dir().path_join("unknownGame-explore-sites").path_join(site + ".png")) == OK, site + ": screenshot failed")
 		world.queue_free()
 		await get_tree().process_frame
+	# 捕获标记会真的触发追逐声。这里没有 Main，最后一张图退出时也要停声和释放混音引用。
+	Sfx.end_session()
+	var until := Time.get_ticks_msec()+240
+	while Time.get_ticks_msec()<until: await get_tree().process_frame
+	check(Sfx._streams.is_empty() and get_tree().get_nodes_in_group(Sfx.SPATIAL_GROUP).is_empty(), "追逐声不随寻路检查留到退出")
 	print("Explore site paths: %d checks, %d failures" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
