@@ -63,7 +63,7 @@ static func poll(run: Dictionary) -> String:
 	var event := ""
 	if q.stage == "fetch" and not run.get("neighbor_searching", false) and not run.explore.is_empty() and run.explore.point == "pharmacy_ruin":
 		for spot in run.explore.spots:
-			if spot.get("neighbor", "") == "cabinet" and spot.done:
+			if _objective(spot) == "cabinet" and spot.done:
 				event = "n_cabinet"
 	if ready_for_home(run):
 		match q.stage:
@@ -232,23 +232,30 @@ static func add_objective(run: Dictionary, pid: String, spots: Array) -> void:
 	elif pid == "mortuary" and stage == "investigate":
 		spots.push_front({"name": ACCOUNT, "done": false, "neighbor": "account"})
 
-## 药柜和药账可能与别的调查同场。根据实际目标和结果答复，不能从没有弹窗推断取到了药账。
+## 场景也会用布尔值占住「特殊调查」的位置。只有实际写下的目标名才能触发药柜或药账。
+static func _objective(spot: Dictionary) -> String:
+	var value = spot.get("neighbor")
+	return value if value is String else ""
+
+
 static func cabinet_closed(run: Dictionary, spot: Dictionary) -> bool:
-	return spot.get("neighbor","")=="cabinet" and int(run.get("t",0))>=DEADLINE and run.get("neighbor",{}).get("approach","")==""
+	return _objective(spot)=="cabinet" and int(run.get("t",0))>=DEADLINE and run.get("neighbor",{}).get("approach","")==""
 
 
 static func search_note(run: Dictionary, spot: Dictionary) -> String:
 	if cabinet_closed(run,spot): return CABINET_CLOSED
-	if spot.get("neighbor")=="cabinet":
+	if _objective(spot)=="cabinet":
 		return "已检视封存药柜，请选择开锁方式。" if run.pending_event=="n_cabinet" else "看过药柜了，先处理眼前的事。"
-	if spot.get("neighbor")=="account" and state(run).stage=="report": return "药账已贴身收好，回宅决定去向。"
+	if _objective(spot)=="account" and state(run).stage=="report": return "药账已贴身收好，回宅决定去向。"
 	return ""
 
 
 static func search_objective(run: Dictionary, spot: Dictionary) -> Dictionary:
+	var target := _objective(spot)
+	if target not in ["cabinet","account"]: return {"blocked":"这里没有要找的药柜或药账。"}
 	if cabinet_closed(run,spot): return {"blocked":CABINET_CLOSED}
 	spot.done = true
-	if spot.neighbor == "account" and state(run).stage == "investigate":
+	if target == "account" and state(run).stage == "investigate":
 		state(run).stage = "report"
 		record(run, "find_account", "取到了守庄人的药账，贴身收好，被追也丢不了。回家再决定怎么处置。")
 	var result := {"found": {}, "gain": 0, "caught": false, "clue": "", "full": false, "story": true}

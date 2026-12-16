@@ -233,6 +233,10 @@ func test_deadline_and_travel() -> void:
 	check(Post.act_explore(missed,"pharmacy_ruin")=="" and Post.advance(missed,1)=="" and missed.neighbor.resolution=="late","在药铺等到过期")
 	var stopped := missed.duplicate(true)
 	check(Post.search(missed,0).get("blocked")==Neighbor.CABINET_CLOSED and stopped==missed,"过期后误点不扣时间与精力")
+	for marker in [true,false,null,"other"]:
+		var other := {"neighbor":marker,"done":false}
+		check(not Neighbor.cabinet_closed(missed,other) and Neighbor.search_note(missed,other)=="","别处的调查不挂过期牌")
+		check(Neighbor.search_objective(missed,other).has("blocked") and not other.done and stopped==missed,"特殊标记不能冒领药物或药账")
 	var r := sample()
 	request(r)
 	Post.act_explore(r, "pharmacy_ruin")
