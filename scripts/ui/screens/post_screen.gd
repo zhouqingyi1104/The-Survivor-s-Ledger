@@ -507,10 +507,13 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 		_finishing_motion = true
 		world.finish_fight_visuals()
 		var sum: Dictionary = NightFight.finish(run.fight)
+		var round_end: bool = run.fight.has("wave_round")
 		Game.act(func():
 			Post.end_fight(Game.run, sum)
 			return "")
 		_ending_fight = false
+		if round_end and run.phase=="post" and Post.in_night(run) and run.night_policy=="manual" and not modal_open():
+			Dialogs.night_panel()
 
 
 func _raid_contact(run: Dictionary, foe: Dictionary, actor_index: int) -> void:
@@ -754,6 +757,7 @@ func _start_wave() -> void:
 	_show = WaveShow.new()
 	world.add_child(_show)
 	var rep = Game.act(func(): return Post.resolve_wave(Game.run))
+	_night_after_show = run.night_policy=="manual"
 	world.sync(before)
 	_show.play(world, rig, {"wave": rep}, player.global_position)
 	_show.finished.connect(_end_show)
@@ -772,7 +776,7 @@ func _start_round() -> void:
 	if rep == null or rep.is_empty():
 		_end_show()
 		return
-	_night_after_show = true
+	_night_after_show = Game.run.night_policy=="manual"
 	# 演出时普通刷新会跳过 sync_world；先画本轮真实破损，再给镜头看。
 	world.sync(Game.run)
 	_show.play(world, rig, rep)
@@ -828,7 +832,7 @@ func _end_show() -> void:
 	_night_after_show = false
 	Game.refresh()
 	_scene_audio(Game.run)
-	if open_night and Game.run.phase == "post" and Post.in_night(Game.run):
+	if open_night and Game.run.phase == "post" and Game.run.fight.is_empty() and Post.in_night(Game.run):
 		Dialogs.night_panel()
 
 
@@ -1590,9 +1594,13 @@ func _defense_card(run: Dictionary) -> Control:
 		var cd := Defense.round_minute(idx) - Post.day_minute(run)
 		f.add_child(Hud.text("下一轮还有 %s" % Hud.duration(maxi(0, cd)), 13, Hud.GOLD))
 	elif pending_wave and (State.has_talent(run,"lingjue") or Post.day_minute(run) >= Post.CURFEW_AT):
-		var leak := int(forecast.get("left", 0))
-		f.add_child(Hud.text("今夜三面：门 %d · 窗 %d · 墙 %d　预估漏 %d" % [
-			int(forecast.gate.count), int(forecast.window.count), int(forecast.wall.count), leak], 13, Hud.RED if leak > 0 else Hud.GREEN))
+		var forces := Hud.text("今夜三面：门 %d · 窗 %d · 墙 %d" % [
+			int(forecast.gate.count), int(forecast.window.count), int(forecast.wall.count)],13,Hud.SUB)
+		forces.name = "NightForces"
+		f.add_child(forces)
+		var gate_text := " · 门口另算" if int(forecast.live_gate)>0 else ""
+		f.add_child(Hud.text("预计撞击 %d · 进院 %d%s" % [forecast.hit,forecast.enter,gate_text],13,
+			Hud.RED if int(forecast.enter)>0 or gate_text!="" else Hud.GREEN))
 	elif pending_wave:
 		f.add_child(Hud.text("21:00 听锣定方针 · 灵觉可先知来数",13,Hud.SUB))
 	return Hud.panel(f)

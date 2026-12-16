@@ -10,6 +10,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
+const NightTally = preload("res://scripts/core/night_tally.gd")
 const Lights = preload("res://scripts/core/night_lights.gd")
 const WindowWatch = preload("res://scripts/core/window_watch.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
@@ -194,6 +195,7 @@ static func in_night(run: Dictionary) -> bool:
 ## 往前走 minutes 分钟。遇到要玩家处理的事就停下，返回原因：
 ## "" / "event" / "wave" / "wave_round" / "dawn" / "curfew" / "plan" / "raid" / "dead" / "blocked"
 static func advance(run: Dictionary, minutes: int) -> String:
+	if run.get("fight",{}).has("wave_round"): return "blocked"
 	var left := minutes
 	while left > 0:
 		if run.phase != "post":
@@ -469,24 +471,31 @@ static func resolve_wave(run: Dictionary) -> Dictionary:
 		State.add_attr(run, "energy", -8)
 		State.add_attr(run, "mood", -2)
 	run.night_lines.append("第一轮：斩 %d 只。" % int(rep.get("killed", 0)))
-	if int(rep.get("live_gate", 0)) > 0:
-		start_fight(run, int(rep.live_gate), "armored" in wave.get("mods", []))
-	_open_gap(run)
+	_after_round(run,rep)
 	return rep
 
 
 ## 夜战里到了下一轮：结算，返回这一轮的战报。
 static func nod_round(run: Dictionary) -> Dictionary:
-	if not in_night(run):
+	if not in_night(run) or not run.fight.is_empty():
 		return {}
 	var rep := Defense.next_round(run)
 	Lights.reach(run,rep)
 	if run.phase == "dead":
 		_interrupt_targeted_device(run)
-	if int(rep.get("live_gate", 0)) > 0:
-		start_fight(run, int(rep.live_gate), "armored" in run.night.wave.get("mods", []))
-	_open_gap(run)
+	_after_round(run,rep)
 	return rep
+
+
+## 手动开门时，最后一轮也要等院门口收场，才能给战报、守夜回礼和下一次轮间行动。
+static func _after_round(run: Dictionary, rep: Dictionary) -> void:
+	if run.phase!="post": return
+	if int(rep.get("live_gate",0))>0:
+		start_fight(run,int(rep.live_gate),"armored" in run.night.wave.get("mods",[]))
+		run.fight.wave_round = int(rep.round)
+		run.fight.door_at_start = int(run.door.cur)
+		return
+	_open_gap(run)
 
 
 ## 一轮打完，给玩家一个间隙：按方针自动做一件事（手动方针就留给他自己）。
@@ -563,19 +572,18 @@ static func _spot_for(run: Dictionary, mode: String) -> String:
 	return best
 
 
-## 21:00 弹窗用的四档：[id, 名称, 说明, 亲守面, 今夜预计漏几只]
+## 21:00 弹窗保留原先五项，另附整夜推演，分别显示撞击、进院与开门迎敌。
 static func policy_options(run: Dictionary) -> Array:
 	var wave := Defense.wave_for_run(run, int(run.pday))
 	var out := []
 	for id in Data.table("waves").policies:
 		var p: Dictionary = Data.table("waves").policies[id]
 		var spot := _spot_for(run, str(p.get("spot", "gate")))
-		var saved: String = str(run.guard_spot)
-		run.guard_spot = spot
-		var pv := Defense.preview_night(run, wave)
-		run.guard_spot = saved
+		var trial := run.duplicate()
+		trial.guard_spot = spot
+		var pv := Defense.preview_night(trial, wave)
 		var leak := int(pv.get("left", 0))
-		out.append([id, p.name, p.desc, spot, leak])
+		out.append([id, p.name, p.desc, spot, leak, pv])
 	return out
 
 
@@ -623,8 +631,9 @@ static func _mend_on(run: Dictionary, sid: String) -> bool:
 
 static func _tend_surface(run: Dictionary, sid: String) -> void:
 	var part := Defense.part_of(run, sid)
-	part.cur = mini(int(part.max), int(part.cur) + Defense.mend_amount(run))
-	State.note(run, "借着间隙把%s补了补，耐久 +%d。" % [Defense.surface_name(sid), Defense.mend_amount(run)])
+	var before := int(part.cur)
+	part.cur = mini(int(part.max), before + Defense.mend_amount(run))
+	State.note(run, "借着间隙把%s补了补，耐久 +%d。" % [Defense.surface_name(sid), int(part.cur)-before])
 
 
 static func _auto_sortie(run: Dictionary) -> bool:
@@ -650,6 +659,7 @@ static func _auto_sortie(run: Dictionary) -> bool:
 
 ## 夜战间隙能不能做事（一轮只给一次机会）。
 static func night_block(run: Dictionary, energy_needed := 3) -> String:
+	if not run.fight.is_empty(): return "院门口还没收场。"
 	if not in_night(run):
 		return "现在不是守夜的时候。"
 	if run.phase != "post":
@@ -748,6 +758,7 @@ static func guard(run: Dictionary) -> bool:
 static func end_fight(run: Dictionary, sum: Dictionary) -> void:
 	if run.fight.is_empty():
 		return
+	var in_wave := NightTally.finish_gate(run,sum)
 	run.fight = {}
 	var kills := int(sum.get("kills", 0))
 	if int(sum.get("hp_loss", 0)) > 0:
@@ -759,7 +770,7 @@ static func end_fight(run: Dictionary, sum: Dictionary) -> void:
 		run.kills += kills
 		run.today["kills"] = int(run.today.get("kills", 0)) + kills
 		State.add_xp(run, "guard", int(kills / 3.0) + 1)
-	var text := "院门口清干净了：斩 %d 只" % kills
+	var text := "院门口收场，斩 %d 只" % kills
 	if int(sum.get("parries", 0)) > 0:
 		text += "，架住 %d 下" % int(sum.parries)
 	if int(sum.get("hp_loss", 0)) > 0:
@@ -768,6 +779,8 @@ static func end_fight(run: Dictionary, sum: Dictionary) -> void:
 		text += "，胳膊上多了几道黑紫的抓痕"
 	State.note(run, text + "。")
 	State.check_death(run, DeathReport.verdict(run))
+	if in_wave and run.phase=="post":
+		_open_gap(run)
 
 
 ## 门开着的时候，进院子的那几只开始砸东西。

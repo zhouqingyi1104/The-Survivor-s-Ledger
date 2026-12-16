@@ -63,6 +63,7 @@ func _preview() -> void:
 	await click(button_named("night_preview","preview_mode","weak"))
 	if not _fits(): return
 	if not check(not labels(main._modals.night_preview).contains("灵觉") and not labels(main._screen).contains("预估漏"),"未习灵觉不显示具体来数"): return
+	if not check(main._screen.find_child("NightForces",true,false)==null and "预计撞击" not in labels(main._screen),"更新撞击提示后，不提前透露具体来数"): return
 	await click(button_named("night_preview","preview_work","repair/door"))
 	if not _fits(): return
 	if not check(run == before and labels(main._modals.night_preview).contains("木料"),"推演不改变时辰和库存"): return

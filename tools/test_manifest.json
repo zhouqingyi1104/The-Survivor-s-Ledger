@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "night_tally",
+      "entry": "tests/night_tally.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[night_tally\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_tally_ui",
+      "entry": "tests/night_tally_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 370,
+      "success_regex": "(?m)^\\[night_tally_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "house_plan",
       "entry": "tests/house_plan.gd",
       "kind": "script",

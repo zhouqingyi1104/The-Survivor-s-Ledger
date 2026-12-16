@@ -14,8 +14,13 @@ static func step(run: Dictionary, paused: bool) -> Dictionary:
 	if not paused or run.get("phase")!="post" or (not Post.is_busy(run) and not run.sleeping):
 		return view(run)
 	var none := {"minutes":0,"at":"","note":{}}
-	if Post.blocked(run) or not run.fight.is_empty() or not run.explore.is_empty() or Post.in_night(run):
+	if Post.blocked(run) or not run.fight.is_empty() or not run.explore.is_empty():
 		return none
+	if Post.in_night(run):
+		# 唯一能在轮间开工的是夜修与布守具。走到下一轮的锣响必须先停下。
+		if run.busy.get("kind","") not in ["mend","ward"] or not run.night.get("acted",false): return none
+		var idx := int(run.night.get("round",-1))
+		if idx<1 or idx>=Post.Defense.rounds() or Post.Defense.round_minute(idx)<=Post.day_minute(run): return none
 	var limit := Post.minutes_to_checkpoint(run)
 	var work := Post.is_busy(run)
 	var left := int(run.busy.get("end",0))-int(run.t) if work else Post.DAY-Post.day_minute(run)

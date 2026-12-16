@@ -20,7 +20,7 @@
   "watchman": {
     "name": "打更人", "silver": 12000, "fight": 6, "carry": 45, "hp_max": 100,
     "items": {"lamp_oil": 2, "flatbread": 3, "jade": 1},
-    "trait": "夜行", "trait_desc": "外出阳气外泄 -20%；守夜守力 +4，不怕月黑。",
+    "trait": "夜行", "trait_desc": "外出阳气外泄 -20%。门、窗、墙各添 2 点守力，不怕月黑。",
     "bio": "梆子一敲走遍全城，最熟悉夜里的临川。",
     "unlock": "first_death", "unlock_desc": "翻过一次生死簿后解锁"
   }

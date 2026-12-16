@@ -679,7 +679,7 @@ func _night_plan(body: VBoxContainer) -> void:
 	var mods := Defense.mod_names(wave)
 	body.add_child(UI.para("更鼓敲过二更。街那头铜锣响了，门缝里透进一片火把的光——今夜要来 %d 只%s，分三轮撞门、窗、院墙。" % [
 		total, ("（%s）" % mods) if mods != "" else ""], 18, UI.INK))
-	body.add_child(UI.para("每漏进来一只，那一面就掉 %d 点耐久。选「稳守」或「亲战」，轮与轮之间的事替你料理；选「亲自调度」，就全由你定。" % Defense.leak_damage(int(run.pday), run), 16))
+	body.add_child(UI.para("每撞一下扣 %d 点耐久，剩不到四分之一就可能挤进院。估算未计轮间修补、迎击和精力变化。" % Defense.leak_damage(int(run.pday), run), 16))
 	var forecast := Defense.preview_night(run, wave)
 	var bonuses := []
 	for sid in Defense.SURFACES:
@@ -691,6 +691,9 @@ func _night_plan(body: VBoxContainer) -> void:
 	var forecast_line := UI.para(bonus_text, 14, UI.INK_SOFT)
 	forecast_line.set_meta("defense_forecast", true)
 	body.add_child(forecast_line)
+	var tally: Dictionary = run.get("tally",{})
+	if "no_door" in tally.get("vows",[]) and int(tally.get("repair_door",0))==0:
+		body.add_child(UI.para("你立了「不修门」。稳守和亲战都可能自动修门，选亲自调度能自己决定。",15,UI.CINNABAR))
 	if Defense._is_dark(wave):
 		body.add_child(UI.para("今夜月黑。开打时有灯油会自动点上一份；没油，守力要打折扣。更夫不用点灯，也不怕黑。", 14))
 	preload("res://scripts/ui/dialogs/night_lights.gd").plan_row(body,run)
@@ -703,12 +706,16 @@ func _night_plan(body: VBoxContainer) -> void:
 		v.add_child(UI.heading(opt[1], 21))
 		v.add_child(UI.para(opt[2], 14))
 		if str(Data.table("waves").policies.get(id, {}).get("spot", "")) == "weak":
-			v.add_child(UI.para("挑眼下最能少漏的那一面去守；院门开着就不守门。", 14, UI.INK_SOFT))
+			v.add_child(UI.para("挑能多拦下几只的一面，院门开着就不守门。", 14, UI.INK_SOFT))
 		var chosen_spot := str(opt[3])
 		var spot_text := Defense.surface_name(chosen_spot) if chosen_spot != "" else ("院门守不了" if id == "hold" else "三面都守不了")
 		v.add_child(UI.label("亲守：%s" % spot_text, 15, UI.INK_SOFT))
-		var leak := int(opt[4])
-		v.add_child(UI.label("当前布防预估漏 %d 只" % leak, 16, UI.CINNABAR if leak > 0 else UI.JADE))
+		var estimate: Dictionary = opt[5]
+		var line := UI.label("预计撞击 %d 只 · 进院 %d 只" % [estimate.hit,estimate.enter],16,UI.CINNABAR if estimate.enter>0 else UI.JADE)
+		line.set_meta("policy_estimate",id)
+		v.add_child(line)
+		if estimate.live_gate>0:
+			v.add_child(UI.label("门开着，门口 %d 只另算" % estimate.live_gate,15,UI.CINNABAR))
 		var gap := Control.new()
 		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		v.add_child(gap)
@@ -749,8 +756,10 @@ func _night_panel(body: VBoxContainer) -> void:
 		idx + 1, int(night.rounds), int(pv.surfaces.gate.count) + int(pv.surfaces.window.count) + int(pv.surfaces.wall.count),
 		maxi(0, Defense.round_minute(idx) - Post.day_minute(run))], 17))
 	var door_open := bool(run.door_open)
-	var door_line := UI.para("院门开着，这一轮撞门的会直接进院，砸菜畦和米袋。" if door_open else "院门闩着，撞门的只能对着门撞。", 15, UI.CINNABAR if door_open else UI.INK_SOFT)
-	door_line.tooltip_text = "进院的那几只先砸菜畦、米袋和家具，砸到什么算什么；门闩着，它们就只能撞门。"
+	var gate_note := "院门开着，门口要亲自应付，进院多少另算。" if door_open else "撞后耐久不足四分之一，就可能被挤进来。"
+	var door_line := UI.para("%s  这轮预计撞击 %d 只，进院 %d 只。" % [gate_note,pv.hit,pv.enter],15,UI.CINNABAR if door_open or pv.enter>0 else UI.INK_SOFT)
+	door_line.tooltip_text = "同一只可以先撞门再进院。已经破了的一面，来的会直接进院。"
+	door_line.set_meta("round_pressure",true)
 	door_line.mouse_filter = Control.MOUSE_FILTER_PASS
 	body.add_child(door_line)
 	var round_bonuses := []
@@ -772,9 +781,12 @@ func _night_panel(body: VBoxContainer) -> void:
 		h.add_child(UI.fixed_width(UI.label("%d/%d" % [part.cur, part.max], 15, UI.INK_SOFT), 72))
 		var power_text := "守力无效" if bool(s.broken) or (sid == "gate" and bool(run.door_open)) else "守力 %.1f" % float(s.power)
 		h.add_child(UI.fixed_width(UI.label(power_text, 15, UI.INK_SOFT), 92))
-		h.add_child(UI.fixed_width(UI.label("来 %d · 漏 %d" % [int(s.count), int(s.left)], 15, UI.CINNABAR if int(s.left) > 0 else UI.JADE), 112))
+		var reading := "来 %d 撞 %d 进 %d" % [s.count,s.hit,s.enter]
+		if sid=="gate" and door_open: reading = "门口迎敌 %d" % s.count
+		h.add_child(UI.fixed_width(UI.label(reading,15,UI.CINNABAR if int(s.enter)>0 else UI.INK_SOFT),126))
 		if bool(s.broken):
-			h.add_child(UI.label("已破，来的全进院子", 15, UI.CINNABAR))
+			h.add_child(UI.label("已破",15,UI.CINNABAR))
+			h.add_child(UI.button("抢修",func(): _night_do(func(): return Post.night_mend(Game.run,sid),Defense.mend_block(run,sid))))
 		else:
 			h.add_child(UI.button("修缮", func(): _night_do(func(): return Post.night_mend(Game.run, sid), Defense.mend_block(run, sid))))
 			h.add_child(UI.button("贴符", func(): _charm_menu(sid)))
@@ -978,20 +990,32 @@ func _wave_report(body: VBoxContainer) -> void:
 	body.add_child(UI.label("整夜来 %d 只　斩 %d 只　进院 %d 只" % [w.count, w.killed, w.get("enter", 0)], 18))
 	body.add_child(UI.sep())
 	body.add_child(UI.label("三轮战况", 19, UI.CINNABAR))
-	var g := UI.grid(8, 10, 4)
-	for head in ["轮", "来", "斩", "漏", "门", "窗", "墙", "进院"]:
+	var g := UI.grid(8, 18, 4)
+	for head in ["轮", "来袭", "斩", "撞击", "门耐久", "窗耐久", "墙耐久", "进院"]:
 		g.add_child(UI.label(head, 14, UI.INK_FAINT))
+	var sortie := 0
+	var fought := 0
+	var gate_kills := 0
+	var outside := 0
 	for rep in w.get("rounds", []):
+		var actual := Defense.Tally.round_totals(rep)
+		sortie += int(actual.sortie)
+		fought += int(actual.live)
+		gate_kills += int(actual.gate)
+		outside += int(actual.outside)
 		g.add_child(UI.label("第 %d 轮" % (int(rep.round) + 1), 15))
-		g.add_child(UI.label(str(rep.count), 15))
-		g.add_child(UI.label(str(rep.killed), 15, UI.JADE))
-		g.add_child(UI.label(str(rep.left), 15, UI.INK_SOFT))
+		g.add_child(UI.label(str(actual.count), 15))
+		g.add_child(UI.label(str(actual.killed), 15, UI.JADE))
+		g.add_child(UI.label(str(actual.hit), 15, UI.INK_SOFT))
 		for sid in Defense.SURFACES:
-			var s: Dictionary = rep.surfaces.get(sid, {})
-			var cur := int(s.get("dmg", 0))
+			var cur := int(actual.losses.get(sid,0))
 			g.add_child(UI.label("-%d" % cur if cur > 0 else "—", 15, UI.CINNABAR if cur > 0 else UI.INK_FAINT))
-		g.add_child(UI.label(str(rep.get("enter", 0)), 15, UI.CINNABAR if int(rep.get("enter", 0)) > 0 else UI.INK_SOFT))
+		g.add_child(UI.label(str(actual.enter), 15, UI.CINNABAR if int(actual.enter)>0 else UI.INK_SOFT))
 	body.add_child(g)
+	body.add_child(UI.para("撞击只算撞上门窗院墙的。进院只算越过防线的，撞过再进院会两边都记。",15,UI.INK_SOFT))
+	if sortie>0: body.add_child(UI.para("轮间迎击斩了 %d 只，已记进整夜战绩。"%sortie,15,UI.JADE))
+	if fought>0: body.add_child(UI.para("开门亲自接战 %d 只，斩了 %d 只，已经一并记入。"%[fought,gate_kills],15))
+	if outside>0: body.add_child(UI.para("另有 %d 只在门外，未计入门口交手。"%outside,15))
 	var bonus_rounds := []
 	for rep in w.get("rounds", []):
 		var applied := []
@@ -1010,7 +1034,7 @@ func _wave_report(body: VBoxContainer) -> void:
 			names.append(Defense.surface_name(sid))
 		body.add_child(UI.label("%s被撞破了，来不及修的话，明晚会直接从那儿进来。" % "、".join(names), 17, UI.CINNABAR))
 	if int(w.get("hp_loss", 0)) > 0:
-		body.add_child(UI.label("被进院的咬伤：气血 -%d" % int(w.hp_loss), 17, UI.CINNABAR))
+		body.add_child(UI.label("整夜交手损失气血 %d" % int(w.hp_loss), 17, UI.CINNABAR))
 	if w.get("poisoned", false):
 		body.add_child(UI.label("被抓伤，染上了尸毒。", 17, UI.CINNABAR))
 	if not w.get("broken", []).is_empty():

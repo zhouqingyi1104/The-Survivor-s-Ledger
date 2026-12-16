@@ -15,8 +15,9 @@ const State = preload("res://scripts/core/state.gd")
 const DeathReport = preload("res://scripts/core/death_report.gd")
 const Mainline = preload("res://scripts/core/mainline.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
+const Tally = preload("res://scripts/core/night_tally.gd")
 
-## 每漏进一只僵尸，这一面掉多少耐久：越往后尸群越凶（第 2 夜 6，第 20 夜 10）。
+## 每次撞击扣除的耐久。门窗损伤后是否进院另算。
 const LEAK_BASE := 5
 const LEAK_STEP_DAYS := 4
 const SURFACES := ["gate", "window", "wall"]
@@ -345,7 +346,7 @@ static func next_wave_day(run: Dictionary) -> int:
 
 ## 一整夜三面各来多少、各能斩多少（用当前布防，不扣东西）。
 static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
-	var out := {"total": 0, "left": 0, "enter": 0, "hp": 0, "rounds": []}
+	var out := {"total": 0, "left": 0, "hit": 0, "live_gate": 0, "enter": 0, "hp": 0, "rounds": []}
 	# 只模拟已有布局：不预测轮间修缮、迎战、精力变化或新守具。
 	var trial := run.duplicate()
 	trial.door = run.door.duplicate()
@@ -369,6 +370,8 @@ static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
 	for idx in range(start_idx, rounds()):
 		var pv := preview_round(trial, wave, idx)
 		out.rounds.append(pv)
+		out.hit += int(pv.hit)
+		out.live_gate += int(pv.live_gate)
 		out.enter += int(pv.enter)
 		out.hp += int(pv.hp)
 		for sid in SURFACES:
@@ -391,7 +394,7 @@ static func preview_round(run: Dictionary, wave: Dictionary, idx: int, extra := 
 	var cut: Dictionary = run.get("night", {}).get("sortie", {})
 	var cost := _cost(wave)
 	var leak := leak_damage(int(run.pday), run)
-	var out := {"surfaces": {}, "killed": 0, "enter": 0, "hp": 0}
+	var out := {"surfaces": {}, "killed": 0, "hit": 0, "live_gate": 0, "enter": 0, "hp": 0}
 	for sid in SURFACES:
 		var n := int(counts[sid]) - int(cut.get(sid, 0)) - int(extra.get(sid, 0))
 		n = maxi(0, n)
@@ -412,8 +415,11 @@ static func preview_round(run: Dictionary, wave: Dictionary, idx: int, extra := 
 		out.surfaces[sid] = {
 			"name": surface_name(sid), "count": n, "power": snappedf(p, 0.1),
 			"killed": killed, "left": left, "dmg": dmg, "after": after,
+			"hit": left if applies else 0, "loss": int(part.cur) - after,
 			"enter": enter, "broken": broken, "bonus": device_bonus(run, sid, wave) if applies else 0.0,
 		}
+		if applies: out.hit += left
+		if open_gate: out.live_gate += n
 		out.killed = int(out.killed) + killed
 		out.enter = int(out.enter) + enter
 	out.hp = _inside_hp(int(out.enter))
@@ -457,55 +463,28 @@ static func next_round(run: Dictionary) -> Dictionary:
 
 
 static func resolve_round(run: Dictionary, idx: int) -> Dictionary:
+	# 和推演走同一套撞击、耐久与进院判定。只在这里真正写伤害、抽取染病与累计战绩。
 	var wave: Dictionary = run.night.wave
-	var counts := round_split(wave, idx)
-	var cost := _cost(wave)
-	var leak := leak_damage(int(run.pday), run)
+	var pv := preview_round(run,wave,idx)
 	var rep := {
-		"round": idx, "name": mod_names(wave), "count": 0, "killed": 0, "left": 0,
-		"enter": 0, "hp_loss": 0, "poisoned": false, "broke": [], "breached": false,
-		"surfaces": {}, "live_gate": 0,
+		"round": idx, "name": mod_names(wave), "count": 0, "killed": pv.killed, "left": 0,
+		"enter": pv.enter, "hp_loss": 0, "poisoned": false, "broke": [], "breached": false,
+		"surfaces": pv.surfaces, "hit": pv.hit, "live_gate": pv.live_gate,
+		"sortie": run.night.get("sortie_result",{}),
 	}
+	run.night.erase("sortie_result")
 	for sid in SURFACES:
-		var n: int = maxi(0, int(counts[sid]) - int(run.night.sortie.get(sid, 0)))
-		var p := surface_power(run, sid, wave)
+		var side: Dictionary = pv.surfaces[sid]
 		var part := part_of(run, sid)
-		var s := {"name": surface_name(sid), "count": n, "power": snappedf(float(p.total), 0.1),
-			"killed": 0, "left": n, "dmg": 0, "enter": 0, "broken": int(part.cur) <= 0, "bonus": 0.0}
-		if sid == "gate" and bool(run.get("door_open", false)):
-			# 门开着：这一面不结算，人直接进来（由 NightFight 在场上处理）
-			s.left = n
-			rep.live_gate = int(rep.live_gate) + n
-		elif int(part.cur) <= 0:
-			# 这一面昨夜就破了：今夜来的全进院子
-			s.enter = n
-		else:
-			if n > 0:
-				s.bonus = device_bonus(run, sid, wave)
-			var killed := mini(n, int(floor(float(p.total) / cost)))
-			var left := n - killed
-			var dmg := left * leak
-			s.killed = killed
-			s.left = left
-			s.dmg = dmg
-			part.cur = maxi(0, int(part.cur) - dmg)
-			if int(part.cur) <= 0:
-				s.broken = true
-				s.enter = int(ceil(left * 0.5))
-				rep.broke.append(sid)
-			elif int(part.cur) < int(part.max) * 0.25:
-				s.enter = int(ceil(left * 0.25))
-		rep.surfaces[sid] = s
-		rep.count = int(rep.count) + n
-		rep.killed = int(rep.killed) + int(s.killed)
-		rep.left = int(rep.left) + int(s.left)
-		rep.enter = int(rep.enter) + int(s.enter)
+		part.cur = int(side.after)
+		if not side.broken and int(side.after)<=0:
+			side.broken = true
+			rep.broke.append(sid)
+		rep.count += int(side.count)
+		rep.left += int(side.left)
 	rep.breached = not rep.broke.is_empty()
-	# 进院子的咬人
 	if int(rep.enter) > 0:
-		var hp := _inside_hp(int(rep.enter))
-		if State.has_buff(run, "ward"):
-			hp = int(hp / 2.0)
+		var hp := int(pv.hp)
 		State.hurt(run, float(hp), "overrun")
 		rep.hp_loss = hp
 		var chance := 0.10 + 0.015 * int(rep.enter)
@@ -531,11 +510,12 @@ static func _round_text(rep: Dictionary) -> String:
 		for sid in rep.broke:
 			names.append(surface_name(sid))
 		text += "%s被撞破了！" % "、".join(names)
+	if int(rep.get("hit",0))>0: text += "有 %d 只撞上门窗院墙。" % int(rep.hit)
 	if int(rep.enter) > 0:
 		text += "进院 %d 只，气血 -%d。" % [int(rep.enter), int(rep.hp_loss)]
-	elif int(rep.left) > 0:
-		text += "剩下的砸在墙上。"
-	else:
+	if int(rep.get("live_gate",0))>0:
+		text += "院门开着，门口还要亲自应付。"
+	elif int(rep.enter)==0:
 		text += "一只也没放进来。"
 	if rep.poisoned:
 		text += "被抓伤，染上尸毒。"
@@ -562,11 +542,12 @@ static func finish_night(run: Dictionary) -> Dictionary:
 	var broke := []
 	var poisoned := false
 	for rep in run.night.reports:
-		killed += int(rep.killed)
-		enter += int(rep.enter)
-		hp += int(rep.hp_loss)
+		var totals := Tally.round_totals(rep)
+		killed += int(totals.killed)
+		enter += int(totals.enter)
+		hp += int(totals.hp_loss)
 		rounds.append(rep)
-		poisoned = poisoned or bool(rep.poisoned)
+		poisoned = poisoned or bool(totals.poisoned)
 		for sid in rep.broke:
 			if not sid in broke:
 				broke.append(sid)
@@ -673,7 +654,7 @@ static func sortie(run: Dictionary, sid: String) -> Dictionary:
 	if idx >= int(run.night.rounds):
 		return {}
 	var counts := round_split(wave, idx)
-	var n := int(counts.get(sid, 0))
+	var n := maxi(0,int(counts.get(sid, 0))-int(run.night.sortie.get(sid,0)))
 	if n <= 0:
 		return {"kills": 0, "hp": 0, "plague": false, "text": "%s那边今夜没人来。" % surface_name(sid)}
 	var power := State.fight(run) * (0.5 + State.attr(run, "energy") / 200.0) * FIELD_MUL
@@ -691,7 +672,12 @@ static func sortie(run: Dictionary, sid: String) -> Dictionary:
 		run.plague = true
 		got = true
 	if kills > 0:
+		run.kills += kills
+		run.today.kills = int(run.today.get("kills",0)) + kills
 		run.today["merit"] = int(run.today.get("merit", 0)) + 1
+	var action: Dictionary = run.night.get("sortie_result",{})
+	run.night.sortie_result = {"kills":int(action.get("kills",0))+kills,
+		"hp_loss":int(action.get("hp_loss",0))+hp,"plague":bool(action.get("plague",false)) or got}
 	var text := "提刀出了院门，在%s外头砍翻 %d 只，气血 -%d。" % [surface_name(sid), kills, hp]
 	if kills == 0:
 		text = "提刀出去转了一圈，一只也没撞上，倒是冻得够呛，气血 -%d。" % hp
