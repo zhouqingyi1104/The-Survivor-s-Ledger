@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "worksite",
+      "entry": "tests/worksite.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[worksite\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "worksite_ui",
+      "entry": "tests/worksite_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[worksite_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "wish_path",
       "entry": "tests/wish_path.gd",
       "kind": "script",

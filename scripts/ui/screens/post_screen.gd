@@ -18,6 +18,8 @@ const WaitStrip = preload("res://scripts/ui/wait_strip.gd")
 const NightPreview = preload("res://scripts/core/night_preview.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const Wish = preload("res://scripts/ui/dialogs/wish.gd")
+const Outings = preload("res://scripts/core/outings.gd")
+const Workshop = preload("res://scripts/ui/dialogs/worksite.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const Defense = preload("res://scripts/core/defense.gd")
@@ -1120,9 +1122,7 @@ func actions_for(id: String) -> Array:
 				out.append(["修%s（%s，%d 分钟）" % [row[1], cost, Post.ACTIONS.repair[1]], _act(func(): return Post.act_repair(Game.run, sid)), block])
 			return out
 		"gate":
-			var out := Post.can_act(run,10)
-			if out == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT:
-				out = "天快黑了"
+			var out := Outings.gate_block(run)
 			var list := []
 			if Post.WindowWatch.stage(run) == "inspected" and Post.is_night(run):
 				list.append(["今夜守大门还是守破窗…", _window_panel, ""])
@@ -1181,13 +1181,14 @@ func _spot_info(id: String) -> Dictionary:
 	return {"name": Home.data(str(f.id)).get("name", "家具"), "stand": stand, "tag": center + Vector3(0, float(Home.data(str(f.id)).get("h", 1.0)) + 0.7, 0)}
 
 
-## 被砸烂的家具只剩一件事：拿材料重做。
+## 就地能动手就修，缺料另有一页能带到院门查货源。
 func _fix_menu(id: String) -> Array:
 	var run: Dictionary = Game.run
 	var name: String = Data.table("furniture")[id].name
 	var cost := Post.furniture_fix_cost(id)
 	var line := "重修%s（%s，%d 分钟）" % [name, Data.describe_items(cost), Post.ACTIONS.fix_furniture[1]]
-	return [[line, _act(func(): return Post.act_fix_furniture(Game.run, id)), Post.furniture_block(run, id)]]
+	return [[line, _act(func(): return Post.act_fix_furniture(Game.run, id)), Post.furniture_block(run, id)],
+		["重修用料 · 去哪儿找…",Workshop.open.bind(id),"" if Workshop.Site.available(run,id) else "等空下来再看。"]]
 
 
 func _act(fn: Callable) -> Callable:
@@ -1926,6 +1927,7 @@ func _follow_guide() -> void:
 		"neighbor": Dialogs.neighbor()
 		"main": Dialogs.mainline()
 		"crisis": Dialogs.crisis()
+		"site": Workshop.open(step.station)
 		"rest": perform("bed", "小憩")
 		"sleep": perform("bed", "就寝")
 		"wait": _wait_turn()

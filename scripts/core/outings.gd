@@ -209,6 +209,23 @@ static func compare(plan: Dictionary, group := "all", preferred := "", item := "
 
 
 
+static func gate_block(run: Dictionary) -> String:
+	if Post.street_errand_at_gate(run)!="": return "院门口还有一桩托付要回话。"
+	if Post.day_minute(run)+int(Post.ACTIONS.travel[1])>=Post.CURFEW_AT: return "今天赶不上出门了。"
+	return Post.can_act(run,10)
+
+
+## 只把真实货源引给玩家。领路用一次行程快照，出发仍由完整的开门检查决定。
+static func lead(plan: Dictionary, item: String) -> String:
+	for row in compare(plan,"goal","",item):
+		if not row.match: continue
+		if row.block!="": return "去院门比一比货源。出发前还能挑地点。"
+		var where := "可先看%s的线索。"%Data.table("map_points")[row.id].name
+		if row.target=="": return where+"普通翻找要碰运气。"
+		return where+"现场留意「%s」。"%row.target_name
+	return ""
+
+
 ## 目标只供指路用，不影响掉落和交互。旧档和未知目标都按现场实际情况指引。
 static func depart(run: Dictionary, pid: String, day: int, provision: String, choice: String, target: String) -> String:
 	if day != int(run.pday): return "已经换日，请再看一眼路线。"

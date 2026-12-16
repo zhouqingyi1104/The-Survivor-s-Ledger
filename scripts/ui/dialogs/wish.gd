@@ -74,6 +74,7 @@ static func _go(screen: Node, day: int, id: String, row: Dictionary) -> void:
 		"eat": Dialogs._use(Path.Data.table("wishes")[id].target)
 		"stock": Dialogs.inventory()
 		"reply": Dialogs.chronicle()
+		"site/bench","site/stove": preload("res://scripts/ui/dialogs/worksite.gd").open(row.key.get_slice("/",1))
 		_:
 			var spot: String = SPOTS.get(str(row.key).get_slice("/",0),"")
 			if spot=="": return

@@ -9,6 +9,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Story = preload("res://scripts/core/chronicle_story.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const Watch = preload("res://scripts/core/window_watch.gd")
+const Site = preload("res://scripts/core/worksite.gd")
 
 
 static func available(run: Dictionary) -> bool:
@@ -134,6 +135,11 @@ static func yard(run: Dictionary) -> Dictionary:
 		return _step("rest", "去小憩", "精力不够赶路。小憩两个钟头，留意手里的约定。")
 	if neighbor == "fetch" and now <= 480 and day <= 4:
 		return _step("map", "去院门看地图", "去药铺找封存药柜。返程也要 60 分钟，第 4 日 18:00 前要交药。")
+	for station in Site.PLACES:
+		if not Site.available(run,station): continue
+		var direction := _step("site","重修"+Site.PLACES[station],Site.advice(run,station))
+		direction.station = station
+		return direction
 	if not run.well_used and (day == 1 or Inv.count(stock, "water") < 3):
 		var active: Dictionary = run.crisis.get("active", {})
 		if active.get("kind") == "well_freeze" and active.get("stage") == "impact":

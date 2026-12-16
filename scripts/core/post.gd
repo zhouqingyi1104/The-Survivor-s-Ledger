@@ -1393,9 +1393,11 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.add_xp(run, "build", 2)
 		"fix_furniture":
 			var id := str(data.target)
+			if id not in run.broken: return
 			run.broken.erase(id)
 			State.add_xp(run, "build", 6)
 			State.note(run, "把%s重新做了起来。" % Home.data(id).get("name", "家具"))
+			Ledger.check_wish(run,"action","build")
 		"furnish":
 			var fid := str(data.id)
 			Home.add(run, fid, float(data.x), float(data.z), int(data.rot), str(data.get("floor", "courtyard")))
@@ -1562,6 +1564,7 @@ static func cook_servings(run: Dictionary, recipe_id: String) -> int:
 
 
 static func recipe_block(run: Dictionary, recipe_id: String) -> String:
+	if "stove" in run.get("broken",[]): return "先修好灶台。"
 	var r: Dictionary = Data.table("recipes")[recipe_id]
 	if State.prof_level(run, "cook") < int(r.lv):
 		return "庖厨 %d 级才会做" % r.lv
@@ -1712,6 +1715,8 @@ static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> vo
 
 static func device_block(run: Dictionary, device_id: String, night_action := false) -> String:
 	var d: Dictionary = Data.table("devices").devices[device_id]
+	# 临时布下现成物件和轮间应急照常。白天费工时的活要有完好的工作台。
+	if int(d.time)>0 and not night_action and "bench" in run.get("broken",[]): return "先修好工作台。"
 	var targeted := device_id in ["armor_hook", "horde_rope"]
 	if targeted and not run.get("fight", {}).is_empty():
 		return "正在迎战，先结束战斗。"
@@ -1762,6 +1767,7 @@ static func repair_cost(run: Dictionary) -> Dictionary:
 
 static func repair_block(run: Dictionary, target: String) -> String:
 	if target not in ["door","window","wall"]: return "这里只修门、窗或院墙。"
+	if "bench" in run.get("broken",[]): return "先修好工作台。"
 	var err := can_act(run)
 	if err != "":
 		return err
@@ -2001,6 +2007,7 @@ static func act_unfurnish(run: Dictionary, uid: int) -> String:
 
 static func craft_block(run: Dictionary, craft_id: String) -> String:
 	if not Data.table("devices").crafts.has(craft_id): return "没有这项配方。"
+	if "bench" in run.get("broken",[]): return "先修好工作台。"
 	var c: Dictionary = Data.table("devices").crafts[craft_id]
 	if c.has("identity"):
 		var identity_block := Identity.craft_block(run, craft_id)

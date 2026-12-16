@@ -5,6 +5,7 @@ const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Map = preload("res://scripts/core/outings.gd")
+const Site = preload("res://scripts/core/worksite.gd")
 const PARTS := {"door":"院门","window":"窗","wall":"院墙"}
 
 
@@ -41,7 +42,7 @@ static func page(run: Dictionary) -> Dictionary:
 				"explore":
 					var route := Map.itinerary(run)
 					p.note = "从院门出发去一处遗迹就能了愿。看过地图，还可以改主意。"
-					_row(p,"map","去院门看地图",route.budget.message,_gate(run))
+					_row(p,"map","去院门看地图",route.budget.message,Map.gate_block(run))
 				"build": _workshop(run,p)
 	return p
 
@@ -59,12 +60,6 @@ static func _warning(run: Dictionary, kind: String) -> String:
 	return ""
 
 
-static func _gate(run: Dictionary) -> String:
-	if Post.street_errand_at_gate(run)!="": return "院门口还有一桩托付要回话。"
-	if Post.day_minute(run)+int(Post.ACTIONS.travel[1])>=Post.CURFEW_AT: return "今天赶不上出门了。"
-	return Post.can_act(run,10)
-
-
 static func _source(run: Dictionary, p: Dictionary, item: String, routes: Dictionary) -> void:
 	if item=="water":
 		_row(p,"well","去井边打水","打水要 %d 分钟，能得 %d 瓢。"%[Post.ACTIONS.water[1],Post.water_yield(run)],Post.water_block(run))
@@ -76,16 +71,8 @@ static func _source(run: Dictionary, p: Dictionary, item: String, routes: Dictio
 		p.hint = "街坊有时会送鸡蛋。废墟的常规翻找没有鸡蛋，今天可以先照顾别的事。"
 		return
 	if routes.is_empty(): routes.merge(Map.itinerary(run))
-	var ranked := Map.compare(routes,"goal","",item)
-	for row in ranked:
-		if not row.match: continue
-		var detail := "去院门比一比货源。出发前还能挑地点。"
-		if row.block=="":
-			detail = "可先看%s的线索。"%Data.table("map_points")[row.id].name
-			if row.target=="": detail += "普通翻找要碰运气。"
-			else: detail += "现场留意「%s」。"%row.target_name
-		_row(p,"seek/"+item,"找"+Data.item_name(item),detail,_gate(run))
-		return
+	var detail := Map.lead(routes,item)
+	if detail!="": _row(p,"seek/"+item,"找"+Data.item_name(item),detail,Map.gate_block(run))
 
 
 static func _dish(run: Dictionary, p: Dictionary) -> void:
@@ -116,6 +103,8 @@ static func _dish(run: Dictionary, p: Dictionary) -> void:
 	if State.attr(run,"mood")<20: notes.append("心神太低，饭可能烧糊。")
 	if "stove" in run.broken:
 		_row(p,"fix","重修灶台","灶台坏了。要%s，花 %d 分钟。"%[Data.describe_items(Post.furniture_fix_cost("stove")),Post.ACTIONS.fix_furniture[1]],Post.furniture_block(run,"stove"),Post.furniture_fix_cost("stove"))
+		_row(p,"site/stove","看灶台用料",Site.advice(run,"stove"))
+		return
 	else:
 		_row(p,"cook","去灶边看做法","下锅要 %d 分钟，耗 %d 精力。%s"%[Post.ACTIONS.cook[1],Post.ACTIONS.cook[2],_warning(run,"cook")])
 	if not notes.is_empty(): p.note += "\n"+"".join(notes)
@@ -145,7 +134,7 @@ static func _desk(run: Dictionary, p: Dictionary) -> void:
 	if not Post.Album.Story.current_event(run).is_empty():
 		_row(p,"reply","看街坊来信","回信后就能拿到书桌上拼回这页。")
 	if books.is_empty() and n==0:
-		_row(p,"school","去看县学","县学里有机会找到书，先看地图再出发。",_gate(run))
+		_row(p,"school","去看县学","县学里有机会找到书，先看地图再出发。",Map.gate_block(run))
 
 
 static func _plants(run: Dictionary, p: Dictionary) -> void:
@@ -169,7 +158,12 @@ static func _workshop(run: Dictionary, p: Dictionary) -> void:
 	var vowed: bool = "no_door" in run.get("tally",{}).get("vows",[])
 	var cost := Post.repair_cost(run)
 	var missing := false
-	p.note = "修好一处破损，或做完一件费工时的守具就能了愿。随手布下的物件不计。"
+	p.note = "修好一处破损、重修工位，或做完一件费工时的守具就能了愿。随手布下的物件不计。"
+	for id in ["bench","stove"]:
+		if Site.available(run,id): _row(p,"site/"+id,"看"+Site.PLACES[id]+"用料",Site.advice(run,id))
+	if "bench" in run.broken:
+		p.note += "工作台塌了，先把它立起来。"
+		return
 	if vowed: p.note += "你立了「不修门」的誓约，可以改修窗或院墙。"
 	for key in PARTS:
 		if key=="door" and vowed: continue

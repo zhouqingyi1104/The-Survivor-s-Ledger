@@ -23,4 +23,5 @@ static func open(kind: String, id: String) -> void:
 		"story": Dialogs.mainline()
 		"stock": Dialogs.inventory()
 		"agenda": Dialogs.agenda()
+		"site": preload("res://scripts/ui/dialogs/worksite.gd").open(id)
 		"debt": Dialogs.social_trade(id)

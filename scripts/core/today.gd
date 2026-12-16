@@ -14,6 +14,7 @@ const Cart = Post.Relief
 const Promises = Post.Promises
 const Patrol = Book.Patrol
 const Light = Book.Light
+const Site = preload("res://scripts/core/worksite.gd")
 const Cases = Book.Cases
 const PRIORITY := 90
 
@@ -55,6 +56,10 @@ static func _home(run: Dictionary, notes: Array, minute: int) -> void:
 	for promise in Plan.Brief.expiring_promises(run,day*Post.DAY):
 		if promise.actor!="":
 			notes.append(_note("debt",promise.actor,105,promise.label,promise.text,"看账"))
+	for station in Site.PLACES:
+		if not Site.available(run,station): continue
+		notes.append(_note("site",station,89,Site.PLACES[station]+"塌了",Site.advice(run,station),"看用料"))
+		break
 	var wave := Book.Night.target(run)
 	if wave<=0: return
 	var tonight := wave==day
