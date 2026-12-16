@@ -20,6 +20,29 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_optional_wish_pairs(self):
+        no, yes = sample(), sample()
+        no.update(planned_wishes=False, fulfilled={"rest": 1})
+        yes.update(planned_wishes=True, fulfilled={"read": 2, "rest": 1})
+        for data in (no["total"], no["acts"][0]):
+            data.update(wishes_met=1)
+        for data in (yes["total"], yes["acts"][0]):
+            data.update(wishes_met=3, wish_views=4, wish_stories=3, album_started=2, pieces=8, album_pages=2)
+        text = (log(no).split("[first_clear_pacing]")[0] + log(yes)).replace("first_clear_pacing", "wish_journey")
+        self.assertEqual(parse(text), [no, yes])
+        extra = estimate(yes, {})["total_minutes"] - estimate(no, {})["total_minutes"]
+        self.assertAlmostEqual(extra, (4 * 6 + 3 * 6 + 2 * 12 + 8 * 4) / 60, delta=0.01)
+        for invalid in (text.replace("5001", "5002", 1), log(no), text.replace("wish_journey", "branch_journey"),
+                        text.replace('"read": 2', '"read": 1')):
+            with self.assertRaises(ValueError):
+                parse(invalid)
+        for key, n in (("flips", 1), ("wish_views", 1), ("album_pages", 1), ("wish_stories", 4),
+                       ("wish_meals", 1), ("album_started", 3), ("pieces", 7), ("pieces", 13)):
+            wrong = json.loads(json.dumps(yes))
+            wrong["total"][key] = wrong["acts"][0][key] = n
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                estimate(wrong, {})
+
     def test_early_departure_counts_real_actions(self):
         boat, seal = sample(), sample()
         for trace, route in ((boat, "escape"), (seal, "ritual")):

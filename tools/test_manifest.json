@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "wish_journey",
+      "entry": "tests/wish_journey.gd",
+      "kind": "script",
+      "tier": "full",
+      "mode": "headless",
+      "timeout_seconds": 475,
+      "success_regex": "(?m)^\\[wish_journey\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "notice_layout_ui",
       "entry": "tests/notice_layout_ui.tscn",
       "kind": "scene",

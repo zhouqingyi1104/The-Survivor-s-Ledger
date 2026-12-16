@@ -29,6 +29,9 @@ SECONDS = {
     "quizzes": 12,
     # 行装逐件预留。决定去路、准备与上船的阅读和确认另计，不重复计算搜寻。
     "reserved": 4, "commitments": 24,
+    # 顺带完成不给额外时间。只计主动翻出的页面、后话和另起的炉火；吃饭已逐份计算。
+    "wish_views": 6, "wish_stories": 6, "wish_cooks": 8,
+    "album_started": 12, "pieces": 4, "flips": 3,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -37,7 +40,7 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 
 
@@ -52,7 +55,7 @@ def validate(trace: dict) -> None:
     if total.get("letters") != 30 or total.get("waves") != (17 if sailing else 18):
         raise ValueError("缺少来信或守夜记录")
     audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes",
-             "played", "street_runs", "labor", "stock"}
+             "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -62,6 +65,14 @@ def validate(trace: dict) -> None:
             raise ValueError("实走天数不符")
         if route != "hold" and (total.get("commitments", 0) < 2 or not total.get("slow_field_minutes")):
             raise ValueError("分支缺少实地调查或选择")
+    planned = trace.get("planned_wishes")
+    if "planned_wishes" in trace:
+        fulfilled = trace.get("fulfilled")
+        if (type(planned) is not bool or not isinstance(fulfilled, dict)
+                or any(type(v) is not int or v < 0 for v in fulfilled.values())
+                or sum(fulfilled.values()) != total.get("wishes_met", 0)
+                or fulfilled.get("read", 0) < total.get("album_pages", 0)):
+            raise ValueError("百日心愿和各类完成记录不符")
     if total.get("relief", 0) > 12 or total.get("reopened", 0) * 3 > total.get("relief", 0):
         raise ValueError("菜车数量或开张次数不符")
     if total.get("seasonal", 0) > 20 or total.get("echoes", 0) * 2 > total.get("seasonal", 0):
@@ -69,7 +80,7 @@ def validate(trace: dict) -> None:
     detailed = {"supply_rounds", "quick_uses", "stock_uses", "stock_opens"}
     if "food_opens" in total and detailed.intersection(total):
         raise ValueError("取用回合不能同时按新旧两种口径计时")
-    answered = 0
+    answered = pages = letters = 0
     for index, act in enumerate(trace["acts"]):
         day_count = 18 if sailing and index == 0 else 20
         if "played" in total:
@@ -82,6 +93,18 @@ def validate(trace: dict) -> None:
                 raise ValueError("行装和去路决定须在首卷")
         if "street_runs" in total and act.get("street_runs", 0) != act.get("labor", 0) + act.get("stock", 0):
             raise ValueError("配送次数与实付不符")
+        met, views = act.get("wishes_met", 0), act.get("wish_views", 0)
+        meals, read = act.get("wish_meals", 0), act.get("wish_stories", 0)
+        if (max(views, met) > day_count or meals > min(met, act.get("consumed", 0)) or read > met
+                or act.get("wish_cooks", 0) > views or (not planned and (views or read or meals))):
+            raise ValueError("心愿、取用或阅读次数超出当天记录")
+        bound, parts = act.get("album_pages", 0), act.get("pieces", 0)
+        letters += act.get("letters", 0)
+        pages += bound
+        if (pages > letters or bound != act.get("album_started", 0) or meals + bound > met
+                or bound > views or not 4 * bound <= parts <= 6 * bound
+                or act.get("flips", 0) > (2 if index >= 4 else 1 if index >= 2 else 0) * bound):
+            raise ValueError("补信、翻面次数和已答复来信不符")
         water = act.get("water_minutes", 0)
         if water > act.get("busy_minutes", 0) or act.get("water_extra_ms", 0) > 189 * water:
             raise ValueError("打水计时超出实际工时")
@@ -158,6 +181,15 @@ def parse(text: str) -> list[dict]:
             expected = {"escape", "ritual"} if match[1] == "branch_journey" else {"hold"}
             if success or {row.get("route", "hold") for row in results} != expected:
                 raise ValueError("成功标记与实际完成的去路不符")
+            if any(("planned_wishes" in row) != (match[1] == "wish_journey") for row in results):
+                raise ValueError("心愿组标记不符")
+            if match[1] == "wish_journey":
+                pairs = {}
+                for row in results:
+                    key = row["role"], row["seed"], row["guide"], row["selective"]
+                    pairs.setdefault(key, []).append(row["planned_wishes"])
+                if any(sorted(pair) != [False, True] for pair in pairs.values()):
+                    raise ValueError("心愿对照缺少同身份同种子的一组")
             success = True
     if current is not None or not success or not results:
         raise ValueError("缺少完整的 first_clear_pacing 成功标记或统计")
@@ -191,6 +223,8 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
     return {
         "role": trace["role"], "guide": trace["guide"], "selective": trace["selective"],
         "route": trace.get("route", "hold"), "days": trace["days"],
+        "planned_wishes": trace.get("planned_wishes"), "wishes_met": trace["total"].get("wishes_met"),
+        "album_pages": trace["total"].get("album_pages", 0),
         "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
         "total_minutes": round(first_clear / 60, 2),
         "epilogue_minutes": round(extra / 60, 2),
@@ -201,7 +235,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="本轮 first_clear_pacing.log 或 branch_journey.log")
+    parser.add_argument("log", type=Path, help="本轮 first_clear_pacing.log、branch_journey.log 或 wish_journey.log")
     parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
     parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
     parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
@@ -223,6 +257,9 @@ def main() -> int:
     for r in rows:
         guide = "按手记" if r["guide"] else "自选"
         mode = "择做" if r["selective"] else "常参与"
+        if r["planned_wishes"] is not None:
+            style = "专程" if r["planned_wishes"] else "顺带"
+            mode += f" · {style}了愿 {r['wishes_met']} · 补信 {r['album_pages']}"
         acts = "  ".join(f"{m:.1f}" for m in r["acts_minutes"])
         print(f"{r['role']} / {r['seed']} / {ROUTES[r['route']]} / {r['days']} / {guide} / {mode}  |  {r['prep_minutes']:.1f}  |  {acts}  |  {r['total_minutes']:.1f}  |  +{r['epilogue_minutes']:.1f}")
     return 0
