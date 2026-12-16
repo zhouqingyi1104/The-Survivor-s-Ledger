@@ -26,6 +26,8 @@ func _ready() -> void:
 	if not failed: await _day_two()
 	if not failed and completed==4: await _wave()
 	check(completed==5,"确实走完三日采购、两夜守院 "+str(completed))
+	if not failed: await _next_day()
+	check(completed==6,"第三日早饭后查到药铺")
 	if not failed: check(Game.run.pday==3 and Game.run.t==2*Post.DAY and Game.speed==0,"主动推进至第三天清晨")
 	print("FIRST_NIGHTS ",JSON.stringify([_steps,_days,_windows]))
 	print("[first_nights_ui] %d checks, %d failures"%[checks,int(failed)])
@@ -257,4 +259,30 @@ func _wave() -> void:
 		if not await _sleep_to_morning(): return
 	if not check(r.pday==3 and int(r.waves_survived)==1,"第三日记着第一回守院"): return
 	await _snap("10-next")
+	completed += 1
+
+
+func _next_day() -> void:
+	var r := Game.run
+	if not check(r.neighbor.stage=="fetch","仍有答应的药要送"): return
+	for item in ["congee","water"]:
+		var step := Tips.yard(r)
+		if not check(step.get("item")==item and step.count==Inv.count(r.home,item),"最缺的先补 "+str(step)): return
+		var trial := r.duplicate(true)
+		if not check(Post.use_item(trial,item)=="" and main._screen._live.guide.line.text==step.hint,"看得见取用预告"): return
+		if item=="water": await _snap("11-water")
+		if not await _follow("serve"): return
+		if not check(main.modal_count()==0 and trial.home==r.home and trial.attrs==r.attrs and trial.wish==r.wish,"原地取用一份 "+item): return
+	if not check(State.attr(r,"food")>40 and State.attr(r,"water")>40,"完成早餐"): return
+	await _snap("12-medicine")
+	if not await _follow("map"): return
+	for frame in 900:
+		if main.has_modal("explore_pick"): break
+		await get_tree().physics_frame
+	await frames()
+	var target := button_named("explore_pick","outing_area","pharmacy_ruin")
+	if not check(target!=null and target.button_pressed and target.is_visible_in_tree(),"走到院门，默认看答应要去的药铺"): return
+	if not check(r.explore.is_empty() and r.busy.is_empty() and r.neighbor.stage=="fetch","未替玩家决定出发"): return
+	await _snap("13-route")
+	await key(KEY_ESCAPE)
 	completed += 1

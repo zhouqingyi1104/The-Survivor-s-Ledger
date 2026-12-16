@@ -1938,14 +1938,25 @@ func _advance_wait(target: int) -> void:
 func _follow_guide() -> void:
 	if modal_open() or _show != null or Game.placing != "" or _menu.visible: return
 	var step := FirstSteps.Guide.yard(Game.run)
-	if step.is_empty() or step.id != _live.guide.button.get_meta("first_step", ""): return
+	var button: Button = _live.guide.button
+	if step.is_empty() or step.id != button.get_meta("first_step", ""): return
 	match step.id:
+		"serve":
+			if step.item!=button.get_meta("first_item","") or step.count!=button.get_meta("first_count",0):
+				Game.toast.emit("存货变了，再看一眼。")
+				_live.guide.minute = -1
+				FirstSteps.update(_live.guide)
+				return
+			Dialogs._use(step.item)
 		"letter": Dialogs.chronicle()
 		"well": perform("well", "打水")
 		"cook": perform("stove", "生火做饭")
 		"window": _window_panel()
 		"agenda": Dialogs.agenda()
-		"map": perform("gate", "出门搜寻")
+		"map":
+			var preferred := str(step.get("preferred",""))
+			if preferred==button.get_meta("first_destination","") and Outings.gate_block(Game.run)=="":
+				do_at("gate",Dialogs.explore_pick.bind(preferred))
 		"build": open_menu("bench", get_viewport_rect().size * 0.5)
 		"stock": Dialogs.inventory()
 		"neighbor": Dialogs.neighbor()

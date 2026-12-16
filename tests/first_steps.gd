@@ -95,5 +95,70 @@ func _initialize() -> void:
 	run.explore = {}
 	run.pday = 5
 	check(not Guide.available(run) and Guide.yard(run).is_empty(), "第五天收起指引")
+	_breakfast()
 	print("[first_steps] %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _breakfast() -> void:
+	var run := sample()
+	Pre.start_disaster(run)
+	check(Story.decide(run,"well_bucket","shift")=="","先办完井边的事")
+	run.pday = 3
+	run.t = 2*Post.DAY
+	run.wish = {"id":"hot_congee","done":false}
+	run.home = {"congee":1,"water":3,"flatbread":1}
+	for food in [0,5,19,20,28,40,41,55,70,95]:
+		for water in [0,5,19,20,28,40,41,55,70,95]:
+			run.attrs.food = food
+			run.attrs.water = water
+			var before := run.duplicate(true)
+			var step := Guide.yard(run)
+			check(run==before,"看手记不写入存货或故事")
+			if mini(food,water)>40:
+				check(step.id!="serve","解决燃眉之急后收起")
+				continue
+			var key := "water" if water<=food else "food"
+			if mini(food,water)<=20: check(Guide.Plan.danger(run)==Guide.Plan.DEFICITS[key],"告急与引导一致")
+			check(step.id=="serve" and step.item in Guide.Plan.quick_items(run),"只从眼前能用的东西里挑")
+			check((step.item=="water")==(key=="water") and step.count==run.home[step.item],"先顾更紧急的需要")
+			var trial := run.duplicate(true)
+			check(Post.use_item(trial,step.item)=="" and trial.t==run.t and Guide.Inv.count(trial.home,step.item)==step.count-1,"一次一份不走时")
+			for attr in ["food","water","mood"]:
+				var old := State.attr(run,attr)
+				var value := State.attr(trial,attr)
+				if value!=old: check(("%s %d→%d"%[State.ATTR_NAMES[attr],old,value]) in step.hint,"取用后的实际数值")
+	run.attrs.food = 19
+	run.attrs.water = 28
+	check(Guide.yard(run).item=="congee" and "最后一份" in Guide.yard(run).hint and "了却心愿" in Guide.yard(run).hint,"第三日清晨先喝白粥")
+	run.wish.done = true
+	run.attrs.mood = 100
+	check("心神" not in Guide.yard(run).hint and "了却心愿" not in Guide.yard(run).hint,"心神满时不虚报")
+	run.attrs.water = 80
+	for rare in ["burnt","lingzhi_soup"]:
+		run.home = {rare:1}
+		check(Guide.yard(run).id=="stock","不代玩家决定是否取用"+rare)
+	run.home = {"rice":1,"water":1,"firewood":1}
+	check(Guide.yard(run).id=="cook","没有熟食时先做饭")
+	run.home.erase("water")
+	run.attrs.water = 8
+	check(Guide.yard(run).id=="well","水不够时先打水")
+	run.well_used = true
+	check(Guide.yard(run).id not in ["well","serve","cook"],"井已经用过，原料不能生吃")
+	run.attrs.food = 85
+	run.attrs.water = 82
+	run.pday = 2
+	run.t = Post.DAY
+	run.home.wood = 1
+	run.door.cur -= 16
+	check(Guide.yard(run).id=="build" and "修门" in Guide.yard(run).hint and "补 16" in Guide.yard(run).hint,"木料与耐久预告")
+	run.tally.vows = ["no_door"]
+	check(Guide.yard(run).id!="build","未破誓不引去修门")
+	run.wall.cur -= 19
+	check(Guide.yard(run).id=="build" and "修墙" in Guide.yard(run).hint,"还可修墙")
+	run.neighbor.stage = "fetch"
+	run.pday = 4
+	run.t = Post.Neighbor.DEADLINE-2*int(Post.ACTIONS.travel[1])-int(Post.ACTIONS.search[1])-1
+	check(Guide.yard(run).get("preferred")=="pharmacy_ruin","还能赶上查柜，院门看药铺")
+	run.t += 1
+	check(Guide.yard(run).id=="neighbor" and "来不及" in Guide.yard(run).hint,"来不及不能让人白跑")

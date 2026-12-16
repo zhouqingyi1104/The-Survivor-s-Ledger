@@ -46,9 +46,14 @@ static func quick_items(run: Dictionary) -> Array:
 	return ids
 
 
+## 吃喝同时吃紧，先顾更低的一项。同分时饮水掉得更快。
+static func basic_needs(run: Dictionary) -> Array:
+	return ["food","water"] if State.attr(run,"food") < State.attr(run,"water") else ["water","food"]
+
+
 static func danger(run: Dictionary) -> String:
 	if run.plague: return "尸瘟"
-	for key in URGENT:
+	for key in basic_needs(run) + ["hp","warmth","energy"]:
 		if State.attr(run,key) <= int(URGENT[key]): return DEFICITS[key]
 	return ""
 

@@ -118,3 +118,6 @@ static func update(card: Dictionary) -> void:
 	card.button.text = step.label
 	card.button.disabled = step.id == ""
 	card.button.set_meta("first_step", step.id)
+	card.button.set_meta("first_item", step.get("item",""))
+	card.button.set_meta("first_count", step.get("count",0))
+	card.button.set_meta("first_destination", step.get("preferred",""))

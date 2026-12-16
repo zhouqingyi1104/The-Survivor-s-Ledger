@@ -10,6 +10,9 @@ const Story = preload("res://scripts/core/chronicle_story.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const Watch = preload("res://scripts/core/window_watch.gd")
 const Site = preload("res://scripts/core/worksite.gd")
+const Plan = preload("res://scripts/core/day_plan.gd")
+const Outings = preload("res://scripts/core/outings.gd")
+const ReturnClock = preload("res://scripts/core/return_clock.gd")
 
 
 static func available(run: Dictionary) -> bool:
@@ -109,6 +112,45 @@ static func prep(run: Dictionary) -> Dictionary:
 	return _step("stock", "看囤货清单", "起步的份量只够应急。留多少粮、药、柴炭，由你定。")
 
 
+## 沿用院里快捷栏选出的饭食。点一下只吃一份，疗伤菜和焦糊饭交给玩家自己斟酌。
+static func _serving(run: Dictionary) -> Dictionary:
+	if mini(State.attr(run,"water"),State.attr(run,"food"))>40: return {}
+	var quick := Plan.quick_items(run)
+	for need in Plan.basic_needs(run):
+		var level := State.attr(run,need)
+		if level>40: break
+		for id in quick:
+			var item := Data.item(id)
+			var fx: Dictionary = item.get("eat",{})
+			if int(fx.get(need,0))<=0: continue
+			if need=="water" and id!="water" and State.attr(run,"food")>40: continue
+			if int(fx.get("hp",0))>0 or int(fx.get("mood",0))<0:
+				return _step("stock","翻存货","%s%s，翻开存货再决定吃什么。"%[item.name,"能疗伤" if fx.has("hp") else "会损心神"])
+			# 同一口热粥可能了却当日心愿。试吃一份，连同心神回报和上限一起算。
+			var trial := run.duplicate(true)
+			if Post.use_item(trial,id)!="": continue
+			var lines := PackedStringArray()
+			for attr in ["food","water","mood"]:
+				var value := State.attr(run,attr)
+				var after := State.attr(trial,attr)
+				if after!=value: lines.append("%s %d→%d"%[State.ATTR_NAMES[attr],value,after])
+			var count := Inv.count(run.home,id)
+			var left := "最后一份" if count==1 else "取后余 %d 份"%(count-1)
+			var note := "同时了却心愿" if trial.wish!=run.wish else "左下角也能取用"
+			var step := _step("serve",("喝" if id=="water" else "吃")+item.name+" ×1","%s。%s，%s。"%["、".join(lines),left,note])
+			step.item = id
+			step.count = count
+			return step
+	return {}
+
+
+static func _cook(run: Dictionary) -> Dictionary:
+	if Post.can_act(run)!="": return {}
+	for recipe in Data.table("recipes"):
+		if Post.recipe_block(run,recipe)=="": return _step("cook","去灶房","手上能做%s。下锅要用柴火，点下锅后等一小时。"%Data.item_name(recipe))
+	return {}
+
+
 static func yard(run: Dictionary) -> Dictionary:
 	if not available(run) or run.phase != "post" or not run.explore.is_empty(): return {}
 	if Post.blocked(run) or Post.in_night(run) or not run.fight.is_empty() or run.sleeping: return {}
@@ -120,10 +162,8 @@ static func yard(run: Dictionary) -> Dictionary:
 	var stock: Dictionary = run.home
 	var stage := Watch.stage(run)
 	var neighbor := str(run.neighbor.get("stage", ""))
-	if State.attr(run, "water") <= 40 and Inv.count(stock, "water") > 0:
-		return _step("stock", "喝口水", "左下角点「喝 清水」就能解渴。打开存货也能喝，饮水见底会伤气血。")
-	if State.attr(run, "food") <= 40 and not Inv.food_ids(stock).is_empty():
-		return _step("stock", "吃点东西", "左下角能直接吃一份，想换样就翻存货。生米要先下锅。")
+	var serving := _serving(run)
+	if not serving.is_empty(): return serving
 	if neighbor == "carrying":
 		return _step("neighbor", "答复阿宁", "药已带回，交出去还是留着自救，现在能选。")
 	if now >= Post.DUSK_AT and now < Post.CURFEW_AT and stage == "inspected":
@@ -138,8 +178,18 @@ static func yard(run: Dictionary) -> Dictionary:
 		return _step("build", "修理家具", "床坏了。去工作台查看修缮用料。")
 	if State.attr(run, "energy") < 15 and "bed" not in run.broken:
 		return _step("rest", "去小憩", "精力不够赶路。小憩两个钟头，留意手里的约定。")
-	if neighbor == "fetch" and now <= 480 and day <= 4:
-		return _step("map", "去院门看地图", "去药铺找封存药柜。返程也要 60 分钟，第 4 日 18:00 前要交药。")
+	if State.attr(run,"water")<=40 and Post.water_block(run)=="":
+		return _step("well","到井边打水","缸里没水了。打水只用一刻钟，留一瓢解渴，再拿去做饭。")
+	if State.attr(run,"food")<=40:
+		var dish := _cook(run)
+		if not dish.is_empty(): return dish
+	if neighbor=="fetch" and Outings.gate_block(run)=="":
+		var clock := ReturnClock.view(run,true,"pharmacy_ruin")
+		if clock.left>=0:
+			var trip := _step("map","去院门看药铺","找封存药柜，普通药材不算。第 4 日 18:00 前交药，回程要留一小时。")
+			trip.preferred = "pharmacy_ruin"
+			return trip
+		if clock.special: return _step("neighbor","看阿宁的托付","查柜再赶回家已经来不及了。到街坊簿看看约定。")
 	for station in Site.PLACES:
 		if not Site.available(run,station): continue
 		var direction := _step("site","重修"+Site.PLACES[station],Site.advice(run,station))
@@ -150,21 +200,24 @@ static func yard(run: Dictionary) -> Dictionary:
 		if active.get("kind") == "well_freeze" and active.get("stage") == "impact":
 			return _step("crisis", "去查井口", "井冻裂了，先去风声里看修法。")
 		return _step("well", "到井边打水", "每天能汲一次。水能喝、做饭、浇地，打完别忘了留一瓢。")
-	if day == 1 and not run.flags.keys().any(func(key): return str(key).begins_with("cooked_")) and "stove" not in run.broken:
-		for recipe in Data.table("recipes"):
-			if Post.recipe_block(run, recipe) == "":
-				return _step("cook", "去灶房", "手上能做%s。下锅要用柴火，点下锅后等一小时。" % Data.item_name(recipe))
+	if day == 1 and not run.flags.keys().any(func(key): return str(key).begins_with("cooked_")):
+		var dish := _cook(run)
+		if not dish.is_empty(): return dish
 	if day == 1 and stage in ["unseen", "examining"] and now <= Post.DUSK_AT - (2 if stage == "unseen" else 1) * int(Post.ACTIONS.window_inspect[1]):
 		return _step("window", "去查破窗", "看看窗纸和泥印，各花六分钟。两处都查过，天黑能选守位。")
 	if day == 1 and stage == "inspected":
 		if Inv.food_ids(stock).is_empty():
 			return _step("agenda", "找吃的和柴火", "看看差事里有无口粮。也能去废弃米行找米，去木料场拆柴。18:00 回来选守位。")
 		return _step("agenda", "挑件差事", "18:00 再回南墙。白天挑活换粮柴，按 %s 能等到下个时刻。" % InputCfg.first_key_name("wait"))
-	if day == 2 and (int(run.window.cur) < int(run.window.max) or int(run.door.cur) < int(run.door.max)) and (Inv.count(stock, "wood") > 0 or Inv.count(stock, "firewood") >= 2) and "repair" not in run.today.actions:
-		return _step("build", "去工作台", "今晚第一次守夜。点左上「推演」看三轮走势，门窗受损可用木料或柴修。")
+	if day == 2 and "repair" not in run.today.actions:
+		for part in ["door","window","wall"]:
+			if part=="door" and "no_door" in run.get("tally",{}).get("vows",[]): continue
+			if Post.repair_block(run,part)!="": continue
+			var target: String = {"door":"门","window":"窗","wall":"墙"}[part]
+			return _step("build","去工作台","修%s要%s，耐久能补 %d。点左上「推演」看今晚三轮走势。"%[target,Data.describe_items(Post.repair_cost(run)),Post.repair_gain(run,part)])
 	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
 		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")
-	if now <= 420 and run.points.is_empty():
+	if now <= 420 and run.points.is_empty() and Outings.gate_block(run)=="":
 		return _step("map", "去院门看地图", "去程、返程各 60 分钟。带一份行粮，先挑一处近的。")
 	return _step("agenda", "挑件差事", "差事不用全做。时间换柴火，还是留下精力出门，由你选。")
 
