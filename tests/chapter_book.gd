@@ -97,6 +97,10 @@ func _initialize() -> void:
 		var actions := Book.errands(run,expected)
 		check(actions.any(func(row):return row[0]=="goods") == (day > 20),"归物出现时间")
 		var tip := Book.morning(run)
+		if day==4:
+			var promised := run.duplicate(true)
+			promised.neighbor.stage = "fetch"
+			check("雾巷" in tip and "阿宁" in Book.morning(promised) and "18:00" in Book.morning(promised),"托付未完成时晨报先提醒交药")
 		if day in [21,41,61,81]: check(tip.contains(page.title),"新幕题记")
 		if day == 100: check(tip.contains("最后"),"末日提示")
 		check(before == run,"查看不改库存、时间、随机数和选择")

@@ -192,6 +192,8 @@ static func morning(run: Dictionary) -> String:
 	if which < 0 or run.phase != "post": return ""
 	var day := int(run.pday)
 	if day == State.CHRONICLE_DAYS: return "今天是最后一日。读完街坊的信，守到明早，百日就能合卷。"
+	if day==1+Post.Neighbor.DEADLINE/Post.DAY and run.get("neighbor",{}).get("stage","") in ["fetch","carrying"]:
+		return "阿宁还在等药，今天 18:00 前要送回院里。雾巷可以改天再去。"
 	if day > 1 and (day-1)%State.STORY_DAYS == 0:
 		return "%s　%s　·　%s" % [ACT[which],chapters()[which].title,chapters()[which].intro]
 	if Night.target(run) == day: return "今夜有潮。点院里的「推演」，看看哪一面最先吃紧。"

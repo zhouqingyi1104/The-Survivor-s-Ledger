@@ -1,5 +1,5 @@
 extends "res://tests/step_clock_ui.gd"
-## 第一世从标题走到第三日取药归家。测试只操作可见按钮和快捷键，不改存货、局内时钟与事件。
+## 第一世从标题走到第四日看雾巷。测试只操作可见按钮和快捷键，不改存货、局内时钟与事件。
 const Tips = preload("res://scripts/core/first_steps.gd")
 const Goals := ["water_vat","door_bar","window_board","stove"]
 var _days := []
@@ -31,6 +31,8 @@ func _ready() -> void:
 	if not failed: check(Game.run.pday==3 and Game.run.t==2*Post.DAY and Game.speed==0,"主动推进至第三天清晨")
 	if not failed: await _delivery()
 	check(completed==7,"亲自开柜、回家和答复阿宁")
+	if not failed: await _lane_preview()
+	check(completed==8,"第四日可以去接人，也能暂时放下")
 	print("FIRST_NIGHTS ",JSON.stringify([_steps,_days,_windows]))
 	print("[first_nights_ui] %d checks, %d failures"%[checks,int(failed)])
 	if failed:
@@ -215,7 +217,7 @@ func _sleep_to_morning() -> bool:
 		if main.has_modal("dawn"): break
 		if not await _advance_one(): return false
 	if not check(main.has_modal("dawn") and r.dawn_due and r.t==day*Post.DAY,"同一局到晨报"): return false
-	await _snap("0%d-morning"%[day*3+3])
+	await _snap("19-morning" if day==3 else "0%d-morning"%[day*3+3])
 	await click(_find_button(main._modals.dawn,"翻过这一页"))
 	await frames()
 	return check(main.modal_count()==0 and r.pday==day+1,"亲手翻页")
@@ -381,3 +383,30 @@ func _on_the_way() -> bool:
 		await get_tree().physics_frame
 	await frames(4)
 	return check(r.t==arrival and r.busy.is_empty() and r.pending_event=="n_delivery","走完余程才弹出交药选择 "+str([r.t,arrival,r.pending_event,r.busy]))
+
+
+func _lane_preview() -> void:
+	var r := Game.run
+	if Game.speed!=0: await key(KEY_SPACE)
+	if not check(Game.speed==0 and r.pday==3,"交药后暂停"): return
+	for i in 8:
+		if Tips.yard(r).get("id")=="serve":
+			if not await _follow("serve"): return
+		elif Post.day_minute(r)>=Post.DUSK_AT: break
+		elif not await _advance_one(): return
+	if not check(Post.day_minute(r)==Post.DUSK_AT,"第三日黄昏"): return
+	if not await _sleep_to_morning(): return
+	for i in 6:
+		if Tips.yard(r).get("id")!="serve": break
+		if not await _follow("serve"): return
+	var step := Tips.yard(r)
+	if not check(r.pday==4 and step.get("id")=="patrol" and "120 分钟" in main._screen._live.guide.line.text,"第四天吃饱后能看雾巷 "+str([step,r.attrs,r.home,r.neighbor.stage])): return
+	await _snap("20-invitation")
+	var old := r.duplicate(true)
+	if not await _follow("patrol"): return
+	if not check(main.has_modal("fog_book") and "井绳牵到哪儿" in labels(main._modals.fog_book),"巷口有人在等"): return
+	if not check(not button_named("fog_book","patrol_start","lane_01").disabled,"没热汤也能去"): return
+	await _snap("21-lane")
+	await key(KEY_ESCAPE)
+	if not check(main.modal_count()==0 and r==old and not Post.Patrol.today(r),"看图没花东西也没替玩家动身"): return
+	completed += 1

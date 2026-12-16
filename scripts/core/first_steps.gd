@@ -156,6 +156,11 @@ static func yard(run: Dictionary) -> Dictionary:
 	if Post.blocked(run) or Post.in_night(run) or not run.fight.is_empty() or run.sleeping: return {}
 	if run.get("home_floor", "courtyard") != "courtyard": return {}
 	if Post.is_busy(run):
+		if run.busy.get("kind") in [Post.Patrol.OUT,Post.Patrol.BACK]:
+			var left := maxi(0,int(run.busy.end)-int(run.t))
+			if run.busy.kind==Post.Patrol.OUT:
+				return _step("","正往雾巷走","还要 %d 分钟。到了看巷图，点数字走到街坊跟前。"%left)
+			return _step("","正从雾巷回家","还要 %d 分钟。走完回程再看桂娘的回音。"%left)
 		if run.busy.get("kind")=="travel" and run.busy.get("data",{}).get("direction")=="return":
 			var left := maxi(0,int(run.busy.end)-int(run.t))
 			var note := "回家还要 %d 分钟，走完这段路才能办院里的事。"%left
@@ -222,6 +227,11 @@ static func yard(run: Dictionary) -> Dictionary:
 			if Post.repair_block(run,part)!="": continue
 			var target: String = {"door":"门","window":"窗","wall":"墙"}[part]
 			return _step("build","去工作台","修%s要%s，耐久能补 %d。点左上「推演」看今晚三轮走势。"%[target,Data.describe_items(Post.repair_cost(run)),Post.repair_gain(run,part)])
+	if day==4 and neighbor not in ["fetch","carrying"] and Plan.danger(run)=="" and State.attr(run,"energy")>Plan.URGENT.energy+Post.Patrol.ENERGY:
+		var lane: Dictionary = Post.Patrol.pages().front()
+		var minutes := Post.Patrol.minutes(lane)
+		if Post.patrol_block(run,lane.id)=="" and Plan.Brief.expiring_promises(run,int(run.t)+minutes).is_empty():
+			return _step("patrol","看雾巷图","井绳动了，桂娘想去接人。往返 %d 分钟，耗 %d 精力。先看图，改天去也成。"%[minutes,Post.Patrol.ENERGY])
 	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
 		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")
 	if now <= 420 and run.points.is_empty() and Outings.gate_block(run)=="":

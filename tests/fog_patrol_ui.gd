@@ -16,6 +16,7 @@ func _ready() -> void:
 	add_child(main)
 	await frames(6)
 	_fixture(4)
+	check(Book.Story.decide(Game.run,"well_bucket","shift")=="","井边回信后第四日还有雾巷")
 	Game.go("post")
 	await frames(14)
 	await _escort()
@@ -103,6 +104,13 @@ func _escort() -> void:
 	var start: int = Game.run.t
 	var stock := Inv.count(Game.run.home,"wood")
 	await _save("00-home")
+	var guide: Button = main._screen.find_child("FirstStepsAction",true,false)
+	if not check(guide!=null and guide.is_visible_in_tree() and guide.text=="看雾巷图","入门最后一天能点开巷图"): return
+	var old := Game.run.duplicate(true)
+	await click(guide)
+	if not _fits("fog_book") or not check("桂娘" in labels(main._modals.fog_book) and old==Game.run,"只看桂娘的托付不花时辰和物资"): return
+	await key(KEY_ESCAPE)
+	if not check(main.modal_count()==0 and Game.run==old,"合上后仍可改天再去"): return
 	await click(_hud("patrol_entry"))
 	if not _fits("fog_book"): return
 	await _save("01-preview")

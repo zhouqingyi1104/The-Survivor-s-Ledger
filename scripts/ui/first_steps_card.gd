@@ -114,7 +114,7 @@ static func update(card: Dictionary) -> void:
 	if step.is_empty(): return
 	card.line.text = step.hint
 	if step.id == "" and Game.speed == 0:
-		if Game.run.busy.get("kind")=="travel":
+		if Game.run.busy.get("kind") in ["travel",Guide.Post.Patrol.OUT,Guide.Post.Patrol.BACK]:
 			card.line.text += "按 %s 继续赶路。"%Guide.InputCfg.first_key_name("wait")
 		else:
 			card.line.text = "按 %s 等到收工或下个时刻，仍会暂停。按 %s 连续走时。" % [Guide.InputCfg.first_key_name("wait"),Guide.InputCfg.first_key_name("speed_pause")]

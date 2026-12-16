@@ -97,8 +97,40 @@ func _initialize() -> void:
 	check(not Guide.available(run) and Guide.yard(run).is_empty(), "第五天收起指引")
 	_breakfast()
 	_cabinet()
+	_lane()
 	print("[first_steps] %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _lane() -> void:
+	var run := sample()
+	Pre.start_disaster(run)
+	check(Story.decide(run,"well_bucket","shift")=="","先和桂娘提过水")
+	run.pday = 4
+	run.t = 3*Post.DAY
+	run.home = {"firewood":5,"flatbread":4,"water":8}
+	Post.Neighbor.state(run).stage = "fetch"
+	check(Guide.yard(run).get("preferred")=="pharmacy_ruin","雾巷让位给阿宁")
+	run.neighbor.stage = "closed"
+	var old := run.duplicate(true)
+	var step := Guide.yard(run)
+	check(step.id=="patrol" and "120 分钟" in step.hint and "12 精力" in step.hint and old==run,"有余力才提示第一张图的实际花费")
+	for stat in ["food","water","energy","hp","warmth"]:
+		var tired := run.duplicate(true)
+		tired.attrs[stat] = 20
+		check(Guide.yard(tired).id!="patrol","先顾紧要的 "+stat)
+	var late := run.duplicate(true)
+	late.t += Post.DUSK_AT-120
+	check(Guide.yard(late).id=="patrol","能赶及回院")
+	late.t += 1
+	check(Guide.yard(late).id!="patrol","少一分钟就不催出门")
+	check(Post.start_patrol(run,"lane_01",4,{})=="" and "45 分钟" in Guide.yard(run).hint,"真正动身提示去程")
+	check(Post.advance(run,45)=="arrival" and Post.Patrol.leave(run,"lane_01")=="","允许空手收队")
+	check("75 分钟" in Guide.yard(run).hint,"返程不当普通工活")
+	check(Post.advance(run,75)=="event" and run.busy.is_empty() and Post.day_minute(run)==120 and Post.Patrol.today(run),"06:00 出门，回院正逢 08:00 的事，照常记下这一趟")
+	for k in Post.Events.entry(run).choices.size():
+		if Post.Events.choose(run,k)=="": break
+	check(run.pending_event=="" and Guide.yard(run).get("id","")!="patrol","应对完事件也只约一次")
 
 
 func _cabinet() -> void:

@@ -1949,6 +1949,7 @@ func _follow_guide() -> void:
 				return
 			Dialogs._use(step.item)
 		"letter": Dialogs.chronicle()
+		"patrol": Dialogs.fog_patrol()
 		"well": perform("well", "打水")
 		"cook": perform("stove", "生火做饭")
 		"window": _window_panel()
