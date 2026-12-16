@@ -35,8 +35,20 @@ static func _build(body: VBoxContainer, opening: String) -> void:
 	if e.get("story", "") == "neighbor" and Neighbor.state(run).resolution != "":
 		body.add_child(UI.para("前情：" + Neighbor.resolution_text(Neighbor.state(run)), 16, UI.GOLD))
 	body.add_child(UI.para(e.text, 19, UI.INK))
+	var note := Neighbor.decision_note(run)
+	if note!="":
+		var danger: bool = run.pending_event=="n_cabinet" and Neighbor.forced_exposure(run)>=100
+		body.add_child(UI.para(note,17,UI.CINNABAR if danger else UI.JADE))
 	body.add_child(UI.sep())
-	for k in e.choices.size():
+	# 备好撬杆时，把安静开柜放在键盘首位。回调仍使用原始选项序号。
+	var order := range(e.choices.size())
+	if run.pending_event=="n_cabinet" and run.neighbor.pry:
+		for k in e.choices.size():
+			if not e.choices[k].get("pry",false): continue
+			order.erase(k)
+			order.push_front(k)
+			break
+	for k in order:
 		var c: Dictionary = e.choices[k]
 		var block := Events.choice_block(run, c)
 		var ok := block == ""

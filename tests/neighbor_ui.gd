@@ -34,6 +34,12 @@ func press(prefix: String) -> void:
 func screen() -> Node:
 	return main._screen
 
+func event_text() -> String:
+	var text := ""
+	for label in main._modals.event.find_children("*","Label",true,false):
+		if label.is_visible_in_tree(): text += label.text
+	return text
+
 func snapshot(name: String) -> void:
 	await frames(8)
 	var viewport := get_viewport().get_visible_rect()
@@ -88,11 +94,16 @@ func _ready() -> void:
 	key.pressed = true
 	screen()._unhandled_input(key)
 	await snapshot("03-cabinet")
+	check("砸锁后 24 / 100" in event_text(), "标出砸锁后的阳气")
+	var chosen := get_viewport().gui_get_focus_owner()
+	check(chosen is Button and chosen.text.begins_with("用随身撬杆"), "已备工具时首选安静开柜")
 	await press("用随身撬杆轻轻撬开")
+	check(Game.run.neighbor.approach=="pry" and Game.run.explore.exposure==0, "重排后仍按所选结算")
 	await press("知道了")
 	await press("回家")
 	check(Game.run.pending_event == "n_delivery", "UI arrival lost delivery")
 	await snapshot("04-delivery")
+	check("交药后家中剩 0 包，留下则有 1 包" in event_text(), "家中没药时写明两种结果")
 	# Persist the actual pending event using only a unique scratch save.
 	Game.save_path = "user://neighbor-ui-%d.json" % OS.get_process_id()
 	Game.meta_path = "user://neighbor-ui-meta-%d.json" % OS.get_process_id()
@@ -103,6 +114,7 @@ func _ready() -> void:
 	Game.no_save = true
 	await frames()
 	check(Game.run.pending_event == "n_delivery" and Game.run.neighbor.medicine, "Actual save/load lost reserved medicine")
+	check("交药后家中剩 0 包" in event_text(), "读档仍能比较两种结果")
 	await press("按约把药送过去")
 	await press("知道了")
 	await set_time(3, 400)

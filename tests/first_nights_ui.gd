@@ -338,6 +338,7 @@ func _delivery() -> void:
 	await click(desk._go)
 	if not check(main.has_modal("event") and r.pending_event=="n_cabinet" and r.t>=tick+20 and not r.neighbor.medicine,"查柜后自己选开法"): return
 	if not check(_find_button(main._modals.event,"砸开柜锁")!=null and _find_button(main._modals.event,"用随身撬杆")!=null,"两种办法均可选"): return
+	if not check("砸锁后 24 / 100" in labels(main._modals.event),"柜前看到后果"): return
 	await _snap("16-cabinet")
 	await click(_find_button(main._modals.event,"用随身撬杆"))
 	if not check(r.neighbor.approach=="pry" and not r.neighbor.pry and r.neighbor.medicine and r.explore.exposure==0,"安静取药，不惊动尸群"): return
@@ -350,6 +351,7 @@ func _delivery() -> void:
 	await frames(9)
 	if r.pending_event!="n_delivery" and not await _on_the_way(): return
 	if not check(Game.screen=="post" and main.has_modal("event") and r.pending_event=="n_delivery" and r.t>=tick+60 and r.neighbor.medicine,"完整返程才可交药 "+str([r.t,r.pending_event,main._modals.keys(),r.busy])): return
+	if not check(supply==1 and "交药后家中剩 1 包，留下则有 2 包" in labels(main._modals.event) and "药只有这一包" not in labels(main._modals.event),"家中还有一包，不会误以为是最后一包"): return
 	await _snap("18-delivery")
 	await click(_find_button(main._modals.event,"按约把药送过去"))
 	if not check(r.neighbor.resolution=="donated" and not r.neighbor.medicine and Inv.count(r.home,"plague_powder")==supply and r.neighbor.due==r.t+Post.DAY,"交出取回的药，家中原有的药仍在，记下回信时刻"): return

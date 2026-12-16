@@ -164,6 +164,28 @@ func test_requirements_and_invalid() -> void:
 	completed += 1
 
 func test_chase_and_capacity() -> void:
+	for start in [0,40,75,76,96]:
+		var trial := sample()
+		request(trial)
+		Post.act_explore(trial,"pharmacy_ruin")
+		trial.explore.exposure = start
+		Post.search(trial,0)
+		var prior := trial.duplicate(true)
+		var hint := Neighbor.decision_note(trial)
+		var estimate := Neighbor.forced_exposure(trial)
+		check(prior==trial and "砸锁后 %d / 100"%mini(100,start+24) in hint,"砸锁提示按实封顶，不改现场")
+		pick(trial,"force")
+		check(trial.explore.exposure==estimate and trial.explore.caught==(start>=76) and trial.explore.caught==("立刻" in hint),"砸锁预警和实际追击相符")
+	for amount in [0,1,7]:
+		for choice in ["keep","deliver"]:
+			var patient := sample()
+			patient.home.plague_powder = amount
+			request(patient)
+			fetch(patient)
+			var stock := str(patient.home)
+			check("交药后家中剩 %d 包，留下则有 %d 包"%[amount,amount+1] in Neighbor.decision_note(patient) and str(patient.home)==stock,"交药前比较真实家底")
+			pick(patient,choice)
+			check(Inv.count(patient.home,"plague_powder")==amount+int(choice=="keep"),"只改变取回的一包")
 	var r := sample()
 	request(r)
 	Post.act_explore(r, "pharmacy_ruin")

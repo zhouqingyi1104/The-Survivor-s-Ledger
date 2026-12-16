@@ -114,6 +114,24 @@ static func choice_block(run: Dictionary, choice: Dictionary) -> String:
 		return "东西不够。"
 	return ""
 
+static func forced_exposure(run: Dictionary) -> int:
+	return mini(100,int(run.explore.exposure)+FORCE_EXPOSURE)
+
+
+static func decision_note(run: Dictionary) -> String:
+	match run.get("pending_event",""):
+		"n_cabinet":
+			if run.get("explore",{}).get("point","")!="pharmacy_ruin": return ""
+			var after := forced_exposure(run)
+			var risk := "阳气外泄 %d。砸锁后 %d / 100，" % [run.explore.exposure,after]
+			return risk + ("会立刻被追上。" if after>=100 else "还差 %d 点会被追上。" % (100-after))
+		"n_delivery":
+			if not run.get("neighbor",{}).get("medicine",false): return ""
+			var stock := Inv.count(run.home,"plague_powder")
+			return "贴身带回 1 包避瘟散。交药后家中剩 %d 包，留下则有 %d 包。" % [stock,stock+1]
+	return ""
+
+
 static func choose(run: Dictionary, index: int) -> String:
 	var id := str(run.pending_event)
 	var event: Dictionary = Data.table("events").get(id, {})
@@ -149,7 +167,7 @@ static func choose(run: Dictionary, index: int) -> String:
 			q.medicine = true
 			q.stage = "carrying"
 			if action == "force":
-				run.explore.exposure = mini(100, int(run.explore.exposure) + FORCE_EXPOSURE)
+				run.explore.exposure = forced_exposure(run)
 				# Shared capture path: breaking the cabinet can trigger the same chase.
 				if int(run.explore.exposure) >= 100:
 					run.explore["neighbor_capture_due"] = true
