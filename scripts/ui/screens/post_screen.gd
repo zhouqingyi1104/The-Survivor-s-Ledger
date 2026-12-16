@@ -1853,27 +1853,29 @@ func _set_speed(k: int) -> void:
 ## 等一刻：把时间直接推到下一个节点（天黑、烧炭、尸潮、溃兵、天亮、夜战轮次）。
 ## 白天常有几百分钟没有该做的事，让玩家干坐着看时间走不是节奏，是罚站。
 func _wait_turn() -> void:
-	if modal_open():
+	if modal_open() or _show!=null or _menu.visible or Game.placing!="" or not Game.run.fight.is_empty():
 		return
-	if _day_queue.active():
-		Game.toast.emit("正在连办差事。想跳过时间，先撤下余下的安排。")
+	if _pending.is_valid() or (_day_queue.active() and not Post.is_busy(Game.run)):
+		Game.toast.emit("走到跟前再等，免得错过时辰。")
 		return
-	var mins := Post.minutes_to_next_stop(Game.run)
+	var step := WaitStrip.Ahead.step(Game.run,Game.speed==0)
+	var mins := int(step.minutes)
 	if mins <= 0:
 		Game.toast.emit("手头有事，等不了。")
 		return
+	var target := int(Game.run.t)+mins
 	if not Brief.expiring_promises(Game.run, int(Game.run.t) + mins).is_empty():
-		UI.open_modal("wait_promises", "约定快到时了", _wait_promises, true, 600)
+		UI.open_modal("wait_promises", "约定快到时了", _wait_promises.bind(target), true, 600)
 		return
 	if FirstSteps.showing() and FirstSteps.Guide.misses_watch(Game.run, mins):
-		_confirm_skip_watch("照常等候", _advance_wait)
+		_confirm_skip_watch("照常等候", _advance_wait.bind(target))
 		return
-	_advance_wait()
+	_advance_wait(target)
 
 
-func _wait_promises(body: VBoxContainer) -> void:
+func _wait_promises(body: VBoxContainer, target: int) -> void:
 	var run := Game.run
-	var mins := Post.minutes_to_next_stop(run)
+	var mins := target-int(run.t)
 	var at := (Post.clock(run) + mins) % Post.DAY
 	body.add_child(UI.para("你打算等到 %02d:%02d，手头还有约定没办。" % [at / 60, at % 60], 17))
 	for promise in Brief.expiring_promises(run, int(run.t) + mins):
@@ -1883,7 +1885,7 @@ func _wait_promises(body: VBoxContainer) -> void:
 			caption = "回院" + caption
 		body.add_child(UI.button(caption, _open_promise.bind(str(promise.actor))))
 	body.add_child(UI.sep())
-	body.add_child(UI.button("照常等到 %02d:%02d" % [at / 60, at % 60], _advance_wait))
+	body.add_child(UI.button("照常等到 %02d:%02d" % [at / 60, at % 60], _advance_wait.bind(target)))
 
 
 func _open_promise(actor: String) -> void:
@@ -1902,12 +1904,13 @@ func _open_promise(actor: String) -> void:
 		Dialogs.neighbor()
 
 
-func _advance_wait() -> void:
+func _advance_wait(target: int) -> void:
 	UI.close_modal("wait_promises")
-	var mins := Post.minutes_to_next_stop(Game.run)
-	if mins <= 0:
+	if Game.screen!="post" or not Game.run.fight.is_empty() or Game._rewind_pending(): return
+	var mins := int(WaitStrip.Ahead.step(Game.run,Game.speed==0).minutes)
+	if mins<=0 or int(Game.run.t)+mins!=target:
+		Game.toast.emit("时辰变了，重新看看要等多久。")
 		return
-	Game.speed = 1 if Game.speed == 0 else Game.speed
 	advance(mins)
 
 
@@ -2070,7 +2073,7 @@ func _update_live() -> void:
 		_update_agenda(run)
 		_update_quick(run)
 	if _live.has("wait_strip"):
-		_live.wait_strip.refresh(run,_show!=null or _menu.visible or _pending.is_valid() or Game.placing!="" or _day_queue.active())
+		_live.wait_strip.refresh(run,_show!=null or _menu.visible or _pending.is_valid() or Game.placing!="" or (_day_queue.active() and not Post.is_busy(run)))
 
 
 func _night_hud(run: Dictionary) -> bool:

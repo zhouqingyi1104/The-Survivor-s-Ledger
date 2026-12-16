@@ -28,7 +28,7 @@ static func sections() -> Array:
 				{"action": "journal", "text": "劫余录：今世目标、今日要务、各种入口。"},
 				{"action": "inventory", "text": "看家里的存货。"},
 				{"action": "interact", "text": "走到物件旁边用一下（灶台、井、床、门）。"},
-				{"action": "wait", "text": "等一刻：把时间推到下一个节点，空档时用。"},
+				{"action": "wait", "text": "等到下个时刻。暂停时可等收工，遇事先停，等完仍暂停。"},
 				{"action": "sleep", "text": "就寝，一觉到天亮。"},
 				{"action": "speed_pause", "text": "暂停 / 继续。左下角也能切换流速。"},
 				{"action": "cancel", "text": "关掉当前的面板。"},

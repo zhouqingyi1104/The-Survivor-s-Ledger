@@ -172,6 +172,11 @@ static func water_draw_duration(job: Dictionary) -> int:
 static func minutes_to_next_stop(run: Dictionary) -> int:
 	if run.get("phase", "") != "post" or blocked(run) or is_busy(run) or bool(run.get("sleeping", false)):
 		return 0
+	return minutes_to_checkpoint(run)
+
+
+## 返回到下一次日程结算的距离。调用方分别检查空闲等待与暂停中的工序。
+static func minutes_to_checkpoint(run: Dictionary) -> int:
 	var now := day_minute(run)
 	var next := DAY
 	for cp in checkpoints(run):

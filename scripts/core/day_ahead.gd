@@ -8,6 +8,24 @@ const Story = Post.Mainline
 const Floors = Post.Floors
 
 
+## 手动暂停时可以把正在做的活推一小段。只走到这件活收手或最近的结算点。
+## 一次按键不循环，真正的打断、资用和翻天仍由 Post.advance 处理。
+static func step(run: Dictionary, paused: bool) -> Dictionary:
+	if not paused or run.get("phase")!="post" or (not Post.is_busy(run) and not run.sleeping):
+		return view(run)
+	var none := {"minutes":0,"at":"","note":{}}
+	if Post.blocked(run) or not run.fight.is_empty() or not run.explore.is_empty() or Post.in_night(run):
+		return none
+	var limit := Post.minutes_to_checkpoint(run)
+	var work := Post.is_busy(run)
+	var left := int(run.busy.get("end",0))-int(run.t) if work else Post.DAY-Post.day_minute(run)
+	var minutes := mini(limit,left)
+	if minutes<=0: return none
+	return {"minutes":minutes,"at":clock(Post.day_minute(run)+minutes),"note":{},
+		"kind":str(run.busy.kind) if work else "sleep","finish":minutes==left,
+		"target":clock(Post.day_minute(run)+left),"label":str(run.busy.label) if work else "就寝"}
+
+
 static func view(run: Dictionary) -> Dictionary:
 	var advance := Post.minutes_to_next_stop(run)
 	var result := {"minutes":advance,"at":"","note":{}}
