@@ -1152,6 +1152,7 @@ func _shop(body: VBoxContainer) -> void:
 	head.add_child(TradeMarks.icon(id, 34))
 	head.add_child(UI.tag(Pre.status(run, id), STATUS_COLORS.get(Pre.status(run, id), UI.INK_SOFT)))
 	head.add_child(UI.label("银两 %s　车上 %.0f / %d 斤" % [Pre.money(int(run.silver)), Pre.cart_weight(run), Pre.capacity(run)], 17, UI.INK_SOFT))
+	if id == "builder": preload("res://scripts/ui/dialogs/house_plan.gd").link(head,run)
 	body.add_child(head)
 	body.add_child(UI.para(s.desc, 16))
 	preload("res://scripts/ui/first_steps_card.gd").shop(body)

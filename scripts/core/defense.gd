@@ -276,8 +276,9 @@ static func surface_power(run: Dictionary, sid: String, wave := {}) -> Dictionar
 		lines.append(["针对敌情", bonus])
 	var extra := 0.0
 	if State.has_facility(run, "watchtower"):
-		extra += 2
-		lines.append(["望楼", 2])
+		var tower := int(Data.table("facilities").watchtower.effect.defense)
+		extra += tower
+		lines.append(["望楼", tower])
 	if sid == "wall" and Atlas.branch(run, "kiln") == "labor":
 		extra += 4
 		lines.append(["垒墙班", 4])

@@ -79,7 +79,7 @@ static func prep(run: Dictionary) -> Dictionary:
 		for id in Data.table("facilities"):
 			if Pre.order_block(at_builder, id) == "":
 				var tip := "现成屋已带水缸。" if "water_vat" in Pre.granted(run) else "水缸多存水。"
-				builder = _step("builder", "去营造坊", "头两日能订工。" + tip + "地窖保暖，灶台让每锅多一份。")
+				builder = _step("builder", "去营造坊", "头两日能订工。" + tip + "点「试排工单」先算余银，挑好再付钱。")
 				break
 	# 最后一天开工，先提醒已有口粮的玩家，避免只顾加仓而错过工期。
 	if not builder.is_empty() and int(run.day) == int(Pre.shop("builder").order_last_day) and _count(run, "rice") + _count(run, "millet") > 0 and _count(run, "firewood") + _count(run, "charcoal") > 0:
