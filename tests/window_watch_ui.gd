@@ -71,7 +71,9 @@ func capture_page(filename: String) -> void:
 func at_job(kind: String, spot: String) -> bool:
 	for frame in 720:
 		if Game.run.busy.get("kind") == kind:
-			var stand: Vector3 = main._screen.world.spot_info(spot).get("stand", HomeWorld.SPOTS[spot].stand)
+			var info: Dictionary = main._screen._spot_info(spot)
+			if not check(info.has("stand"),"工位有实际站位 "+spot): return false
+			var stand: Vector3 = info.stand
 			var p: Vector3 = main._screen.player.global_position
 			return check(Vector2(p.x - stand.x, p.z - stand.z).length() < 0.75, "实际抵达 " + spot)
 		await get_tree().physics_frame

@@ -3,6 +3,15 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "first_nights_ui",
+      "entry": "tests/first_nights_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 600,
+      "success_regex": "(?m)^\\[first_nights_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "step_clock",
       "entry": "tests/step_clock.gd",
       "kind": "script",
