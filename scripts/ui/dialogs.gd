@@ -1173,6 +1173,33 @@ func _shop(body: VBoxContainer) -> void:
 			_pawn(body, run)
 
 
+func before_vow(risk: String, note: String, yes: String, action: Callable) -> void:
+	if risk == "":
+		action.call()
+		return
+	var original: Dictionary = Game.run
+	var day := int(original.day)
+	var place := str(original.loc)
+	confirm("会破「%s」" % risk, note + " 这条誓约会记作未守住。", yes, func():
+		if is_same(original, Game.run) and original.phase == "pre" and original.day == day and original.loc == place:
+			action.call()
+		else:
+			Game.toast.emit("眼下情形有变，请重看一眼。"))
+
+
+func _buy_at_counter(item: String, count: int) -> void:
+	var run := _run()
+	var note := "买%s ×%d，要花 %s。" % [Data.item_name(item), count, Pre.money(Pre.price(run,run.loc,item) * count)]
+	before_vow(Pre.vow_risk(run, "bought", item), note, "仍要买", _act_sfx.bind(Pre.buy.bind(run, item, count), "coins"))
+
+
+func _order_at_counter(fac_id: String) -> void:
+	var run := _run()
+	var fac: Dictionary = Data.table("facilities")[fac_id]
+	var note := "订下%s，要花 %s。" % [fac.name, Pre.money(fac.price)]
+	before_vow(Pre.vow_risk(run, "orders"), note, "仍要订", _act_sfx.bind(Pre.order.bind(run, fac_id), "book_place"))
+
+
 func _goods(v: VBoxContainer, run: Dictionary, shop_id: String) -> void:
 	if Pre.status(run, shop_id) == "关门":
 		v.add_child(UI.para(Pre.shop(shop_id).get("close", {}).get("text", "已经关门了。"), 18, UI.CINNABAR))
@@ -1193,9 +1220,13 @@ func _goods(v: VBoxContainer, run: Dictionary, shop_id: String) -> void:
 		g.add_child(UI.label(str(it.weight), 16, UI.INK_SOFT))
 		g.add_child(UI.label("余 %d" % left, 16, UI.INK_SOFT if left > 0 else UI.INK_FAINT))
 		var block := Pre.buy_block(run, item_id, 1)
-		g.add_child(UI.button("买一", func(): _act_sfx(func(): return Pre.buy(Game.run, item_id, 1), "coins"), block != "", block))
+		var one := UI.button("买一", _buy_at_counter.bind(item_id, 1), block != "", block)
+		one.set_meta("buy_one", item_id)
+		g.add_child(one)
 		var most := Pre.max_buy(run, item_id)
-		g.add_child(UI.button("买 %d" % most if most > 1 else "买尽", func(): _act_sfx(func(): return Pre.buy(Game.run, item_id, Pre.max_buy(Game.run, item_id)), "coins"), most <= 1))
+		var bulk := UI.button("买 %d" % most if most > 1 else "买尽", _buy_at_counter.bind(item_id, most), most <= 1)
+		bulk.set_meta("buy_bulk", item_id)
+		g.add_child(bulk)
 	v.add_child(g)
 
 
@@ -1212,8 +1243,10 @@ func _facilities(v: VBoxContainer, run: Dictionary) -> void:
 		h.add_child(info)
 		if fac_id in run.orders:
 			h.add_child(UI.tag("已订", UI.JADE))
+		elif fac_id in Pre.granted(run):
+			h.add_child(UI.tag("凭仗已送", UI.JADE))
 		else:
-			_action(h, "订制", func(): _act_sfx(func(): return Pre.order(Game.run, fac_id), "book_place"), Pre.order_block(run, fac_id))
+			_action(h, "订制", _order_at_counter.bind(fac_id), Pre.order_block(run, fac_id))
 		v.add_child(h)
 
 
@@ -1251,7 +1284,12 @@ func _checklist(body: VBoxContainer) -> void:
 	var orders := []
 	for fac_id in run.orders:
 		orders.append(Data.table("facilities")[fac_id].name)
-	body.add_child(UI.para("已订营造：" + ("、".join(orders) if not orders.is_empty() else "还没去营造坊（第二日后就来不及了）"), 16, UI.INK if not orders.is_empty() else UI.CINNABAR))
+	var risk := Pre.vow_risk(run, "orders")
+	var empty := "尚未订工，第二日是最后一天。" if int(run.day) <= int(Pre.shop("builder").order_last_day) else "已过工期。"
+	if risk != "": empty = "立了「%s」，未订工。" % risk
+	body.add_child(UI.para("已订营造：" + ("、".join(orders) if not orders.is_empty() else empty), 16, UI.INK if not orders.is_empty() or risk != "" else UI.CINNABAR))
+	var free := Pre.granted(run).map(func(id): return Data.table("facilities")[id].name)
+	if not free.is_empty(): body.add_child(UI.para("凭仗所赠：" + "、".join(free) + "，入院时送到。", 16, UI.JADE))
 	body.add_child(UI.para("家中存货：" + (Data.describe_items(run.home) if not run.home.is_empty() else "（空）"), 15))
 	body.add_child(UI.para("车上：" + (Data.describe_items(run.cart) if not run.cart.is_empty() else "空着"), 15))
 

@@ -21,13 +21,13 @@
      "check": "always"},
     {"id": "no_charcoal", "name": "不烧炭", "desc": "整局不买木炭。冷夜只靠柴火撑着。", "mul": 1.05,
      "check": "bought_none", "item": "charcoal"},
-    {"id": "no_order", "name": "不雇工", "desc": "整局不向营造坊订活。门闩、窗板、水缸、灶台一概没有。", "mul": 1.35,
+    {"id": "no_order", "name": "不雇工", "desc": "整局不向营造坊订活。凭仗所赠的水缸照收。", "mul": 1.35,
      "check": "counter_zero", "counter": "orders"},
     {"id": "no_guard", "name": "不设防", "desc": "整局不买守具。符咒、黑狗血、铁蒺藜、墨斗、八卦镜一概不备。", "mul": 1.25,
      "check": "bought_none_cat", "cat": "守具"},
     {"id": "no_med", "name": "不服药", "desc": "整局不买药。金创药、避瘟散、艾草、安神汤都不备。", "mul": 1.05,
      "check": "bought_none_cat", "cat": "药"},
-    {"id": "one_trip", "name": "一趟", "desc": "备劫三日只回家卸一次货。省脚程，也躲开后两日涨价；算不上吃亏，道心不加成。", "mul": 1.00,
+    {"id": "one_trip", "name": "一趟", "desc": "备劫三日至多半途回家一次，空车也算。收工卸货不计，道心不加成。", "mul": 1.00,
      "check": "counter_max", "counter": "home_trips", "max": 1}
   ]
 }

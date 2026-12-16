@@ -43,6 +43,8 @@ static func city(hud: Control, travel: Callable) -> void:
 	for row in Guide.supplies(run):
 		var done := int(row.have) >= int(row.need)
 		var label := "%s  %s %d/%d" % ["✓" if done else "○", row.name, row.have, row.need]
+		if not done and row.items.all(func(item): return Pre.vow_risk(run, "bought", item) != ""):
+			label = "%s · 守约略过" % row.name
 		grid.add_child(UI.expand(UI.label(label, 16, UI.JADE if done else UI.INK_SOFT)))
 	box.add_child(grid)
 	var suffix := ""

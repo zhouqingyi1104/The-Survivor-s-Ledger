@@ -48,6 +48,7 @@ static func _offer(run: Dictionary, row: Dictionary) -> Dictionary:
 	at_shop.loc = row.shop
 	if Pre.status(at_shop, row.shop) == "关门": return {}
 	for item in row.items:
+		if Pre.vow_risk(run, "bought", item) != "": continue
 		var n := mini(Pre.max_buy(at_shop, item), ceili(left / 2.0) if item == "charcoal" else left)
 		if n > 0:
 			return {"item": item, "count": n, "price": Pre.price(at_shop, row.shop, item) * n}
@@ -72,22 +73,24 @@ static func prep(run: Dictionary) -> Dictionary:
 	if Pre.hours_left(run) <= 0:
 		return _step("end", "回家收工", "歇息时车上的货会一起卸进家里。")
 	var builder := {}
-	if run.orders.is_empty() and int(run.flags.get("builder_visit", 0)) != int(run.day) and Pre.travel_block(run, "builder") == "":
+	if run.orders.is_empty() and int(run.flags.get("builder_visit", 0)) != int(run.day) and Pre.travel_block(run, "builder") == "" and Pre.vow_risk(run, "orders") == "":
 		var at_builder := run.duplicate()
 		at_builder.loc = "builder"
 		for id in Data.table("facilities"):
 			if Pre.order_block(at_builder, id) == "":
-				builder = _step("builder", "去营造坊", "头两日能订工。水缸多存水，地窖保暖，灶台让每锅多一份。")
+				var tip := "现成屋已带水缸。" if "water_vat" in Pre.granted(run) else "水缸多存水。"
+				builder = _step("builder", "去营造坊", "头两日能订工。" + tip + "地窖保暖，灶台让每锅多一份。")
 				break
 	# 最后一天开工，先提醒已有口粮的玩家，避免只顾加仓而错过工期。
 	if not builder.is_empty() and int(run.day) == int(Pre.shop("builder").order_last_day) and _count(run, "rice") + _count(run, "millet") > 0 and _count(run, "firewood") + _count(run, "charcoal") > 0:
 		return builder
+	var keep_trip: bool = run.loc != "home" and Pre.vow_risk(run, "home_trips") != ""
 	for row in supplies(run):
 		if int(row.have) >= int(row.need): continue
 		if row.shop != run.loc and Pre.travel_block(run, row.shop) != "": continue
 		if not _offer(run, row).is_empty():
 			return _step(row.shop, "去" + Pre.shop(row.shop).name, row.hint)
-		if not run.cart.is_empty() and run.loc != "home":
+		if not run.cart.is_empty() and run.loc != "home" and not keep_trip:
 			var unloaded := run.duplicate()
 			unloaded.home = run.home.duplicate()
 			Inv.add_all(unloaded.home, run.cart)
@@ -95,6 +98,8 @@ static func prep(run: Dictionary) -> Dictionary:
 			if not _offer(unloaded, row).is_empty():
 				return _step("home", "回家卸货", "车上装不下%s了。半途回家只算路程，还能再出门。" % row.name)
 	if not builder.is_empty(): return builder
+	if keep_trip:
+		return _step("end", "回家歇息", "已单独回过一趟。收工会顺便卸车，不会破「一趟」。")
 	if not Pre.prep_work_done(run, "home") and Pre.prep_work_trip_block(run, "home") == "":
 		return _step("work", "备荒杂事", "手里没银子也能劈柴。每件杂事只做一回，赶路另算。")
 	if run.loc != "home" and not run.cart.is_empty():

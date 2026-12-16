@@ -91,7 +91,15 @@ func go_to(id: String, for_work := false) -> void:
 	if block != "":
 		Game.toast.emit(block)
 		return
-	var from: String = run.loc
+	if id == "home":
+		Dialogs.before_vow(Pre.vow_risk(run, "home_trips"), "再单独回家就超过一趟了。选「回家歇息」收工也能卸车，不计趟数。", "仍要回家", _depart.bind(id, for_work))
+		return
+	_depart(id, for_work)
+
+
+func _depart(id: String, for_work: bool) -> void:
+	if world.walking: return
+	var from: String = Game.run.loc
 	if Game.act(func(): return Pre.travel(Game.run, id)) != "":
 		return
 	_work_destination = id if for_work else ""
@@ -224,7 +232,8 @@ func _places(run: Dictionary) -> void:
 	for id in ids:
 		var h := UI.hbox(6)
 		var here: bool = run.loc == id
-		var title: String = "家" if id == "home" else ("★ " if Pre.shop(id).get("must", false) else "") + Pre.shop(id).name
+		var star: bool = id != "home" and Pre.shop(id).get("must", false) and (id != "builder" or Pre.vow_risk(run, "orders") == "")
+		var title: String = "家" if id == "home" else ("★ " if star else "") + Pre.shop(id).name
 		var block := "" if here else Pre.travel_block(run, id)
 		var suffix := ("（跳过赶路）" if world.walking else "（在此）") if here else ""
 		var b := UI.button(title + suffix, func(): go_to(id), block != "" and not here, block)

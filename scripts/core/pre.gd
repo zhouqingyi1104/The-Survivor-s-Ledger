@@ -8,6 +8,7 @@ const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Home = preload("res://scripts/core/home.gd")
+const Ledger = preload("res://scripts/core/ledger.gd")
 
 const STATUS := ["正常", "拥挤", "哄抢"]
 const DEPLETE := {2: 0.7, 3: 0.4}
@@ -308,11 +309,42 @@ static func pawn(run: Dictionary, item_id: String) -> String:
 	return ""
 
 
+## 只提示原本守得住、这一回才会破的誓约。用结算本身的判法，避免另抄一套物品类别。
+static func vow_risk(run: Dictionary, counter: String, item_id := "") -> String:
+	var tally: Dictionary = run.get("tally", {})
+	if tally.get("vows", []).is_empty(): return ""
+	var after := run.duplicate()
+	after.tally = tally.duplicate(true)
+	if counter == "bought":
+		if not after.tally.has("bought"): after.tally.bought = {}
+		after.tally.bought[item_id] = int(after.tally.bought.get(item_id, 0)) + 1
+	elif counter in ["home_trips", "orders"]:
+		after.tally[counter] = int(tally.get(counter, 0)) + 1
+	else:
+		return ""
+	for vow in Data.table("challenge").vows:
+		if vow.id in tally.vows and Ledger.vow_met(run, vow) and not Ledger.vow_met(after, vow):
+			return str(vow.name)
+	return ""
+
+
+static func granted(run: Dictionary) -> Array:
+	var ids := []
+	for boon in State.boon_tables(run.get("tally", {}).get("boons", [])):
+		for id in boon.get("facilities", []):
+			if id not in ids: ids.append(id)
+	return ids
+
+
 static func order_block(run: Dictionary, fac_id: String) -> String:
+	if run.get("phase") != "pre" or fac_id not in Data.table("facilities"):
+		return "这桩工事现在不能订。"
 	if run.loc != "builder":
 		return "得去营造坊。"
 	if fac_id in run.orders:
 		return "已经订了。"
+	if fac_id in granted(run):
+		return "凭仗已经送了，入院时就有。"
 	if int(run.day) > int(shop("builder").order_last_day):
 		return "工期来不及了。"
 	if int(run.silver) < int(Data.table("facilities")[fac_id].price):
@@ -360,8 +392,8 @@ static func start_disaster(run: Dictionary) -> void:
 	var plots := 2
 	# 营造坊订的 + 凭仗白送的设施，一起在这里落地（效果走同一段代码）
 	var fac_ids: Array = run.orders.duplicate()
-	for b in State.boon_tables(State.tally(run).get("boons", [])):
-		fac_ids.append_array(b.get("facilities", []))
+	# 旧卷里已经付过钱的工事仍按原样兑现。新订单在柜台就排除了凭仗重复项。
+	fac_ids.append_array(granted(run))
 	for fac_id in fac_ids:
 		var fx: Dictionary = Data.table("facilities")[fac_id].effect
 		run.facilities.append(fac_id)
