@@ -10,7 +10,7 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机 0.13.16 位于 `build/window-watch-016/Windows-0.13.16/`，双击「劫余录.exe」即可离线游玩。灾后在宅院南墙查窗，入夜选守门或守窗，天明查验损伤。试玩压缩包附首日下午的入口存档。[玩家指南](docs/player-guide.md#宅院的一天) |
+| Windows 试玩包 | 本机 0.14.0（来源提交 `a68ed63`）位于 `build/first-clear-20261215/Windows-0.14.0/`，双击「劫余录.exe」即可离线游玩。包含百日五幕剧情、前三夜新手引导、八项互动练习与 37 份随包「试玩卷」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 

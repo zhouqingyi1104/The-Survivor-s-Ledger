@@ -129,3 +129,36 @@ powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir build
 PE 文件/产品版本均为 `0.13.13.0`。exe + PCK 合计 376,951,324 B（359.49 MiB），较 `c546819` 的 0.11 包（350,750,208 B / 334.50 MiB）增加 26,201,116 B（+7.47%）；增长来自其间玩法、数据与资源提交，本记录未逐项拆分。
 
 本批未对新包重跑 `test_windows_release.ps1` 的 headless/visual 探针，也未在独立机器、无楷体环境验证；真人整局、签名、安装器与正式公开分发仍为 NOT RUN。包内不含 `371d160` 文案修正与 `d562852` 夹具修正，标题等界面仍显示旧称呼；下一候选应从最新提交重新构建。
+
+## 0.14.0 试玩包（2026-12-16）
+
+源码 `a68ed6368c0e41442157bf5dec991e88110e97f6` 以加密 `release` 模式及 `-WithFirstClear` 参数干净构建至 `build/first-clear-20261215/Windows-0.14.0/`，模板为 Godot `4.7.2.stable` 本机源码编译加密 Windows x64 模板。该包与此前早期预检包 `Windows-preflight-01`（`0de3de9`）及历史 0.13.16（`ce7044e`）彼此独立，旧包均未改动。
+
+- **加密 PCK 审计：** `assert_release_pack.ps1` 通过（1,317 files, 260 compressed scripts, encrypted directory and every file verified）。
+- **随包试读样本：** 构建期间于隔离目录实走留守、乘船、封阵路线（`first_clear_pacing` 2,186,765 checks / 0 failures，`branch_journey` 408,752 checks / 0 failures），生成并逐份哈希校验 `试玩卷/day-*.jyz` 共 37 份，均非空。
+- **PE 与清单核对：** `劫余录.exe` 与 `runtime/劫余录.exe` 文件/产品版本均为 `0.14.0.0`；`读我.txt` 包含八项可动手练习与 37 份试读说明；清单内全部 43 个文件（6 项核心交付文件 + 37 份试玩卷）与目录实际文件逐一匹配，整包共 348,659,769 B（含 `package-provenance.json`）：
+
+| 文件 | 字节 | SHA256 |
+|---|---:|---|
+| `劫余录.exe` | 60,928 | `c75082c8b79f3497301d58d3b92c943db3b7c63f5fe16a79161a283f13dd8001` |
+| `runtime/劫余录.exe` | 68,163,072 | `0f655c202cccd2471e9d5e2f131458b17e27e8e60d8c907aef2282c11f525588` |
+| `runtime/劫余录.pck` | 277,903,900 | `7ba5e373a25e0873584d6cf869daf9702cf901b5c285bc6ba160e736b741c95f` |
+| `读我.txt` | 2,619 | `885b082bfd237ba9d87307893ca31b311024db74b73c194543fb261e204092b6` |
+| `构建来源.txt` | 675 | `7fbe081b03b151c72bf10496057df67b82380ff3604f207649cbae7faf797d36` |
+| `字体许可.txt` | 11,285 | `ce1320d6ea5fa2a32bb4378c29a030bb1c1cffb9b668a6531ec5f582c9b370de` |
+| `package-provenance.json` | 13,894 | `94d1a95d4a52613e267cb341351ff624b9d1c4c7aeace9d11bf74d81526c237e` |
+
+### 四档独立程序复验结果
+
+| 模式 | 实测结果 | 证据路径 |
+|---|---|---|
+| `integrity` | `PASS`（0 warnings）：干净启动、重复启动、篡改 PCK 拒绝（65）、`runtime/` 与根目录 `override.cfg` 拒绝（65），目视核对 `title.png` | `build/c2-qa/20506d9b3e294a6cbd488ca3f42480b1/results.json` |
+| `headless` | `PASS`（0 warnings）：451 checks，exit 0（28 表、59 贴图/57 Atlas、双字体 400/700、72 事件、默认存档往返与 `user://Memory.md`） | `build/c2-qa/ae184929b53f4f28b7790c48aff3e24e/results.json` |
+| `visual` | `PASS`（0 warnings）：172 checks，exit 0（四难度卡片、标题鼠标开局、首日 08:00 离线决策、在途余程、宅院时钟、59 张存货卡与存档往返） | `build/c2-qa/31b9eaf0731a46d2ae678b08e8698ce0/results.json` |
+| `journey` | `PASS`（0 warnings）：866 checks，exit 0（Forward+ 实窗、11 页手册、7 章 37 份试读列表与试读退回、逐一 `.jyz` 导入与状态核对），目视抽检 `day-000-handbook.png`、`day-000-shelf.png`、`day-000-forks.png`、`day-001.png`、`day-100-ending.png` | `build/c2-qa/71698660c6b842ec85b85e9efa91b04e/results.json` |
+
+### 未验收边界（NOT RUN）
+
+- 真人首通时长与趣味性验收（当前约 10 小时估算仅来自自动路线模拟）。
+- 独立无开发环境 Windows 机器、无系统楷体环境及 SmartScreen / 杀毒软件表现。
+- 代码签名、安装包制作与正式公开分发。
