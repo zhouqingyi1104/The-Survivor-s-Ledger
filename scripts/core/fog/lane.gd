@@ -1,6 +1,6 @@
 extends RefCounted
 ## 巷图用房间编号指代位置，绝不把存档里的坐标直接送进物理世界。
-const Layout = preload("res://scripts/world/ruin_layout.gd")
+const Layout = preload("res://scripts/core/room_grid.gd")
 const PATH := ".SHCMG*ab1234"
 const PEOPLE := "1234"
 const PERIOD := 8.0
@@ -39,7 +39,7 @@ func _init(row: Dictionary) -> void:
 		elif sign!=".": points[i] = sign
 		if sign in "HS": rests.append(i)
 		var doors := []
-		for d in [Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN]:
+		for d in Layout.DIRECTIONS:
 			var neighbor := index(room+d)
 			if neighbor>=0: doors.append(neighbor)
 		exits[i] = doors
@@ -94,7 +94,7 @@ func waypoints(path: Array) -> Array:
 	var stops := []
 	for i in path.size():
 		var pos := center(path[i])
-		if i>0: stops.append((pos+center(path[i-1]))*0.5)
+		if i>0: stops.append(Layout.doorway(cell(path[i-1]),cell(path[i])))
 		stops.append(pos)
 	return stops
 

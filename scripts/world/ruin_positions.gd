@@ -33,7 +33,7 @@ func _choose_positions(spots: Array) -> void:
 			parent = cell
 			break
 	gate_normal = (Layout.center(locked) - Layout.center(parent)).normalized()
-	gate_center = (Layout.center(locked) + Layout.center(parent)) * 0.5
+	gate_center = Layout.doorway(locked,parent)
 	feature_positions = {"gate": gate_center - gate_normal * 1.1}
 	var candidates: Array = []
 	for cell in cells.slice(0, cells.size() - 1):

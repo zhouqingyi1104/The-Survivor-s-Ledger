@@ -3,6 +3,7 @@ const World = preload("res://scripts/world/fog_street.gd")
 const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const Field = Patrol.Field
 const Lane = Patrol.Lane
+const Ruins = preload("res://scripts/world/ruin_layout.gd")
 var shape := CapsuleShape3D.new()
 var space: PhysicsDirectSpaceState3D
 var checks := 0
@@ -23,7 +24,24 @@ func clear(pos: Vector3) -> bool:
 	return space.intersect_shape(query,1).is_empty()
 
 
+func _grid() -> void:
+	check(Lane.Layout.DIRECTIONS==[Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN],"同长路径的选择顺序")
+	for x in range(-4,5):
+		for z in range(-4,5):
+			var a := Vector2i(x,z)
+			var center := Vector3(x*6,0,z*6+3)
+			check(Ruins.center(a)==center and Lane.Layout.center(a)==center,"起点和负坐标保持一致")
+			for offset in Lane.Layout.DIRECTIONS:
+				var b: Vector2i = a+offset
+				var direction := Vector3(offset.x,0,offset.y)
+				var door := center+direction*3.0
+				check(door==Ruins.doorway(a,b) and door==Lane.Layout.doorway(b,a),"闸门双向居中")
+				check(Ruins.room_at(door-direction*0.001)==a and Lane.Layout.room_at(door+direction*0.001)==b,"穿门前后一毫米可区分")
+	check(Ruins.room_at(Vector3(-3,0,0))==Vector2i(-1,0) and Lane.Layout.room_at(Vector3(3,0,-6))==Vector2i(1,-1),"门线上的既有归属")
+
+
 func _ready() -> void:
+	_grid()
 	shape.height = 1.70
 	shape.radius = 0.30
 	for row in Patrol.pages():

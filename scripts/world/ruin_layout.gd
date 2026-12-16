@@ -1,7 +1,6 @@
-extends RefCounted
+extends "res://scripts/core/room_grid.gd"
 ## 实景、路签共用房间坐标。最后一间只有一条入口，行路须考虑机关与没挪开的障碍。
 const ENTRY := Vector3(0, 0, 5.2)
-const CELL := 6.0
 const FOOTPRINTS := {
 	"rice_ruin": [Vector2i(0,0), Vector2i(0,-1), Vector2i(-1,-1), Vector2i(-1,-2), Vector2i(1,0), Vector2i(1,-1), Vector2i(1,-2), Vector2i(0,-2), Vector2i(-2,-1)],
 	"city_god": [Vector2i(0,0), Vector2i(-1,0), Vector2i(1,0), Vector2i(0,-1), Vector2i(1,-1), Vector2i(1,-2), Vector2i(0,-2), Vector2i(-1,-2), Vector2i(-2,0)],
@@ -39,14 +38,6 @@ const JOURNEY_OBSTACLES := {
 }
 
 
-static func center(room: Vector2i) -> Vector3:
-	return Vector3(room.x * CELL, 0, CELL * (room.y + 0.5))
-
-
-static func room_at(pos: Vector3) -> Vector2i:
-	return Vector2i(roundi(pos.x / CELL), floori(pos.z / CELL))
-
-
 static func obstacle(pid: String, completed: Dictionary) -> Dictionary:
 	var wall: Dictionary = JOURNEY_OBSTACLES.get(pid,{})
 	if not wall.is_empty() and completed.get(wall.stage,"") == "careful": return {}
@@ -72,7 +63,7 @@ static func route(pid: String, start: Vector2i, to: Vector2i, open: bool, wall: 
 				now = parent[now]
 				path.push_front(now)
 			return path
-		for direction in [Vector2i.UP,Vector2i.LEFT,Vector2i.RIGHT,Vector2i.DOWN]:
+		for direction in DIRECTIONS:
 			var next: Vector2i = now + direction
 			if next not in rooms or parent.has(next) or (not open and rooms.back() == next): continue
 			if not connected(now,next,wall): continue
