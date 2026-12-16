@@ -11,7 +11,9 @@ import sys
 # 每次操作的秒数是假设，可换成实际试玩观察值。house 排除了归物、摆席、巡巷和外出。
 # 送货的地图推演、查证、解题和出行收拾分别计，避免同一段路走两次。
 SECONDS = {
-    "prep": 15 * 60, "day": 28, "house": 8, "events": 24, "food_opens": 5,
+    "prep": 15 * 60, "day": 28, "house": 8, "events": 24,
+    # 新记录按份计，翻一次存货只加一次找物和关窗时间。旧日志仅有取用回合 food_opens。
+    "quick_uses": 2, "stock_opens": 4, "stock_uses": 2, "food_opens": 5,
     "letters": 44, "case_visits": 80, "new_street": 60, "landmarks": 16,
     "steps": 6, "errands": 20, "old_street": 125, "witnesses": 15,
     "tags": 7, "tables": 112, "turns": 12, "lit": 54, "waves": 124,
@@ -40,7 +42,7 @@ def validate(trace: dict) -> None:
     total = trace["total"]
     if total.get("letters") != 30 or total.get("waves") != 18:
         raise ValueError("缺少来信或守夜记录")
-    audit = {"visitors", "right", "kites"}
+    audit = {"visitors", "right", "kites", "supply_rounds", "consumed"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -49,8 +51,22 @@ def validate(trace: dict) -> None:
         raise ValueError("菜车数量或开张次数不符")
     if total.get("seasonal", 0) > 20 or total.get("echoes", 0) * 2 > total.get("seasonal", 0):
         raise ValueError("时令差事或回访次数不符")
+    detailed = {"supply_rounds", "quick_uses", "stock_uses", "stock_opens"}
+    if "food_opens" in total and detailed.intersection(total):
+        raise ValueError("取用回合不能同时按新旧两种口径计时")
     answered = 0
     for index, act in enumerate(trace["acts"]):
+        used = act.get("consumed", 0)
+        if "food_opens" in total:
+            rounds = act.get("food_opens", 0)
+            if bool(rounds) != bool(used) or rounds > used:
+                raise ValueError("旧日志取用回合数不符")
+        else:
+            direct, stock = act.get("quick_uses", 0), act.get("stock_uses", 0)
+            opens, rounds = act.get("stock_opens", 0), act.get("supply_rounds", 0)
+            if (used != direct + stock or bool(opens) != bool(stock) or bool(used) != bool(rounds)
+                    or not opens <= rounds <= direct + opens or opens > stock):
+                raise ValueError("取用份数、存货面板和实际消耗不符")
         answered += act.get("promises", 0)
         if answered > index:
             raise ValueError("旧约出现在重逢之前")

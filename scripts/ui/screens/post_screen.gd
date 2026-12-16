@@ -1716,14 +1716,13 @@ func _quick_actions(run: Dictionary) -> Array:
 	var q := []
 	if Floors.current(run) == "guest_zhou":
 		return q
-	if State.attr(run, "water") < 70 and Inv.count(run.home, "water") > 0:
-		q.append(["喝 清水", func(): Dialogs._use("water"), true])
-	if State.attr(run, "food") < 70:
-		var best := DayPlan.food(run)
-		if best != "":
-			q.append(["吃 " + Data.item_name(best), func(): Dialogs._use(best), true])
-	if run.plague and Inv.count(run.home, "plague_powder") > 0:
-		q.append(["服 避瘟散", func(): Dialogs._use("plague_powder"), true])
+	for id in DayPlan.quick_items(run):
+		var verb := "喝 " if id=="water" else ("服 " if id=="plague_powder" else "吃 ")
+		var it := Data.item(id)
+		var n := Inv.count(run.home,id)
+		var effect := Dialogs.fx_text(it.get("eat",it.get("use",{})))
+		var tip := "%s · %s\n%s" % [it.name,effect,"这是最后一份。" if n==1 else "取用一份后还剩 %d 份。" % (n-1)]
+		q.append([verb+it.name,Dialogs._use.bind(id),true,tip])
 	if Floors.current(run) == "courtyard":
 		if Post.water_block(run) == "" and not Post.is_night(run):
 			q.append(["打水", func(): perform("well", "打水"), false])
@@ -1736,15 +1735,22 @@ func _quick_actions(run: Dictionary) -> Array:
 
 ## 即使只走了时钟、没有重画整幅院景，饥渴或天黑时快捷动作也要跟得上。
 func _update_quick(run: Dictionary) -> void:
-	var flags := [State.attr(run,"food") < 70,State.attr(run,"water") < 70,State.attr(run,"energy") < 30,
-		State.attr(run,"energy") < 2,Post.is_night(run),run.plague,Post.is_busy(run),run.sleeping]
+	var flags := [State.attr(run,"food"),State.attr(run,"water"),State.attr(run,"energy") < 30,
+		State.attr(run,"energy") < 2,Post.is_night(run),run.plague,Post.is_busy(run),run.sleeping,
+		run.home.hash(),Floors.current(run),Post.can_act(run,0)]
 	if _live.get("quick_flags",[]) == flags: return
 	_live["quick_flags"] = flags
+	var actions := _quick_actions(run)
+	var busy := Post.can_act(run,0) != ""
+	# 数值变化时重算合适的饭食，按钮没变就保留鼠标和键盘焦点。
+	var captions := actions.map(func(a): return [a[0],busy and not a[2],a[3] if a.size()>3 else ""])
+	if _live.get("quick_labels",null)==captions: return
+	_live["quick_labels"] = captions
 	var q: GridContainer = _live.quick
 	UI.clear(q)
-	var busy := Post.can_act(run,0) != ""
-	for a in _quick_actions(run):
-		q.add_child(Hud.button(a[0],a[1],busy and not a[2],"",14))
+	for i in actions.size():
+		var label: Array = captions[i]
+		q.add_child(Hud.button(label[0],actions[i][1],label[1],label[2],14))
 	if q.get_child_count() == 0: q.add_child(Hud.text("（暂无急事）",13,Hud.FAINT))
 
 

@@ -20,6 +20,25 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_consumption_paths(self):
+        trace = sample()
+        base = estimate(trace, {})["total_minutes"]
+        # 一次直接喝水，一次打开存货后连用两份。
+        for data in [trace["total"], trace["acts"][1]]:
+            data.update(supply_rounds=2, quick_uses=1, stock_uses=2, stock_opens=1, consumed=3)
+        result = estimate(parse(log(trace))[0], {})["total_minutes"]
+        self.assertAlmostEqual(result, base + 10 / 60, delta=0.01)
+        for key, value in (("quick_uses", 2), ("consumed", 4), ("stock_opens", 0), ("stock_opens", 3),
+                           ("supply_rounds", 3), ("stock_uses", True), ("food_opens", 2)):
+            bad = json.loads(json.dumps(trace))
+            bad["total"][key] = bad["acts"][1][key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                parse(log(bad))
+        old = sample()
+        for data in [old["total"], old["acts"][0]]:
+            data.update(food_opens=2, consumed=3)
+        self.assertEqual(estimate(parse(log(old))[0], {})["total_minutes"], result)
+
     def test_followups_count_only_extra_thinking(self):
         trace = sample()
         base = estimate(trace, {})["total_minutes"]

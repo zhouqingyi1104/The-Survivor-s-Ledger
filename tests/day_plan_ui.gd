@@ -18,6 +18,7 @@ func _ready() -> void:
 	await _three()
 	if not failed: await _interruptions()
 	if not failed: await _direct()
+	if not failed: await _portions()
 	main.queue_free()
 	await frames()
 	print("[day_plan_ui] %d checks, %d failures" % [checks,int(failed)])
@@ -162,3 +163,26 @@ func _direct() -> void:
 	main._screen.advance(60)
 	await frames()
 	check(run.home.firewood == 3,"直接去做保持原效用")
+
+
+func _portions() -> void:
+	await _reset()
+	var run := Game.run
+	run.home = {"flatbread":1,"water":3,"lingzhi_soup":1,"plague_powder":1}
+	run.attrs.food = 53
+	run.attrs.water = 28
+	run.plague = true
+	Game.refresh()
+	await frames()
+	var start := int(run.t)
+	for row in [["喝 清水","还剩 2 份","饮水+30"],["喝 清水","还剩 1 份","饮水+30"],["吃 炊饼","最后一份","饱腹+18"],["服 避瘟散","最后一份","祛尸瘟"]]:
+		var button: Button
+		for child in main._screen._live.quick.get_children():
+			if child is Button and child.text==row[0]: button = child
+		if not check(button!=null and row[1] in button.tooltip_text and row[2] in button.tooltip_text,"快捷取用前能看到余量和效果 "+row[0]): return
+		if not check(get_viewport().get_visible_rect().encloses(button.get_global_rect()),"取用按钮在屏内"): return
+		await click(button)
+		if not check(main.modal_count()==0 and run.t==start,"直接取用不打开存货、不走时"): return
+	check(run.home=={"water":1,"lingzhi_soup":1} and not run.plague,"喝水、吃饼和服药照实扣除，留一份药汤")
+	check(State.attr(run,"food")==71 and State.attr(run,"water")==88,"吃喝按物品和数量生效")
+	check(Plan.quick_items(run).is_empty(),"吃好之后收起三个取用按钮")

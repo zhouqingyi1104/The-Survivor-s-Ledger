@@ -115,9 +115,9 @@ static func yard(run: Dictionary) -> Dictionary:
 	var stage := Watch.stage(run)
 	var neighbor := str(run.neighbor.get("stage", ""))
 	if State.attr(run, "water") <= 40 and Inv.count(stock, "water") > 0:
-		return _step("stock", "喝口水", "打上来的水还在存货里。点清水饮用，见底会伤气血。")
+		return _step("stock", "喝口水", "左下角点「喝 清水」就能解渴。打开存货也能喝，饮水见底会伤气血。")
 	if State.attr(run, "food") <= 40 and not Inv.food_ids(stock).is_empty():
-		return _step("stock", "吃点东西", "饭放在存货里，选一份吃下。生米要先下锅。")
+		return _step("stock", "吃点东西", "左下角能直接吃一份，想换样就翻存货。生米要先下锅。")
 	if neighbor == "carrying":
 		return _step("neighbor", "答复阿宁", "药已带回，交出去还是留着自救，现在能选。")
 	if now >= Post.DUSK_AT and now < Post.CURFEW_AT and stage == "inspected":

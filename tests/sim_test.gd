@@ -577,10 +577,15 @@ func shop_pre(run: Dictionary) -> void:
 
 # ---------- 劫中 ----------
 
+## 百日估时用同一个入口区分快捷取用与存货选择，不改变模拟的选物顺序。
+func use_supply(run: Dictionary, id: String) -> String:
+	return Post.use_item(run,id)
+
+
 func eat_and_drink(run: Dictionary) -> void:
 	var guard := 0
 	while State.attr(run, "water") < 60 and Inv.count(run.home, "water") > 0 and guard < 5:
-		Post.use_item(run, "water")
+		use_supply(run, "water")
 		guard += 1
 	guard = 0
 	while State.attr(run, "food") < 60 and guard < 5:
@@ -592,16 +597,16 @@ func eat_and_drink(run: Dictionary) -> void:
 					break
 		if foods.is_empty():
 			break
-		Post.use_item(run, foods[-1])
+		use_supply(run, foods[-1])
 		guard += 1
 	if run.plague:
 		for med in ["plague_powder", "mugwort"]:
 			if run.plague and Inv.count(run.home, med) > 0:
-				Post.use_item(run, med)
+				use_supply(run, med)
 	if State.attr(run, "hp") < 50 and Inv.count(run.home, "salve") > 0:
-		Post.use_item(run, "salve")
+		use_supply(run, "salve")
 	if State.attr(run, "mood") < 30 and Inv.count(run.home, "calm_soup") > 0:
-		Post.use_item(run, "calm_soup")
+		use_supply(run, "calm_soup")
 
 
 func dishes(run: Dictionary) -> int:

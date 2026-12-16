@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_sequence()
 	_costs()
 	_water()
+	_quick()
 	_days()
 	print("[day_plan] %d checks, %d failures" % [checks,failures])
 	quit(int(failures > 0))
@@ -156,6 +157,30 @@ func _water() -> void:
 				check(Post.draw_water(run) == "","能开工")
 				Post.advance(run,15)
 				check(Inv.count(run.home,"water") == n,"打水显示与实得一致")
+
+
+func _quick() -> void:
+	var run := sample()
+	run.attrs.food = 70
+	run.attrs.water = 70
+	run.home = {"water":2,"flatbread":1,"lingzhi_soup":1,"plague_powder":1}
+	check(Plan.quick_items(run)==[],"不饿时不用动存粮")
+	run.attrs.food = 45
+	run.attrs.water = 60
+	run.plague = true
+	var original := run.duplicate(true)
+	check(Plan.quick_items(run)==["water","flatbread","plague_powder"] and run==original,"按展示顺序给出饭水和药，保留疗伤汤")
+	run.explore = {"point":"rice_ruin"}
+	check(Plan.quick_items(run).is_empty(),"在外不能翻家里的存货")
+	run.explore = {}
+	check(Post.NeighborHome.knock(run)=="","先让老周开门")
+	run.home_floor = "guest_zhou"
+	check(Post.Floors.current(run)=="guest_zhou" and Plan.quick_items(run).is_empty(),"隔壁不能取用")
+	run.home_floor = "courtyard"
+	check(Post.use_item(run,"water")=="" and Plan.quick_items(run)==["flatbread","plague_powder"],"喝水后不重复推荐")
+	check(Post.use_item(run,"plague_powder")=="" and Plan.quick_items(run)==["flatbread"],"服药后不重复推荐")
+	run.home = {}
+	check(Plan.quick_items(run).is_empty(),"不能凭空吃喝")
 
 
 func _days() -> void:

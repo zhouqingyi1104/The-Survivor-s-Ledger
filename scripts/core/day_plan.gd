@@ -33,6 +33,19 @@ static func food(run: Dictionary) -> String:
 	return best
 
 
+## 院里左下角可直接取用的物品，按实际显示顺序返回。取用仍由 Post 结算。
+static func quick_items(run: Dictionary) -> Array:
+	if run.phase != "post" or not run.explore.is_empty() or Post.Floors.current(run) == "guest_zhou" \
+		or Post.Patrol.away(run) or Post.Found.away(run) or not run.fight.is_empty(): return []
+	var ids := []
+	if State.attr(run,"water") < 70 and Inv.count(run.home,"water") > 0: ids.append("water")
+	if State.attr(run,"food") < 70:
+		var best := food(run)
+		if best != "": ids.append(best)
+	if run.plague and Inv.count(run.home,"plague_powder") > 0: ids.append("plague_powder")
+	return ids
+
+
 static func danger(run: Dictionary) -> String:
 	if run.plague: return "尸瘟"
 	for key in URGENT:

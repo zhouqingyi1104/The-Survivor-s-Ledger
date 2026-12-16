@@ -12,6 +12,7 @@ const Patrol = Post.Patrol
 const Walker = preload("res://tests/support/fog_walker.gd")
 const NightTest = preload("res://scripts/core/night_preview.gd")
 const DayWork = preload("res://scripts/core/day_work.gd")
+const Daily = preload("res://scripts/core/day_plan.gd")
 const Guide = preload("res://scripts/core/first_steps.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
 const ORDERS := ["water_vat","door_bar","window_board","stove"]
@@ -42,6 +43,8 @@ var position := Vector3.ZERO
 var sample_life := false
 var light_tally := {}
 var epilogue := {}
+var stock_open := false
+var portions := 0
 
 
 func _init() -> void:
@@ -85,6 +88,8 @@ func _assert_journey(days: int) -> void:
 	check(checked_watch and result.get("taught",0)>=4,"按手记走过首日窗口")
 	if guided: check(arrival.stops>0,"实际走过城里各铺子")
 	check(result.letters==30 and result.waves==18,"来信或守夜缺失")
+	check(result.quick_uses>0 and result.quick_uses+result.get("stock_uses",0)==result.consumed,"快捷和存货取用逐份对账")
+	check(result.get("stock_opens",0)<=result.supply_rounds and result.supply_rounds<=result.consumed,"翻存货次数不能多过取用回合")
 	check(result.get("visitors",0)==60 and result.get("quizzes",0)==20 and result.events>=60,"二十条串门前后共六十回")
 	check(epilogue.visitors==60 and epilogue.kites==result.get("kites",0),"串门次数和留礼去向读回一致")
 	check(result.right<20 if second_route else result.right==20,"一条路重读前情，另一条路凭直觉回答")
@@ -321,6 +326,19 @@ func choose_action(run: Dictionary) -> bool:
 	return acted
 
 
+## 玩家能直接点的先算快捷取用。本次一旦需要翻存货，余下几份可在同一个面板里接着选。
+func use_supply(run: Dictionary, id: String) -> String:
+	var direct := not stock_open and id in Daily.quick_items(run)
+	var err := super.use_supply(run,id)
+	if err=="":
+		portions += 1
+		if not direct and not stock_open:
+			_hit("stock_opens")
+			stock_open = true
+		_hit("quick_uses" if direct else "stock_uses")
+	return err
+
+
 func eat_and_drink(run: Dictionary) -> void:
 	if Patrol.away(run):
 		_in_fog(run)
@@ -330,10 +348,13 @@ func eat_and_drink(run: Dictionary) -> void:
 		return
 	var old := 0
 	for value in run.home.values(): old += int(value)
+	stock_open = false
+	portions = 0
 	super.eat_and_drink(run)
 	for value in run.home.values(): old -= int(value)
+	if old!=portions: check(false,"取用份数与实际消耗不符")
 	if old > 0:
-		_hit("food_opens")
+		_hit("supply_rounds")
 		_hit("consumed",old)
 
 
