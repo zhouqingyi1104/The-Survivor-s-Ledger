@@ -27,6 +27,7 @@ static func write_pages(parent: String, source := "") -> bool:
 
 static func prepare(code: String) -> Dictionary:
 	var day := code.to_int()
+	if code in Room.BRANCHES: return _fork(code)
 	if code=="029-guest":
 		var visit := preload("res://tests/morning_calls.gd").before(day)
 		if Post.advance(visit,1)!="event": return {}
@@ -51,4 +52,39 @@ static func prepare(code: String) -> Dictionary:
 	if code.ends_with("-night"):
 		r.t = (day-1)*Post.DAY+Post.CURFEW_AT
 		r.plan_due = true
+	return r
+
+
+static func _fork(code: String) -> Dictionary:
+	var rules = preload("res://tests/road_bundle.gd")
+	var day := code.to_int()
+	if code=="021-bank":
+		var bank := Fixture.sample(21)
+		bank.hundred_days.first_route = "escape"
+		bank.hundred_days.choices.erase("mud_lamp")
+		bank.hundred_days.choices.erase("wading_pole")
+		Post.Mainline.state(bank).stage = "closed"
+		return bank
+	var r: Dictionary = rules.ready(day,rules.LAMP if code=="012-altar" else rules.ESC)
+	if code in ["005-pack","012-way"]:
+		if code=="005-pack": r.home.erase("nails")
+		for id in r.home.keys():
+			for i in r.home[id]:
+				if rules.move_one(r,rules.ESC,id)!="": return {}
+		return r
+	if code=="018-boat":
+		r.t=Post.Mainline.ESCAPE_OPEN
+		r.mainline.stage="escape_ready"
+		r.mainline.route="escape"
+		r.mainline.escape_method="normal"
+		return r
+	var seal := code=="012-altar"
+	if seal:
+		if rules.act(r,rules.LAMP)!="": return {}
+		Post.advance(r,120)
+	else:
+		r.mainline.stage="mortuary"
+		r.mainline.evidence={"mortuary":false,"temple":false}
+	if Post.act_explore(r,"taoist_temple" if seal else "mortuary")!="": return {}
+	if Post.is_busy(r): Post.advance(r,int(r.busy.end)-int(r.t))
 	return r

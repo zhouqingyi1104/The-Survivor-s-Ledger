@@ -36,7 +36,7 @@ func setup() -> void:
 		var nav := UI.hbox(6)
 		add_child(nav)
 		var group := ButtonGroup.new()
-		for i in Book.CHAPTERS.size():
+		for i in Book.ORDER:
 			if not _pages.any(func(row): return row.chapter==i): continue
 			var tab := _choice(Book.CHAPTERS[i],_turn.bind(i),group)
 			tab.set_meta("reading_chapter",i)
@@ -99,10 +99,11 @@ func _select(item: Dictionary) -> void:
 	for key in _picks: _picks[key].set_pressed_no_signal(key==item.code)
 	UI.clear(_info)
 	var panels := []
+	var act := mini((str(item.code).to_int()-1)/20,4)
 	for i in 5:
-		panels.append({"open":i<=item.chapter,"letters":0,"routes":0,"crew":""})
+		panels.append({"open":i<=act,"letters":0,"routes":0,"crew":""})
 	var scene := Town.new()
-	scene.setup(panels,mini(item.chapter,4),86)
+	scene.setup(panels,act,86)
 	_info.add_child(scene)
 	_info.add_child(UI.heading(item.title,27,UI.DAI))
 	_info.add_child(UI.para(item.hint,19,UI.INK))

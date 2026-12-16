@@ -40,7 +40,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_shelf = Room.pages(_dir)
-	check(_shelf.size()==31,"随卷样本应有 31 个入口")
+	check(_shelf.size()==37,"随卷样本应有 37 个入口")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
 	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_record()
 	_errors()
 	if failures==0: _exercise()
-	check(_done==31,"逐页进入、重读和离开")
+	check(_done==37,"逐页进入、重读和离开")
 	print("[reading_room] %d checks, %d failures" % [checks,failures])
 	get_tree().quit(int(failures>0))
 
@@ -98,7 +98,7 @@ func _errors() -> void:
 
 func _exercise() -> void:
 	var seen := {}
-	var groups := [0,0,0,0,0,0]
+	var groups := [0,0,0,0,0,0,0]
 	var old := Game.run
 	var old_book := Game.meta
 	for row in _shelf:
@@ -108,6 +108,11 @@ func _exercise() -> void:
 		var err := Game.try_reading(row.path,row.code)
 		if not check(err=="" and Game.reading() and Game.no_save,row.code+" "+err): return
 		check(Room.matches(Game.run,row.code),"进入对应日子")
+		if row.code in Room.BRANCHES:
+			var changed := Game.run.duplicate(true)
+			if row.code=="021-bank": changed.hundred_days.first_route = "hold"
+			else: changed.mainline.stage = "failed"
+			check(not Room.matches(changed,row.code),"同日其他主线状态不能冒充书签 "+row.code)
 		if row.code=="029-guest":
 			var pending := Game.run.duplicate(true)
 			check(Room.Post.Events.entry(pending).get("memory","")!="","能读到当初自己给街坊的办法")
@@ -140,4 +145,4 @@ func _exercise() -> void:
 		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
 		_untouched()
 		_done += 1
-	check(groups==[8,8,5,3,5,2],"按五幕分开，每个卷尾另列 "+str(groups))
+	check(groups==[8,8,5,3,5,2,6],"按五幕分开，岔路和卷尾另列 "+str(groups))

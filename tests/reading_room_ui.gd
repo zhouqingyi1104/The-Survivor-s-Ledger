@@ -2,7 +2,9 @@ extends "res://tests/quick_start.gd"
 ## 真正打开书签，经过暂停、重读和退出。所有存档和试读样本都在隔离目录。
 const Sample = preload("res://tests/support/reading_pages.gd")
 const Book = Sample.Room
-const PICKS := {"004-fog":"fog","021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore","100-ending":"ending","100-homecoming":"homecoming","001":"post"}
+const PICKS := {"004-fog":"fog","005-pack":"post","012-altar":"explore","018-boat":"post",
+	"021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore",
+	"100-ending":"ending","100-homecoming":"homecoming","001":"post"}
 var _disk := ""
 var _finished := 0
 
@@ -30,7 +32,7 @@ func _ready() -> void:
 			await _open_sample(id)
 		if failures==0: await _local_file()
 		if failures==0: await _without_samples()
-		check(_finished==PICKS.size()+3,"选书、七段接管、打开本机文件、无书签均实际走完")
+		check(_finished==PICKS.size()+3,"选书、试读接管、打开本机文件、无书签均实际走完")
 		main.queue_free()
 		await frames(6)
 		await get_tree().create_timer(0.15,true,false,true).timeout
@@ -88,7 +90,7 @@ func _show_shelf(entry: String) -> bool:
 func _shelf() -> void:
 	if not await _show_shelf("玩法说明"): return
 	await _capture("00-shelf")
-	for i in Book.CHAPTERS.size():
+	for i in Book.ORDER:
 		await click(_tag("reading_chapter",i))
 		for row in Book.PAGES:
 			var code: String = row[0]
@@ -100,6 +102,7 @@ func _shelf() -> void:
 			if not check(start!=null and get_viewport().get_visible_rect().encloses(start.get_global_rect()),"可从此页接手 "+code): return
 			check(b.button_pressed and row[2] in labels_in(main._modals.reading_room),"介绍对页 "+code)
 			check(Game.screen=="title" and not Game.reading() and Game.run.is_empty(),"只选页不接管")
+		if i==6: await _capture("01-fork")
 	await _capture("01-spoiler")
 	await click(button_in(main._modals.reading_room,"合上"))
 	for key in main._modals.keys(): main.close_modal(key)
