@@ -5,7 +5,8 @@ param(
     [ValidateSet('portable', 'release')]
     [string]$Mode = 'portable',
     [string]$TemplatesDir = '',
-    [string]$KeyFile = ''
+    [string]$KeyFile = '',
+    [switch]$WithFirstClear
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
@@ -28,6 +29,9 @@ if (@($tree | Where-Object { $_ -match '^160000 ' }).Count -gt 0) { throw '提�
 if (@($tree | Where-Object { $_ -match '^120000 ' }).Count -gt 0) { throw '提交包含符号链接，干净构建尚不支持。' }
 $paths = & git -C $root ls-tree -r --name-only $sha
 if ($LASTEXITCODE -ne 0) { throw '读取提交路径失败。' }
+if ($WithFirstClear -and ($Mode -ne 'release' -or $paths -cnotcontains 'tests/first_clear_pacing.gd' -or $paths -cnotcontains 'tests/branch_journey.gd' -or $paths -cnotcontains 'scripts/core/reading_room.gd')) {
+    throw '随包试读需要支持百日试读的提交和 release 模式。'
+}
 $encrypted = $Mode -eq 'release' -and $paths -ccontains 'tools/windows_pck_encryption.ps1'
 if ($encrypted) {
     . (Join-Path $PSScriptRoot 'windows_build_key.ps1')
@@ -138,6 +142,41 @@ try {
         Copy-Item -LiteralPath $sourceFile -Destination $destinationFile
         $copied = Get-LedgerFileRecord $destinationFile $record.path
         if ($copied.sha256 -cne $record.sha256 -or $copied.size_bytes -ne $record.size_bytes) { throw "包文件复制后校验失败：$($record.path)" }
+    }
+    if ($WithFirstClear) {
+        # 只承认当前提交在本次隔离目录里生成并读回的样本。工作区与玩家存档目录一律不作为来源。
+        $samples = Join-Path $env:APPDATA 'Godot/app_userdata/劫余录/hundred-days-preview'
+        if (Test-Path -LiteralPath $samples) { throw '本次试读输出目录必须是全新的。' }
+        Write-Host '正在实走留守、乘船、封阵路线并逐份读回试读存档……'
+        foreach ($routeScript in @('first_clear_pacing','branch_journey')) {
+            $sampleLog = Join-Path $work "$routeScript.log"
+            & $sourceConsole --headless --path $source --script "res://tests/$routeScript.gd" --quit-after 5 -- --first-clear-samples *> $sampleLog
+            $sampleExit = $LASTEXITCODE
+            $sampleErrors = @(Select-String -LiteralPath $sampleLog -Pattern 'SCRIPT ERROR|^ERROR:|^WARNING:')
+            $sampleEnd = @(Select-String -LiteralPath $sampleLog -Pattern ('^\[' + [regex]::Escape($routeScript) + '\] [1-9][0-9]* checks, 0 failures\s*$'))
+            if ($sampleExit -ne 0 -or $sampleErrors.Count -gt 0 -or $sampleEnd.Count -ne 1) {
+                $sampleErrors | Select-Object -First 3 | ForEach-Object { Write-Host $_.Line }
+                throw "$routeScript 试读生成失败（退出码 $sampleExit）。"
+            }
+            Write-Host $sampleEnd[0].Line
+        }
+        Assert-LedgerPlainPath $samples
+        $pages = @(Get-ChildItem -LiteralPath $samples -Force)
+        $codes = @('001','002','004','004-fog','006','006-map','017','020','004-proof','005-pack','012-way','012-altar','018-boat','021-bank',
+            '021','021-market','022-ruin','026','026-night','029-guest','030-fog','040','041','042-ruin','046','054','060',
+            '062-ruin','067','080','081','082-ruin','096','096-fog','100','100-ending','100-homecoming')
+        $expectedPages = @($codes | ForEach-Object { "day-$_.jyz" })
+        if ($pages.Count -ne $expectedPages.Count) { throw "需要 $($expectedPages.Count) 份试读存档。" }
+        $shelf = Join-Path $stage '试玩卷'
+        New-Item -ItemType Directory -Path $shelf | Out-Null
+        foreach ($page in $pages) {
+            if ($page.PSIsContainer -or ($page.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $expectedPages -cnotcontains $page.Name -or $page.Length -eq 0) {
+                throw '试读目录包含意外文件。'
+            }
+            $target = Join-Path $shelf $page.Name
+            Copy-Item -LiteralPath $page.FullName -Destination $target
+            if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $page.FullName).Hash) { throw '试读存档复制后校验失败。' }
+        }
     }
     $runtimeText = if ($encrypted) {
         "运行时使用本机从 Godot $version 对应源码编译、与加密 PCK 配套的 Windows x64 模板。源码提交与模板构建信息见 package-provenance.json。"

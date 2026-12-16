@@ -7,6 +7,7 @@ extends Node
 ## Each mode needs a fresh isolated APPDATA:
 ##   -- --only=headless --user-root=<absolute isolation ancestor>
 ##   -- --only=visual --user-root=<fresh isolation ancestor> --output=<absolute dir>
+##   -- --only=journey --user-root=<fresh isolation ancestor> --output=<absolute dir> --preview=<shipped samples>
 ## The supplied root is verified before default user:// save paths are exercised.
 
 const GLYPHS := "劫余录尸潮炊饼糯米守夜Ⅱ▶←→子丑寅卯辰巳午未申酉戌亥0123456789，。！？"
@@ -16,6 +17,7 @@ var _completed := false
 var _only := "headless"
 var _user_root := ""
 var _output := ""
+var _preview := ""
 var root: Window
 
 
@@ -54,9 +56,10 @@ func _frames(count := 6) -> void:
 
 
 func _start() -> void:
-	create_timer(30.0).timeout.connect(func():
+	var budget := 300 if "--only=journey" in OS.get_cmdline_user_args() else 30
+	create_timer(budget).timeout.connect(func():
 		if not _completed:
-			push_error("[windows_release_probe] FAIL: 30 second timeout before completion")
+			push_error("[windows_release_probe] FAIL: %d second timeout before completion" % budget)
 			quit(1))
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--visual":
@@ -67,11 +70,14 @@ func _start() -> void:
 			_user_root = arg.trim_prefix("--user-root=")
 		elif arg.begins_with("--output="):
 			_output = arg.trim_prefix("--output=")
+		elif arg.begins_with("--preview="):
+			_preview = arg.trim_prefix("--preview=")
 		else:
 			_require(false, "unknown argument: " + arg)
 			return
-	if not _require(_only in ["headless", "visual"], "--only must select headless or visual"):
+	if not _require(_only in ["headless", "visual", "journey"], "unrecognized probe mode"):
 		return
+	if not _require((_only=="journey")==("--only=journey" in OS.get_cmdline_user_args()),"mixed probe modes"): return
 	# A development editor or a portable editor renamed to the game must fail.
 	if not _require(OS.has_feature("template") and not OS.has_feature("editor") and not OS.is_debug_build(), "actual release template required"):
 		return
@@ -130,6 +136,9 @@ func _start() -> void:
 		if not _roundtrip(game, "post"):
 			return
 		print("[windows_release_probe] HEADLESS PASS: template/release/offline; difficulty wave multipliers 0.85/1/3.6/4.1 and day11 counts 20/24/86/98; release table inventory; 59 textures/57 atlas; 2 fonts actual 400/700; 2 OFL; 72 events/60 active/49 new; first-day 08:00 offline decision resolved; 07:30 departure/08:30 arrival/09:30 return; saved remaining travel; default save roundtrip; Memory=user://")
+	elif _only == "journey":
+		await _journey(game)
+		return
 	else:
 		if not await _visual(game):
 			return
@@ -137,6 +146,111 @@ func _start() -> void:
 	_completed = true
 	print("[windows_release_probe] COMPLETE PASS only=%s checks=%d" % [_only, _checks])
 	quit(0)
+
+
+## Run on a clean copy with the shipped rendering method. Read the generated .jyz files
+## through the player's import API, then continue from disk and check the actual route.
+func _journey(game) -> void:
+	if not _require(DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus","Forward+ window required"): return
+	if not _require(_output.is_absolute_path() and DirAccess.make_dir_recursive_absolute(_output)==OK,"screen output path"): return
+	if not _require(_preview.is_absolute_path() and DirAccess.dir_exists_absolute(_preview),"chapter sample directory"): return
+	if not _resources(): return
+	root.size = Vector2i(1280,720)
+	game.speed = 0
+	game.go("title")
+	var scene = load("res://scenes/main.tscn")
+	if not _require(scene is PackedScene,"title scene"): return
+	var main = scene.instantiate()
+	root.add_child(main)
+	get_tree().current_scene = main
+	await _frames(12)
+	if not await _click(_button(main._screen,"玩法说明")): return
+	if not _require(main.has_modal("manual"),"handbook did not open"): return
+	var manual = main._modals.manual.find_child("Handbook",true,false)
+	if not _require(manual!=null and manual._tabs.has("fog") and manual._tabs.size()==10,"expected seven practices and three reference pages"): return
+	if not await _click(manual._tabs.fog): return
+	if not await _click(_button(manual,"牵上小春")): return
+	if not _require(manual._pages.get_child(0).board.paper.field.group==[0] and game.run.is_empty(),"interactive tutorial must be isolated from play"): return
+	if not await _shot("day-000-handbook"): return
+	main.close_modal("manual")
+	await _frames(5)
+	if not await _click(_button(main._screen,"存档备份")): return
+	if not await _click(_button(main,"百日试读")): return
+	if not _require(main.has_modal("reading_room"),"packaged shelf unavailable"): return
+	var room = main._modals.reading_room.find_child("ReadingRoom",true,false)
+	var shelf = load("res://scripts/core/reading_room.gd")
+	if not _require(shelf!=null and room!=null and room._pages.size()==37 and room._tabs.size()==7 and room._picks.size()==8,"incomplete packaged shelf"): return
+	var samples := ["001","002","004","004-fog","006","006-map","017","020",
+		"004-proof","005-pack","012-way","012-altar","018-boat","021-bank","021","021-market",
+		"022-ruin","026","026-night","029-guest","030-fog","040","041","042-ruin","046","054","060",
+		"062-ruin","067","080","081","082-ruin","096","096-fog","100","100-ending","100-homecoming"]
+	var screens := {"fog":"fog","market":"old_street","ruin":"explore","proof":"explore","altar":"explore",
+		"ending":"ending","homecoming":"homecoming"}
+	for i in samples.size():
+		var row: Dictionary = room._pages[i]
+		if not _require(row.code==samples[i] and _normalized(row.path)==_normalized(_preview.path_join("day-"+row.code+".jyz")),"wrong path on shelf: "+str(row.code)): return
+	if not await _click(room._tabs[6]): return
+	if not _require(room._picks.keys()==samples.slice(8,14),"missing or misordered forks"): return
+	if not await _click(room._picks["012-altar"]): return
+	if not await _shot("day-000-forks"): return
+	if not await _click(room._tabs[0]): return
+	if not await _click(room._picks["004-fog"]): return
+	if not await _shot("day-000-shelf"): return
+	if not await _click(_button(room,"从这页试读")): return
+	if not _require(game.reading() and game.no_save and game.screen=="fog" and game.run.pday==4,"did not enter a temporary reading"): return
+	if not await _click(_button(main._screen,"试读 · 返回")): return
+	if not await _click(_button(main,"结束试读")): return
+	if not _require(not game.reading() and not game.no_save and game.screen=="title" and not game.has_save() and game.run.is_empty(),"trial must not create a campaign"): return
+	for key in samples:
+		var filename := "day-"+str(key)
+		var src := _preview.path_join(filename+".jyz")
+		game.go("title")
+		await _frames(2)
+		game.speed = 0
+		var result: Dictionary = game.import_save_from(src)
+		if not _require(result.ok,filename+" failed import: "+str(result.note)): return
+		if key!="001":
+			var backup := str(result.info.get("backup",""))
+			if not _require(backup!="" and FileAccess.file_exists(backup) and _inside(ProjectSettings.globalize_path(backup),_user_root),filename+" missing pre-import backup"): return
+		var issued := int(game.run.t)
+		var home: Dictionary = game.run.home.duplicate(true)
+		var choices: Dictionary = game.run.hundred_days.choices.duplicate(true)
+		game.run = {}
+		if key=="001":
+			game.go("title")
+			game.speed = 3
+			await _frames(6)
+			if not _require(main._screen.has_node("LedgerBookmark"),"continue bookmark missing"): return
+			if not await _click(_button(main._screen,"续写此录")): return
+			if not _require(game.screen=="post" and game.speed==0,"continue from cover must wait for the player"): return
+		elif not _require(game.continue_game(),filename+" failed to reopen"): return
+		game.speed = 0
+		await _frames(12)
+		var dest: String = screens.get(str(key).get_slice("-",1),"post")
+		if not _require(game.screen==dest and main._screen.is_inside_tree(),filename+" unexpected screen "+str(game.screen)): return
+		if not _require(int(game.run.pday)==int(str(key).left(3)) and int(game.run.t)==issued,filename+" incorrect date after reloading"): return
+		if not _require(game.run.home==home and game.run.hundred_days.choices==choices,filename+" state changed on load"): return
+		if key=="026-night" and not _require(game.run.plan_due and main.modal_count()>0,"wave choice must survive reload"): return
+		if key=="029-guest":
+			if not _require(main.has_modal("event") and game.Post.Events.entry(game.run).get("memory","")!="","guest must remember earlier choice"): return
+			if not await _click(_button(main._modals.event,"回想上回")): return
+			var recall = main._modals.event.find_child("EarlierWords",true,false)
+			if not _require(recall!=null and recall.is_visible_in_tree() and recall.text==game.Post.Events.entry(game.run).memory,"earlier words did not open"): return
+		if key=="006-map" and not _require(game.Post.Atlas.phase(game.run,"waterline")=="route","a route must be ready to draw"): return
+		if not _require(shelf.matches(game.run,key),filename+" no longer matches its promised choice"): return
+		if key in ["004-proof","012-altar"]:
+			var stage := "mortuary" if key=="004-proof" else "ritual_ready"
+			if not _require(game.run.mainline.stage==stage and game.run.explore.point==("mortuary" if key=="004-proof" else "taoist_temple"),filename+" wrong objective or site"): return
+		elif dest=="explore" and not _require(game.Post.Atlas.access(game.run,game.run.explore.point)=="survey","survey in progress"): return
+		if key=="005-pack" and not _require(game.Post.Mainline.Bundle.view(game.run,"prepare_escape").missing=={"nails":1},"wrong shortfall after import"): return
+		if key=="021-bank" and not _require(game.run.hundred_days.first_route=="escape" and game.run.hundred_days.choices.size()==5,"letters after the crossing must be unread"): return
+		if dest=="post" and not _require(main._screen.hud.find_child("YardOverview",true,false)!=null,filename+" yard overview missing"): return
+		if key=="100-ending" and not _require(choices.size()==30,"missing choices at the final day"): return
+		if not await _shot(filename): return
+		print("[windows_release_probe] resumed ",filename," ",dest)
+	_completed = true
+	print("[windows_release_probe] COMPLETE PASS only=%s checks=%d"%[_only,_checks])
+	main.quit_game()
 
 
 func _difficulty_rules() -> bool:
@@ -198,6 +312,11 @@ func _resources() -> bool:
 		expected_tables.append("hundred_days")
 	if int(version[0]) > 0 or int(version[1]) >= 13:
 		expected_tables.append("side_cases")
+	var journeys := {}
+	if int(version[0]) > 0 or int(version[1]) >= 14:
+		journeys = {"street_atlas":5,"shared_meals":16,"found_goods":16,"night_lights":11,
+			"fog_lanes":20,"homecoming":5,"seasonal_work":10,"market_relief":4,"old_promises":3,"morning_calls":4}
+		expected_tables.append_array(journeys.keys())
 	var actual_tables: Array = data.TABLES.duplicate()
 	expected_tables.sort()
 	actual_tables.sort()
@@ -209,6 +328,8 @@ func _resources() -> bool:
 			return false
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if not _require((parsed is Dictionary or parsed is Array) and not parsed.is_empty() and not data.table(table_name).is_empty(), "invalid or empty data table: " + path):
+			return false
+		if journeys.has(table_name) and not _require(parsed.size()==journeys[table_name] and data.table(table_name).size()==journeys[table_name], "incomplete journey content: "+path):
 			return false
 	var entries: Dictionary = data.table("events")
 	var active_events := 0
@@ -377,14 +498,14 @@ func _click(target: Button) -> bool:
 		return false
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
-	root.push_input(motion)
+	root.push_input(motion,true)
 	await _frames(2)
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = point
 		event.button_index = MOUSE_BUTTON_LEFT
 		event.pressed = down
-		root.push_input(event)
+		root.push_input(event,true)
 		await _frames(2)
 	await _frames(8)
 	return true
