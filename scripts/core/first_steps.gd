@@ -232,6 +232,12 @@ static func yard(run: Dictionary) -> Dictionary:
 		var minutes := Post.Patrol.minutes(lane)
 		if Post.patrol_block(run,lane.id)=="" and Plan.Brief.expiring_promises(run,int(run.t)+minutes).is_empty():
 			return _step("patrol","看雾巷图","井绳动了，桂娘想去接人。往返 %d 分钟，耗 %d 精力。先看图，改天去也成。"%[minutes,Post.Patrol.ENERGY])
+	if day>=3 and now<Post.DUSK_AT:
+		var heat := Plan.firewood_options(run)
+		if not heat.is_empty():
+			var offer: Dictionary = heat.front()
+			var span := "够烧一夜" if offer.full else "只够半夜"
+			return _step("agenda","试排今晚的柴","20:00 生火。%s花 %d 分钟，备到 %d 捆，%s。先排好再决定。"%[offer.name,offer.minutes,offer.after,span])
 	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
 		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")
 	if now <= 420 and run.points.is_empty() and Outings.gate_block(run)=="":

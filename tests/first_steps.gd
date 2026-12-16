@@ -97,9 +97,35 @@ func _initialize() -> void:
 	check(not Guide.available(run) and Guide.yard(run).is_empty(), "第五天收起指引")
 	_breakfast()
 	_cabinet()
+	_hearth()
 	_lane()
 	print("[first_steps] %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _hearth() -> void:
+	var r := sample()
+	Pre.start_disaster(r)
+	check(Story.decide(r,"well_bucket","shift")=="","接过井绳")
+	r.pday=3
+	r.t=2*Post.DAY+185
+	r.home={"water":4,"flatbread":3}
+	r.agenda={"day":3,"items":[{"id":"gather_twigs","kind":"chore","done":false}],"used":{}}
+	Post.Neighbor.state(r).stage="closed"
+	var old := r.duplicate(true)
+	var first := Guide.yard(r)
+	check(first.id=="agenda" and "90 分钟" in first.hint and "半夜" in first.hint and r==old,"仅一捆柴不夸大")
+	r.agenda.items.append({"id":"pull_rafters","kind":"chore","done":false})
+	var next := Guide.yard(r)
+	check(next.id=="agenda" and "拆偏厦旧椽" in next.hint and "够烧一夜" in next.hint,"能烧一夜时先教长短取舍")
+	r.neighbor.stage="fetch"
+	check(Guide.yard(r).get("preferred")=="pharmacy_ruin","先顾送药约定")
+	r.neighbor.stage="closed"
+	r.home.charcoal=1
+	check(Guide.yard(r).label!="试排今晚的柴","有炭就不劝拆")
+	r.home.erase("charcoal")
+	r.t=2*Post.DAY+Post.DUSK_AT-89
+	check(Guide.yard(r).label!="试排今晚的柴","太晚不指向来不及的差事")
 
 
 func _lane() -> void:

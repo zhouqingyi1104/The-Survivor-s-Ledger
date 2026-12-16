@@ -217,6 +217,7 @@ func _sleep_to_morning() -> bool:
 		if main.has_modal("dawn"): break
 		if not await _advance_one(): return false
 	if not check(main.has_modal("dawn") and r.dawn_due and r.t==day*Post.DAY,"同一局到晨报"): return false
+	if day==3 and not check(r.heated and not r.heat_weak and Inv.count(r.home,"firewood")==0,"第三夜确实烧掉两捆柴，暖到天亮"): return false
 	await _snap("19-morning" if day==3 else "0%d-morning"%[day*3+3])
 	await click(_find_button(main._modals.dawn,"翻过这一页"))
 	await frames()
@@ -385,10 +386,31 @@ func _on_the_way() -> bool:
 	return check(r.t==arrival and r.busy.is_empty() and r.pending_event=="n_delivery","走完余程才弹出交药选择 "+str([r.t,arrival,r.pending_event,r.busy]))
 
 
+func _prepare_fire() -> bool:
+	var r := Game.run
+	if not check(Tips.Plan.heat_short(r) and "拆偏厦旧椽" in Tips.yard(r).hint,"交药后看见今晚还有一件事"): return false
+	var before := r.duplicate(true)
+	if not await _follow("agenda") or not check(main.has_modal("agenda"),"打开差事"): return false
+	var short := button_named("agenda","firewood_plan","gather_twigs")
+	var full := button_named("agenda","firewood_plan","pull_rafters")
+	if not check(short!=null and full!=null and "够一夜" in full.text and "半夜" in short.text,"看清多久能换来一夜的柴"): return false
+	await _snap("18a-heat")
+	await click(full)
+	if not check(before==r and "柴 0 → 2 捆" in labels(main._modals.agenda),"确认前仍可改主意"): return false
+	await _snap("18b-fire")
+	await click(button_named("agenda","queue_start","true"))
+	if not await at_job("chore","storage") or not await _finish_work(): return false
+	return check(Inv.count(r.home,"firewood")==2 and r.t==before.t+150 and not Tips.Plan.heat_short(r),"做完才有两捆柴")
+
+
 func _lane_preview() -> void:
 	var r := Game.run
 	if Game.speed!=0: await key(KEY_SPACE)
 	if not check(Game.speed==0 and r.pday==3,"交药后暂停"): return
+	for i in 4:
+		if Tips.yard(r).get("id")!="serve": break
+		if not await _follow("serve"): return
+	if not await _prepare_fire(): return
 	for i in 8:
 		if Tips.yard(r).get("id")=="serve":
 			if not await _follow("serve"): return
