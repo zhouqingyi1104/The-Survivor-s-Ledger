@@ -213,6 +213,7 @@ static func mini_bar(color: Color, w := 70.0) -> ProgressBar:
 
 ## 把控件钉在屏幕某个角上（按最小尺寸）。
 static func pin(c: Control, anchor: int, margin: int) -> Control:
+	if anchor == Control.PRESET_CENTER_TOP: c.add_to_group(&"hud_above_notices")
 	c.set_anchors_and_offsets_preset(anchor, Control.PRESET_MODE_MINSIZE, margin)
 	var right: bool = anchor in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_RIGHT]
 	var bottom: bool = anchor in [Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_BOTTOM]

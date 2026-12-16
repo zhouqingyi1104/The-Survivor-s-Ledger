@@ -235,6 +235,7 @@ func _show(target: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _toast_entries.is_empty(): _place_notices()
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return
 	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
@@ -423,6 +424,16 @@ func _clear_morning() -> void:
 	_morning_hint = ""
 
 
+## 风声、夜袭标题和阳气条共用画面上沿。按实际高度让位，换场、展开和收起都跟着走。
+func _place_notices() -> void:
+	var top := 18.0
+	if _modals.is_empty() and is_instance_valid(_screen):
+		for panel in get_tree().get_nodes_in_group(&"hud_above_notices"):
+			if not panel is Control or not _screen.is_ancestor_of(panel) or not panel.is_visible_in_tree(): continue
+			top = maxf(top,panel.get_global_rect().end.y-global_position.y+8)
+	if _toasts.position.y!=top: _toasts.position.y = top
+
+
 func show_toast(text: String, duration := 2.2) -> void:
 	# 按原文合并；计数后缀只是显示内容，不能成为下一次查找的键。
 	var entry: ToastEntry = _toast_entries.get(text)
@@ -435,6 +446,7 @@ func show_toast(text: String, duration := 2.2) -> void:
 		entry = ToastEntry.new()
 		entry.label = UI.label(text, 18, UI.PAPER_LIGHT)
 		var max_w := minf(get_viewport_rect().size.x - 96.0, 710.0)
+		if Game.screen in ["post","explore"]: max_w = minf(max_w,540.0)
 		if entry.label.get_minimum_size().x > max_w - 48.0:
 			entry.label.custom_minimum_size.x = max_w
 			entry.label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -444,6 +456,7 @@ func show_toast(text: String, duration := 2.2) -> void:
 		entry.panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_toasts.add_child(entry.panel)
 		_toast_entries[text] = entry
+	_place_notices()
 	# 淡出中的同句也复用原条，取消旧回调，再从完整驻留时间开始。
 	entry.panel.modulate.a = 1.0
 	entry.tween = create_tween()

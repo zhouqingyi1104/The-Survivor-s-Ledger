@@ -89,6 +89,7 @@ func modal_open() -> bool:
 func corner_panel(content: Control, anchor: int, margin := 14, alpha := 0.86) -> PanelContainer:
 	var p := UI.panel(content, Color(UI.PAPER_LIGHT, alpha))
 	hud.add_child(p)
+	if anchor == Control.PRESET_CENTER_TOP: p.add_to_group(&"hud_above_notices")
 	p.set_anchors_and_offsets_preset(anchor, Control.PRESET_MODE_MINSIZE, margin)
 	var right: bool = anchor in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_RIGHT]
 	var bottom: bool = anchor in [Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT, Control.PRESET_CENTER_BOTTOM]
