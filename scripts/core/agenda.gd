@@ -182,6 +182,13 @@ static func build(run: Dictionary, offers: Array) -> void:
 		total += int(chore(pair[1]).minutes)
 	# 不挤掉普通差事，也不额外抽签。两个去处只算一个时段。
 	total += Terms.offer(run,items)
+	# 清早没有木料时，拆下旧床板也能临时作柴。只把后道工序列在单尾，
+	# 不提前给料。单独去劈、连办时到达工作台都仍需核对现有木料。
+	if items.any(func(it): return it.id=="strip_planks") and not items.any(func(it): return it.id=="chop_wood"):
+		var chop := chore("chop_wood")
+		if cold(run)>=int(chop.need.cold) and not Inv.has_all(run.home,inputs(run,"chop_wood")):
+			items.append({"id":"chop_wood","kind":"chore","done":false})
+			total += int(chop.minutes)
 	s.items = items
 	s.planned = total
 

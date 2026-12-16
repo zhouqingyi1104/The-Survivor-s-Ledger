@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_priorities()
 	_sequence()
 	_costs()
+	_cold_days()
 	_water()
 	_quick()
 	_days()
@@ -139,6 +140,49 @@ func _costs() -> void:
 	run = sample()
 	run.attrs.energy = 10
 	check(Plan.plan(run,keys).reason != "","后续精力不足也预警")
+
+
+func _cold_days() -> void:
+	# 不手填差事。实抽冷天的单子，确认缺木料时也有机会先拆后劈。
+	var run := sample()
+	run.home = {"water":4,"rice":3,"flatbread":3}
+	var pairs := 0
+	var warm := 0
+	var plans := 0
+	for day in range(1,101):
+		run.pday = day
+		run.t = (day-1)*Post.DAY+185
+		var rng := int(run.rng_n)
+		Agenda.build(run,Post.agenda_offers(run))
+		var ids: Array = run.agenda.items.map(func(it): return it.id)
+		check(run.rng_n==rng and ids.count("chop_wood")<=1 and Agenda.summary(run).need==run.agenda.planned,"非随机加列，计入工时且不重复")
+		if "strip_planks" not in ids or Post.cold_of(run)<=0:
+			if Post.cold_of(run)<=0: warm+=1
+			check("chop_wood" not in ids,"暖天或无料可取时不乱加差事")
+			continue
+		pairs += 1
+		if ids.count("chop_wood")!=1:
+			check(false,"能拆旧床板却不能劈柴，日次 "+str(day))
+			return
+		var i := ids.find("chop_wood")
+		var old := run.duplicate(true)
+		check("木料" in Post.act_chore(run,i) and run==old,"不领料不能直接劈柴")
+		var keys := ["chore/strip_planks","chore/chop_wood"]
+		var draft := Plan.plan(run,keys)
+		check(run==old and draft.reason=="" and draft.minutes==180,"排单不扣料，工时准确 "+str(day))
+		if draft.reason!="": return
+		if plans==0:
+			var test := run.duplicate(true)
+			for step in draft.items:
+				check(Work.begin(test,step,Post.DUSK_AT)=="","按序到达工位")
+				check(Post.advance(test,step.minutes)=="","按时完成")
+			check(test.t==run.t+180 and Inv.count(test.home,"wood")==0 and Inv.count(test.home,"firewood")==3 and not Plan.heat_short(test),"动手才得到三捆柴")
+			var exhausted := run.duplicate(true)
+			exhausted.agenda.used.strip_planks = Agenda.cap("strip_planks")
+			Agenda.build(exhausted,Post.agenda_offers(exhausted))
+			check(not exhausted.agenda.items.any(func(it):return it.id in ["strip_planks","chop_wood"]),"旧床板拆完不能再接")
+			plans+=1
+	check(pairs>0 and warm>0 and plans==1,"真实单子有冷暖日和拆劈组合 "+str([pairs,warm,plans]))
 
 
 func _water() -> void:
