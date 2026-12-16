@@ -56,6 +56,20 @@ static func destination(source: String) -> String:
 	return "%s · %s" % [Data.table("map_points")[trail.dest].name, trail.landmark]
 
 
+## 按背囊实际取用后的余货指路。没留记号前不提前揭晓去处。
+static func available_cache(run: Dictionary, pid: String) -> Dictionary:
+	for source in TRAILS:
+		var trail: Dictionary = TRAILS[source]
+		if trail.dest!=pid: continue
+		var rec := record(run,source)
+		var status := str(rec.get("status",""))
+		if status not in ["marked","open"]: continue
+		var stock: Dictionary = trail.goods if status=="marked" else rec.get("remaining",{})
+		return {"name":trail.name,"place":trail.landmark,"stage":trail.dest_stage,"goods":stock.duplicate(),
+			"minutes":int(trail.open_time) if status=="marked" else 0}
+	return {}
+
+
 static func map_note(run: Dictionary, pid: String, brief := false) -> String:
 	for source: String in TRAILS:
 		var trail: Dictionary = TRAILS[source]

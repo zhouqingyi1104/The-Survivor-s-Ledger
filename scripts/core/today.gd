@@ -83,11 +83,13 @@ static func _investigation(run: Dictionary, notes: Array) -> void:
 		"mortuary":["查一查义庄","去找运尸簿。取证后记得留一小时回家。"],
 		"mortuary_choice":["运尸簿已到手","截断支路、抄录或封存，会改变接下来的路。"],
 		"temple":["上青云观","去看七灯图和后山道图。查完带回家，再定出路。"],
-		"routes":["守，走，还是破阵","第 12 日起能定出路。筹备前看清代价和期限。"],
+		"routes":["守，走，还是破阵","第 12 日起能定出路。先把材料留进包袱，等想好了再动手。"],
 		"escape_ready":["护送街坊","第 19 日 18:00 前走完，过了第二十夜再回城。"],
 		"ritual_ready":["七灯未熄","去青云观。第 19 日 18:00 前在阵眼做完。"]
 	}
 	if stage not in steps: return
+	if stage=="routes" and Post.Mainline.Bundle.chosen(run)!="":
+		steps.routes = ["行装还差什么",Post.Mainline.Bundle.summary(run)+"。要改主意，解开就好。"]
 	var due := (day>=11 and stage=="contact") or (day>=17 and stage in ["routes","escape_ready","ritual_ready"])
 	var fresh := (day==5 and stage in ["contact","fallback"]) or (day==12 and stage=="routes")
 	notes.append(_note("story",stage,96 if due else (77 if fresh else 47),steps[stage][0],steps[stage][1],"查来历"))

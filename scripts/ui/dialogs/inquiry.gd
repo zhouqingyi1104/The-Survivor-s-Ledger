@@ -40,6 +40,7 @@ static func _mainline(body: VBoxContainer) -> void:
 	content.add_child(UI.label(str(view.get("title", "尸劫来历")), 22, UI.GOLD))
 	content.add_child(UI.para("当前目标：" + str(view.get("goal", "暂守宅院")), 19))
 	content.add_child(UI.para(str(view.get("summary", "")), 17))
+	preload("res://scripts/ui/dialogs/road_bundle.gd").link(content)
 	var letter := Mainline.Lane.prompt(Mainline.state(run), int(run.t))
 	if letter != "":
 		var lane := UI.vbox(5)

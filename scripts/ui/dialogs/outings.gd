@@ -9,8 +9,8 @@ const Map = preload("res://scripts/core/outings.gd")
 const KEY := "explore_pick"
 
 
-static func open(preferred := "") -> void:
-	var state := {"provision":"","preferred":preferred,"area":"","group":"all","day":int(Game.run.pday)}
+static func open(preferred := "", item := "") -> void:
+	var state := {"provision":"","preferred":preferred,"area":"","group":"all" if item=="" else "goal","item":item,"day":int(Game.run.pday)}
 	UI.open_modal(KEY,"出门去哪？",_build.bind(state),true,1100)
 
 
@@ -45,13 +45,15 @@ static func _build(body: VBoxContainer, state: Dictionary) -> void:
 	body.add_child(UI.sep())
 	var groups := UI.hbox(6)
 	var options := ButtonGroup.new()
-	for key in Map.GROUPS:
-		var b := UI.button(Map.GROUPS[key][0],_sort.bind(body,state,key))
+	var filters := Map.GROUPS.duplicate()
+	if state.item!="": filters["goal"] = ["找"+Map.Data.item_name(state.item)]
+	for key in filters:
+		var b := UI.button(filters[key][0],_sort.bind(body,state,key))
 		b.set_meta("outing_group",key)
 		_flag(b,options,state.group == key)
 		groups.add_child(UI.expand(b))
 	body.add_child(groups)
-	var pages := Map.compare(plan,state.group,state.preferred)
+	var pages := Map.compare(plan,state.group,state.preferred,state.item)
 	if pages.is_empty(): return
 	var chosen: Dictionary = pages.front()
 	for page in pages:
@@ -145,6 +147,10 @@ static func _row(parent: VBoxContainer, details: VBoxContainer, state: Dictionar
 	var message := ""
 	if blocked:
 		message = page.block
+	elif page.seek!="":
+		if page.target!="": message = "货源 · "+page.target_name
+		elif page.match: message = "有机会翻到"+Map.Data.item_name(page.seek)
+		else: message = "这里没有这条线索"
 	elif not page.reasons.is_empty():
 		message = "　".join(page.reasons)
 	elif page.match and page.target != "":
@@ -185,6 +191,9 @@ static func _details(body: VBoxContainer, page: Dictionary) -> void:
 	head.add_child(UI.label("未到访" if page.visits == 0 else "第 %d 趟" % (page.visits+1),16,UI.INK_SOFT))
 	body.add_child(head)
 	body.add_child(UI.para(page.desc,16,UI.INK))
+	if page.seek!="" and page.target=="":
+		var thing := Map.Data.item_name(page.seek)
+		body.add_child(UI.para("没有固定货源，普通翻找有机会找到%s。"%thing if page.match else "这趟没有%s的线索。"%thing,16,UI.GOLD))
 	if page.block != "": body.add_child(UI.para(page.block,17,UI.CINNABAR))
 	elif not page.only and not page.full and not page.late:
 		var advice := "留给普通翻找的时间不到 %d 分钟，先别耽搁。"%Post.ACTIONS.search[1] if page.rush else "来回后剩下的时间偏短，挑一两处就回。"

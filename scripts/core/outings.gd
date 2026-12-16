@@ -86,6 +86,7 @@ static func _promises(run: Dictionary, pid: String, page: Dictionary, profile: D
 		page.priority = maxi(page.priority,85)
 	var trail := Journey.Trails.map_note(run,pid)
 	if trail != "" and not page.only:
+		page["cache"] = Journey.Trails.available_cache(run,pid)
 		page.reasons.push_front(Journey.Trails.map_note(run,pid,true))
 		page.notes.append(trail)
 		page.priority = maxi(page.priority,65)
@@ -139,17 +140,53 @@ static func itinerary(run: Dictionary) -> Dictionary:
 
 
 ## 仅按来源排列。普通翻找随机，能在实地亲自取到的物件另指明地点与做法。
-static func compare(plan: Dictionary, group := "all", preferred := "") -> Array:
-	if not GROUPS.has(group): group = "all"
+## 单找一件行装。只把实际能得到的现场选择列为确定货源，掉落表单列为碰运气。
+## 有的地点细查只会平息动静，只有快速翻取才有东西。
+static func _locate(page: Dictionary, item: String) -> int:
+	if page.only: return 0
+	var cache: Dictionary = page.get("cache",{})
+	var left := Inv.count(cache.get("goods",{}),item)
+	if left>0:
+		page.target = cache.stage
+		page.target_name = cache.place
+		var need := "对记号开箱需 %d 分钟。"%cache.minutes if cache.minutes>0 else "箱子已打开。"
+		page.supply = "%s里有%s ×%d。%s去%s把东西装入背囊。" % [cache.name,Data.item_name(item),left,need,cache.place]
+		return 135
+	var score := 0
+	if item in page.item_ids:
+		page.group_items.append(Data.item_name(item))
+		score = 25
+	for stage in Journey.profile(page.id).stages:
+		var option: Dictionary = stage.choices.front()
+		if option.item!=item: continue
+		if option.effect!="loot":
+			if page.target!="": continue
+			option = stage.choices[1]
+			if option.effect!="quick" or option.item!=item: continue
+		page.target = stage.id
+		page.target_name = stage.title
+		page.supply = "%s　·　%s，%d 分钟。记得把%s装入背囊。" % [stage.title,option.text,option.minutes,Data.item_name(item)]
+		if option.effect=="loot": return 110-int(option.minutes)
+		page.supply += " 细查没有这件东西，快翻会增加外泄。"
+		score = 55
+	return score
+
+
+static func compare(plan: Dictionary, group := "all", preferred := "", item := "") -> Array:
+	if not GROUPS.has(group) and not (group=="goal" and Data.table("items").has(item)): group = "all"
 	var list := []
 	for original in plan.rows:
 		var page: Dictionary = original.duplicate(true)
 		var score := int(page.priority)
-		if group == "errands":
+		page["seek"] = item if group=="goal" else ""
+		if group=="goal":
+			score = _locate(page,item)
+			page.match = score>0
+		elif group == "errands":
 			page.match = not page.reasons.is_empty() or page.offer
 		elif group != "all" and not page.only:
-			for item in GROUPS[group][1]:
-				if item in page.item_ids: page.group_items.append(Data.item_name(item))
+			for group_item in GROUPS[group][1]:
+				if group_item in page.item_ids: page.group_items.append(Data.item_name(group_item))
 			var items: Array = GROUPS[group][1]
 			var best := items.size()
 			for stage in Journey.profile(page.id).stages:

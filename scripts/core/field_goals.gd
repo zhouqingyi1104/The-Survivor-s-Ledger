@@ -38,12 +38,13 @@ static func _landmarks(run: Dictionary, list: Array, preferred: String) -> void:
 		elif not left.is_empty():
 			_add(list,id,"待取 · "+name,99 if code==preferred else 74,"东西还在现场，要装进背囊。")
 		elif status in ["found","marked","open"]:
-			_add(list,id,"留货 · "+name,86,Journey.Trails.TRAILS[trail].name)
+			_add(list,id,"留货 · "+name,98 if code==preferred and not completed.has(code) else 86,Journey.Trails.TRAILS[trail].name)
 		elif completed.has(code):
 			continue
 		elif not job.is_empty() and option.effect=="loot" and option.item==job.item:
 			_add(list,id,"托带 · "+name,99,"%s要%s，记得装进背囊。" % [job.person,Data.item_name(job.item)])
 		elif preferred == code:
+			if option.effect!="loot": option = stage.choices[1]
 			_add(list,id,"补给 · "+name,98,"%s，%d 分钟。" % [option.text,option.minutes])
 		elif survey:
 			_add(list,id,"勘路 · "+name,93,"查访后平安回院才记账。")

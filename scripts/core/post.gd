@@ -1107,6 +1107,19 @@ static func mainline_refresh(run: Dictionary) -> String:
 	return ""
 
 
+static func road_block(run: Dictionary, method: String) -> String:
+	var stop := can_act(run,0)
+	if stop!="": return stop
+	if run.get("mainline",{}).get("stage")!="routes": return "先查清两处线索再做打算。"
+	return Mainline.bundle_block(run,method)
+
+
+static func pack_road(run: Dictionary, method: String, item: String, amount: int, token: String) -> String:
+	var block := road_block(run,method)
+	if block!="": return block
+	return Mainline.Bundle.move(run,method,item,amount,token)
+
+
 static func mainline_action(run: Dictionary, action: String, token: String) -> String:
 	if Floors.current(run) == "guest_zhou": return "先回自家院里再处理。"
 	trade_refresh(run)

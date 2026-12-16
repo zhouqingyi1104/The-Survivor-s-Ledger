@@ -141,7 +141,7 @@ func _legacy() -> void:
 		run.points[pid].visits = 4
 		Post.expedition_inspect(run,1)
 		run = _restore(run)
-		check(run.version == 34 and not run.hundred_days.has("calls") and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and not run.explore.has("revisit") and Lock.state(run).clues == [false,true] and Lock.profile(pid,run) == Lock.profile(pid),"旧版在途不换题")
+		check(run.version == 35 and not run.hundred_days.has("calls") and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and not run.explore.has("revisit") and Lock.state(run).clues == [false,true] and Lock.profile(pid,run) == Lock.profile(pid),"旧版在途不换题")
 		Post.expedition_inspect(run,0)
 		check(Post.expedition_answer(run,Lock.ANSWERS[pid]).unlocked,"可以继续用旧题开门")
 	var current := sample("rice_ruin",3)

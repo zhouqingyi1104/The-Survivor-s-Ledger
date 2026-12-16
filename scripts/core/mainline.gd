@@ -5,6 +5,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Past = preload("res://scripts/core/past_lives.gd")
 const Lane = preload("res://scripts/core/lane_lantern.gd")
+const Bundle = preload("res://scripts/core/road_bundle.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const CONTACT_END := 11 * 1440 + 720 # Day12 18:00.
 const FINAL_END := 18 * 1440 + 720 # Day19 18:00.
@@ -14,11 +15,9 @@ const RITUAL_MINUTES := 90
 const INQUIRY_MINUTES := 20
 const COSTS := {"host": {"water": 1, "firewood": 1}, "self_route": {"rice": 1},
 	"disrupt": {"talisman": 1, "lamp_oil": 1}, "copy": {},
-	"prepare_escape": {"rice": 3, "water": 3, "wood": 2, "nails": 1},
-	"prepare_ritual": {"talisman": 2, "lamp_oil": 1, "dog_blood": 1}, "escape": {},
-	"prepare_light_escape": {"rice": 2, "water": 2},
-	"prepare_convoy": {"rice": 4, "water": 4, "wood": 1, "nails": 1},
-	"prepare_paper_ritual": {"talisman": 1, "talisman_paper": 3, "cinnabar": 2, "lamp_oil": 1}}
+	"prepare_escape": Bundle.COSTS.prepare_escape, "prepare_ritual": Bundle.COSTS.prepare_ritual, "escape": {},
+	"prepare_light_escape": Bundle.COSTS.prepare_light_escape, "prepare_convoy": Bundle.COSTS.prepare_convoy,
+	"prepare_paper_ritual": Bundle.COSTS.prepare_paper_ritual}
 const ACTIONS := {"host": ["接待道士", 30, 4], "self_route": ["买下义庄旧路线", 60, 4],
 	"disrupt": ["截断运尸支路", 60, 6], "copy": ["抄录运尸簿", 30, 4],
 	"prepare_escape": ["筹备撤离行装", 90, 8], "prepare_ritual": ["筹备封阵法具", 120, 10],
@@ -88,6 +87,8 @@ static func poll(run: Dictionary) -> String:
 	var finishing_escape: bool = not s.work.is_empty() and s.work.action == "escape" and int(s.work.end_t) == now and now == FINAL_END and _same_busy(run, s.work)
 	if now >= FINAL_END and not finishing_escape and s.stage in UNTIL_FINAL:
 		var previous := str(s.route)
+		var released := Bundle.release(run)
+		if released!="": facts.append(_fact(run, "unpack", released))
 		if not s.work.is_empty():
 			_reset_spot(run, s.work)
 			if _same_busy(run, s.work): run.busy = {}
@@ -144,6 +145,39 @@ static func _allowed(stage: String, run: Dictionary = {}) -> Array:
 		"escape_ready": return ["escape"]
 	return []
 
+## 取齐两份证物就能先留料。正式定去路仍要等到第十二日。
+static func bundle_methods(run: Dictionary) -> Array:
+	if run.get("mainline",{}).get("stage")!="routes": return []
+	var methods := []
+	for action in _allowed("routes",run):
+		if not Bundle.COSTS.has(action): continue
+		if run.get("endless",false) and action not in ["prepare_ritual","prepare_paper_ritual"]: continue
+		methods.append(action)
+	return methods
+
+
+## 校验搬来的卷和回溯页，不能靠改包袱的名字绕过身份解法。
+static func valid_bundle(run: Dictionary) -> bool:
+	if not Bundle.valid_saved(run): return false
+	if not run.get("mainline",{}).has("bundle"): return true
+	if not Past._trade_integer(run.get("t"),0,FINAL_END-1): return false
+	var method := Bundle.chosen(run)
+	if method in ["prepare_escape","prepare_ritual"]: return true
+	if not run.get("identity") is Dictionary or not run.identity.get("inherited") is Array: return false
+	if not run.get("past_lives") is Dictionary or not run.past_lives.get("id") is String: return false
+	if not Past._trade_integer(run.past_lives.get("generation"),1,2147483647): return false
+	return method in bundle_methods(run)
+
+
+static func bundle_block(run: Dictionary, method: String) -> String:
+	var blocked := _access(run)
+	if blocked!="": return blocked
+	if int(run.t)>=FINAL_END or method not in bundle_methods(run): return "眼下不能再为这条路留料。"
+	if not run.mainline.evidence.mortuary or not run.mainline.evidence.temple: return "两份证物须先带回家。"
+	if Bundle.chosen(run) not in ["",method]: return "要换个打算，先解开原来的包袱。"
+	return ""
+
+
 static func _action_block(run: Dictionary, action: String) -> String:
 	var access := _access(run)
 	if access != "": return access
@@ -174,7 +208,11 @@ static func _action_block(run: Dictionary, action: String) -> String:
 		if end > FINAL_END: return "来不及在第 19 日 18:00 前完成 %d 分钟撤离。" % int(spec[1])
 	elif action != "host" and end >= FINAL_END: return "最后的期限已过，不能再开工。"
 	if float(run.get("attrs", {}).get("energy", 0.0)) < int(spec[2]): return "精力不足，需要 %d。" % int(spec[2])
-	if not Inv.has_all(run.home, COSTS[action]): return "需要%s。" % Data.describe_items(COSTS[action])
+	var due: Dictionary = COSTS[action]
+	if Bundle.COSTS.has(action):
+		if Bundle.chosen(run) not in ["",action]: return "要换个打算，先解开原来的包袱。"
+		due = Bundle.still_due(run,action)
+	if not Inv.has_all(run.home, due): return "需要%s。" % Data.describe_items(due)
 	return ""
 
 static func _start(run: Dictionary, action: String, label: String, minutes: int, data: Dictionary = {}) -> String:
@@ -210,11 +248,17 @@ static func act(run: Dictionary, action: String, token: String) -> String:
 		_fact(run, "refuse", "你没有接待道士。没花东西，也没学画符、没得到符；第 5 日起还能付米 1 自己打听义庄。")
 		return ""
 	if action in ["hold", "seal"]:
+		var released := Bundle.release(run)
+		if released!="": _fact(run,"unpack",released)
 		s.route = "hold"
 		s.stage = "hold"
 		_fact(run, action, "你%s：不再花东西，也不再撤离或封阵，就守在宅院里直到第二十夜。" % ("封存今世运尸簿" if action == "seal" else "决定保留物资、坚守宅院"))
 		return ""
-	Inv.take_all(run.home, COSTS[action])
+	if Bundle.COSTS.has(action):
+		Inv.take_all(run.home,Bundle.still_due(run,action))
+		s.erase("bundle")
+	else:
+		Inv.take_all(run.home, COSTS[action])
 	var spec: Array = _escape_spec(run) if action == "escape" else ACTIONS[action]
 	State.add_attr(run, "energy", -int(spec[2]))
 	_start(run, action, str(spec[0]), int(spec[1]))

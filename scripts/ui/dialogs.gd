@@ -621,8 +621,8 @@ func agenda() -> void:
 
 # ---------- 外出 ----------
 
-func explore_pick(preferred := "") -> void:
-	preload("res://scripts/ui/dialogs/outings.gd").open(preferred)
+func explore_pick(preferred := "", item := "") -> void:
+	preload("res://scripts/ui/dialogs/outings.gd").open(preferred,item)
 
 
 func street_errand_return() -> void:

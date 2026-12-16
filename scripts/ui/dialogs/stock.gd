@@ -2,7 +2,7 @@ extends RefCounted
 ## 家中存货（物资簿）：分类页签、物件格、直接在格子里吃喝用药。
 ##
 ## 从 dialogs.gd 搬出来（工程债第 1 条第二批）。入口仍是 Dialogs.inventory()，那个函数只是转发；
-## 面板内容与搬之前逐字一致，控件树导出对照过。分类页签的选择存在静态变量里——和搬之前
+## 去路未定时可查看单独留起的行装。分类页签的选择存在静态变量里——和搬之前
 ## 存在 Dialogs 实例上等价（都是整个进程一份）。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
@@ -31,6 +31,8 @@ static func _build(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	var ledger := UI.vbox(12)
 	ledger.add_child(label("物资簿  ·  家中收藏", 16, Color("#765044")))
+	if run.get("phase")=="post" and Post.Mainline.Bundle.chosen(run)!="":
+		preload("res://scripts/ui/dialogs/road_bundle.gd").link(ledger)
 	var categories: Array[String] = ["全部"]
 	var all_ids: Array = []
 	for cat in CAT_ORDER:
