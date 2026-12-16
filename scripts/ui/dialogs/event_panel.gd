@@ -11,20 +11,22 @@ const Events = preload("res://scripts/core/events.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Director = preload("res://scripts/core/director.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
+const Clock = preload("res://scripts/core/return_clock.gd")
 
 
 static func open() -> void:
 	var run: Dictionary = Game.run
-	UI.open_modal("event", Events.entry(run).get("title", "邻里来信"), _build, false, 720)
+	UI.open_modal("event", Events.entry(run).get("title", "邻里来信"), _build.bind(run.pending_event), false, 720)
 
 
-static func _build(body: VBoxContainer) -> void:
+static func _build(body: VBoxContainer, opening: String) -> void:
 	var run: Dictionary = Game.run
 	if run.pending_event == "":
 		body.add_child(UI.para(run.event_result, 19, UI.INK))
 		var row := UI.hbox()
 		row.add_child(UI.spacer())
 		row.add_child(UI.seal_button("知道了", func(): UI.close_modal("event")))
+		if opening=="n_request" and run.neighbor.stage=="fetch": _promise(body,row,run)
 		body.add_child(row)
 		return
 	var e: Dictionary = Events.entry(run)
@@ -51,6 +53,33 @@ static func _build(body: VBoxContainer) -> void:
 			body.add_child(UI.para(Director.effect_hint(c), 15, UI.INK_SOFT))
 		if c.get("pry", false) and not Neighbor.state(run).pry:
 			body.add_child(UI.para("这趟没带撬杆，只能砸锁。撬杆要出发前在家用木料 1 备好。", 15, UI.CINNABAR))
+
+
+## 应下不等于花料。「知道了」仍排在第一位，不让连续确认用掉最后一根木料。
+static func _promise(body: VBoxContainer, row: HBoxContainer, run: Dictionary) -> void:
+	var clock := Clock.view(run,true,"pharmacy_ruin")
+	if clock.special and clock.left<0:
+		body.add_child(UI.para(clock.hint,16,UI.CINNABAR))
+		return
+	if run.neighbor.pry:
+		body.add_child(UI.para("撬杆已备好。出发时随身带上，到柜前再决定用不用。",17,UI.JADE))
+		return
+	var wood := Kit.Inv.count(run.home,"wood")
+	if wood==0:
+		body.add_child(UI.para("家里没有木料。空手也能取药，砸锁会多泄 %d 点阳气。" % Neighbor.FORCE_EXPOSURE,17,UI.GOLD))
+		return
+	var note := "家里有 %d 根木料。稳守时，修补门窗会先用木料。现在拿一根做撬杆，就能少泄 %d 点阳气。" % [wood,Neighbor.FORCE_EXPOSURE]
+	if wood==1: note = "只剩一根木料了。做撬杆能少泄 %d 点阳气。今晚若要稳守，修补就得用两捆柴。" % Neighbor.FORCE_EXPOSURE
+	body.add_child(UI.para(note,17,UI.GOLD))
+	var reason := Neighbor.pry_block(run)
+	var make := UI.button("先备撬杆 · 木料 1",_reserve.bind(run),reason!="",reason)
+	make.set_meta("promise_gear","pry")
+	row.add_child(make)
+
+
+static func _reserve(run: Dictionary) -> void:
+	if not is_same(run,Game.run) or not UI.has_modal("event") or run.pending_event!="": return
+	Kit.act(Neighbor.prepare_pry.bind(run))
 
 
 static func _answer(run: Dictionary, id: String, k: int) -> void:

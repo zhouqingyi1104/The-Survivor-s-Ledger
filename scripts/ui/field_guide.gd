@@ -91,6 +91,10 @@ func choosing() -> bool:
 	return is_instance_valid(_picker) and _picker.get_popup().visible
 
 
+func visible_action() -> String:
+	return _command if _paper.visible else "folded"
+
+
 func _select(idx: int) -> void:
 	_screen.walk.stop()
 	_screen.field_pin = _goals[idx].id

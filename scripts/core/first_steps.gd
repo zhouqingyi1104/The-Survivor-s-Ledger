@@ -156,6 +156,13 @@ static func yard(run: Dictionary) -> Dictionary:
 	if Post.blocked(run) or Post.in_night(run) or not run.fight.is_empty() or run.sleeping: return {}
 	if run.get("home_floor", "courtyard") != "courtyard": return {}
 	if Post.is_busy(run):
+		if run.busy.get("kind")=="travel" and run.busy.get("data",{}).get("direction")=="return":
+			var left := maxi(0,int(run.busy.end)-int(run.t))
+			var note := "回家还要 %d 分钟，走完这段路才能办院里的事。"%left
+			if run.neighbor.get("medicine",false):
+				note = "药包还在身上。回家还要 %d 分钟，到了再答复阿宁。"%left
+				if int(run.busy.end)>=Post.Neighbor.DEADLINE: note = "送药已经赶不及了。回家还要 %d 分钟，药包仍在身上。"%left
+			return _step("","正在返家",note)
 		return _step("", str(run.busy.label) + "中", "等人物收手，做完才有收成。")
 	var now := Post.day_minute(run)
 	var day := int(run.pday)
@@ -228,17 +235,40 @@ static func misses_watch(run: Dictionary, minutes: int) -> bool:
 	return left > 0 and minutes >= left and int(run.window_watch.day) == int(run.pday)
 
 
-static func field_hint(run: Dictionary) -> String:
+static func _cabinet_hint(run: Dictionary, target: String, action: String) -> String:
+	var clock := ReturnClock.view(run)
+	if clock.special and clock.left<0: return "已经赶不及送药。右上角可以回家，别在废墟里耽搁太久。"
+	if action=="folded": return "展开「指路图」，选「查访 · 封存药柜」。普通药材交不了差。"
+	var spots: Array = run.explore.spots
+	for i in spots.size():
+		if spots[i].get("neighbor","")!="cabinet": continue
+		if spots[i].done: return "看过药柜后，先选好怎么开柜。"
+		if target!="spot:%d"%i: return "点图上方的地名，选「查访 · 封存药柜」。阿宁要的是柜里的药。"
+		match action:
+			"inspect":
+				var minutes := int(Post.ACTIONS.search[1])
+				if clock.special and clock.urgent: return "现在点「查看」查柜要 %d 分钟。取了药就得回家。"%minutes
+				return "已到封存药柜。点「查看」要 %d 分钟，再决定怎么开柜。"%minutes
+			"stop": return "正往封存药柜走。途中可点「停步」，到了再点「查看」。"
+			"resume": return "点「计时前往」会按常速走，到封存药柜前停下。也可自己走。"
+			"go": return "点「走过去」能到封存药柜前。捡到普通药材不算取回她的药。"
+	return "阿宁托你找封存药柜。捡到普通药材不算取回她的药。"
+
+
+static func field_hint(run: Dictionary, target := "", action := "") -> String:
 	var ex: Dictionary = run.get("explore", {})
 	if ex.is_empty() or not available(run): return ""
 	if ex.caught: return "已经惊动尸群。点右上方逃回家。"
 	if Post.is_busy(run): return "先把路走完或等手里的活做完，再查下一处。"
+	if run.neighbor.get("medicine", false):
+		if run.neighbor.get("resolution")=="late": return "阿宁已另投医馆。点右上角「回家」，贴身的药会留在家里。"
+		var clock := ReturnClock.view(run)
+		if clock.special and clock.left<0: return "已经赶不及送药。点右上角「回家」，带回贴身的药包。"
+		return "药包贴身收好了。点右上角「回家」，进院后再决定交药还是自留。"
 	if Post.day_minute(run) + int(Post.ACTIONS.travel[1]) >= Post.CURFEW_AT or int(ex.exposure) >= 70:
 		return "该收手了。右上方能回家，路上还要一小时。"
 	if ex.point == "pharmacy_ruin" and run.neighbor.get("stage") == "fetch":
-		return "阿宁托你找封存药柜。捡到普通药材不算取回她的药。"
-	if run.neighbor.get("medicine", false):
-		return "药包贴身带着。回家后别忘了答复阿宁。"
+		return _cabinet_hint(run,target,action)
 	for spot in ex.spots:
 		if not spot.get("loot", {}).is_empty():
 			return "翻出的东西还在原地。点「取 1」装进背囊，重了可以放回。"

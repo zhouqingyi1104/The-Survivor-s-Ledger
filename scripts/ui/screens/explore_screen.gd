@@ -22,6 +22,8 @@ const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const FieldGuide = preload("res://scripts/ui/field_guide.gd")
 var _guide_line: Label
 var _guide_minute := -1
+var _guide_target := ""
+var _guide_action := ""
 var field_pin := ""
 var chart_folded := false
 var _guide: FieldGuide
@@ -126,9 +128,6 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_budget_label):
 		_return_hint(Game.run)
 	if is_instance_valid(_return_button): _return_button.disabled = Post.is_busy(Game.run)
-	if is_instance_valid(_guide_line) and _guide_minute != int(Game.run.t):
-		_guide_minute = int(Game.run.t)
-		_guide_line.text = FirstSteps.Guide.field_hint(Game.run)
 	if is_instance_valid(_resume_button): _resume_button.visible = Game.speed == 0
 	if is_instance_valid(_work_label):
 		_work_label.visible = Post.is_busy(Game.run)
@@ -164,6 +163,7 @@ func _process(delta: float) -> void:
 		elif near==-2: focus = "exit"
 		elif near>=0: focus = "spot:%d" % near
 		_guide.track(player.global_position,rig.yaw,focus)
+		if is_instance_valid(_guide_line): _first_hint()
 	if near != _near or feature != _near_feature or journey != _near_journey or Post.is_busy(Game.run) or _work_hint or _walking_hint!=walk.walking():
 		_near = near
 		_near_feature = feature
@@ -171,6 +171,15 @@ func _process(delta: float) -> void:
 		_walking_hint = walk.walking()
 		_update_hint()
 		_work_hint = Post.is_busy(Game.run)
+
+
+func _first_hint() -> void:
+	var action := _guide.visible_action()
+	if _guide_minute==int(Game.run.t) and _guide_action==action and _guide_target==_guide.active: return
+	_guide_minute = int(Game.run.t)
+	_guide_action = action
+	_guide_target = _guide.active
+	_guide_line.text = FirstSteps.Guide.field_hint(Game.run,_guide_target,action)
 
 
 func _update_hint() -> void:
@@ -963,6 +972,7 @@ func build_hud() -> void:
 	_guide = FieldGuide.new()
 	_guide.build(self,run)
 	if FirstSteps.showing():
+		_guide_minute = -1
 		_guide_line = UI.wrap_line(FirstSteps.Guide.field_hint(run), 16, UI.INK, 224)
 		_guide_line.name = "FirstFieldHint"
 		_guide.add_child(UI.sep())

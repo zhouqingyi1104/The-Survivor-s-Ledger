@@ -96,8 +96,47 @@ func _initialize() -> void:
 	run.pday = 5
 	check(not Guide.available(run) and Guide.yard(run).is_empty(), "第五天收起指引")
 	_breakfast()
+	_cabinet()
 	print("[first_steps] %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _cabinet() -> void:
+	var run := sample()
+	Pre.start_disaster(run)
+	run.pday = 3
+	run.t = 2*Post.DAY
+	run.neighbor.stage = "fetch"
+	run.explore = {"point":"pharmacy_ruin","spots":[{"done":false},{"done":false,"neighbor":"cabinet"}],"caught":false,"exposure":0}
+	var old := run.duplicate(true)
+	for action in ["go","resume","stop","inspect","folded"]:
+		var word: String = {"go":"走过去","resume":"计时前往","stop":"停步","inspect":"20 分钟","folded":"指路图"}[action]
+		check(word in Guide.field_hint(run,"spot:1",action),"按能做的操作给提示 "+word)
+	check("选「查访" in Guide.field_hint(run,"spot:0","go"),"选错地标时先引回药柜")
+	check(old==run,"看行动说明不动时钟和位置")
+	run.pday = 4
+	run.t = Post.Neighbor.DEADLINE-80-1
+	check("现在" in Guide.field_hint(run,"spot:1","inspect"),"最后可守约的一分钟仍能查柜")
+	run.t += 1
+	check("赶不及" in Guide.field_hint(run,"spot:1","inspect"),"来不及送药就别再催促")
+	run.neighbor.medicine = true
+	run.neighbor.stage = "carrying"
+	run.t += 19
+	check("交药" in Guide.field_hint(run),"取到药后只留返程，最后一分钟仍可交药")
+	run.t += 1
+	check("赶不及" in Guide.field_hint(run),"不能许诺压线交药")
+	run.pday = 3
+	run.t = 2*Post.DAY+Post.CURFEW_AT-5
+	check("赶不及" not in Guide.field_hint(run) and "回家" in Guide.field_hint(run),"前一天遇宵禁仍能送药")
+	run.explore = {}
+	run.t = 2*Post.DAY+120
+	run.busy = {"kind":"travel","label":"返家赶路","end":run.t+23,"data":{"direction":"return"}}
+	var step := Guide.yard(run)
+	check(step.id=="" and "23 分钟" in step.hint and "药包" in step.hint,"事件打断回程后先走完剩余路程")
+	run.pday = 4
+	run.t = Post.Neighbor.DEADLINE-23
+	run.busy.end = run.t+23
+	check("赶不及" in Guide.yard(run).hint,"回程超过约定时刻不再承诺交药")
 
 
 func _breakfast() -> void:
