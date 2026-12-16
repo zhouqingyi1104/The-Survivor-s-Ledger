@@ -20,6 +20,25 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_partial_well_and_field_work(self):
+        trace = sample()
+        before = estimate(trace, {})
+        for row in (trace["total"], trace["acts"][0]):
+            row.update(water_minutes=15, water_extra_ms=2825, field_minutes=160, slow_field_minutes=80,
+                       preparations=2, taught=5)
+        result = estimate(parse(log(trace))[0], {})
+        extra = 7 * 8 + 2.825 + 80 / 4 + 80 / 40
+        self.assertAlmostEqual(result["total_minutes"] - before["total_minutes"], extra / 60, delta=0.01)
+        fast = estimate(trace, {}, 0.5)
+        for key in ("water_extra_ms", "slow_field_minutes", "field_minutes"):
+            self.assertEqual(result["contributions_minutes"][key], fast["contributions_minutes"][key])
+        for name, value in (("water_minutes", 801), ("water_minutes", 14), ("water_extra_ms", 3200),
+                            ("slow_field_minutes", 161), ("field_minutes", 9.2), ("idle_minutes", 28700)):
+            wrong = json.loads(json.dumps(trace))
+            wrong["total"][name] = wrong["acts"][0][name] = value
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                parse(log(wrong))
+
     def test_consumption_paths(self):
         trace = sample()
         base = estimate(trace, {})["total_minutes"]

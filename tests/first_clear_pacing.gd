@@ -21,6 +21,7 @@ const Locks = preload("res://tests/gate_slips.gd")
 const Positions = preload("res://scripts/world/ruin_positions.gd")
 const Layout = preload("res://scripts/world/ruin_layout.gd")
 const Lights = preload("res://scripts/core/night_lights.gd")
+const ClockSample = preload("res://tests/return_clock.gd")
 
 var fog := {}
 var selective := false
@@ -53,6 +54,7 @@ func _init() -> void:
 	pacing = true
 	# 工具用这三个换算率，游戏调速后须同步校准。
 	check(Post.SPEEDS[1]==4.0 and Post.BUSY_RATE==40.0 and Post.SLEEP_RATE==150.0,"时钟已变，请校准估算器")
+	_audit_clock()
 	# 身份、种子、按手记备荒、择做支线、采用另一种选择顺序。
 	var scenarios := [
 		["scholar",5000,true,false,false], ["escort",5001,true,false,true],
@@ -83,11 +85,33 @@ func _init() -> void:
 	quit(int(failures>0))
 
 
+func _audit_clock() -> void:
+	_reset_campaign()
+	var r := ClockSample.prepare(2,870)
+	check(Post.act_rest(r)=="","20:30 开始小憩")
+	check(_bot_advance(r,120,"busy")==30 and r.plan_due,"方针打断只过了半个小时")
+	check(_bot_advance(r,90,"busy")==0 and pac_busy==30,"方针未定不再计时")
+	check(Post.choose_policy(r,"hold")=="","稳守")
+	check(_bot_advance(r,90,"busy")==60 and r.wave_due and pac_busy==90,"第一轮醒来共计九十分钟")
+	r = ClockSample.prepare(2,848)
+	check(Post.sleep(r)=="" and _bot_advance(r,60,"sleep")==52 and pac_sleep==52,"睡到定方针")
+	r = ClockSample.prepare(1,180)
+	check(Post.draw_water(r)=="" and _bot_advance(r,8,"busy")==8,"先摇八分钟")
+	check(_bot_advance(r,10,"busy")==7 and count.water_minutes==15,"只补井边剩余七分钟")
+	check(count.water_extra_ms==2825 and r.well_used,"井边两段总计 3.2 秒")
+	for kind in ["travel","case_search","mainline",""]:
+		r.busy = {"kind":kind}
+		check(Post.field_rate(r)==(40.0 if kind in ["travel","case_search"] else 4.0),"现场速度 "+kind)
+
+
 func _assert_journey(days: int) -> void:
 	check(days==100 and chapters.size()==5 and balance_first_error=="","三日备荒到第百夜")
 	check(checked_watch and result.get("taught",0)>=4,"按手记走过首日窗口")
 	if guided: check(arrival.stops>0,"实际走过城里各铺子")
 	check(result.letters==30 and result.waves==18,"来信或守夜缺失")
+	check(result.water_minutes>=15 and result.water_extra_ms>=2825 and result.water_minutes<=result.busy_minutes,"井边动作按实际分钟折算")
+	check(result.field_minutes>0 and result.field_minutes+result.walk_minutes+result.busy_minutes+result.sleep_minutes+result.idle_minutes<=Post.DAY*100,"日历不能重复计时")
+	check(result.get("preparations",0)==picks.values().reduce(func(a,b):return a+b,0),"只统计确实开工的守夜准备")
 	check(result.quick_uses>0 and result.quick_uses+result.get("stock_uses",0)==result.consumed,"快捷和存货取用逐份对账")
 	check(result.get("stock_opens",0)<=result.supply_rounds and result.supply_rounds<=result.consumed,"翻存货次数不能多过取用回合")
 	check(result.get("visitors",0)==60 and result.get("quizzes",0)==20 and result.events>=60,"二十条串门前后共六十回")
@@ -311,7 +335,9 @@ func handle_event(run: Dictionary) -> bool:
 
 func choose_action(run: Dictionary) -> bool:
 	if _watch(run): return true
-	if _night_plan(run): return true
+	if _night_plan(run):
+		_hit("preparations")
+		return true
 	if _chance(run): return true
 	if _relief(run): return true
 	if _depart(run): return true
@@ -356,6 +382,21 @@ func eat_and_drink(run: Dictionary) -> void:
 	if old > 0:
 		_hit("supply_rounds")
 		_hit("consumed",old)
+
+
+## 赶路、翻找中一次性结算的分钟没有等候。这里单计必须等时钟走完的调查与打断后续程。
+func _bot_advance(run: Dictionary,step: int,kind: String) -> int:
+	var well := kind=="busy" and Post.drawing_water(run.busy)
+	var rate := Post.rate(run,1)
+	var long_search: bool = kind=="field" and not run.explore.is_empty() and Post.field_rate(run)==float(Post.SPEEDS[1])
+	var used := super._bot_advance(run,step,kind)
+	if kind=="field":
+		_hit("field_minutes",used)
+		if long_search: _hit("slow_field_minutes",used)
+	elif well:
+		_hit("water_minutes",used)
+		_hit("water_extra_ms",roundi(1000.0*used*(1.0/rate-1.0/Post.BUSY_RATE)))
+	return used
 
 
 func _settle_bot_travel(run: Dictionary) -> bool:
@@ -580,12 +621,13 @@ func _to(run: Dictionary, target: Vector3) -> bool:
 	meters += position.distance_to(target)
 	position = target
 	var duration := ceili((meters/Walker.SPEED+1.2)*Post.SPEEDS[1])
-	_hit("walk_minutes",duration)
 	_hit("walk_stops")
 	var until := int(run.t)+duration
 	for i in 5:
 		if int(run.t)>=until: return true
-		Post.advance(run,until-int(run.t))
+		var before := int(run.t)
+		Post.advance(run,until-before)
+		_hit("walk_minutes",int(run.t)-before)
 		if not _field_open(run): return false
 	return false
 
@@ -635,7 +677,7 @@ func _search(run: Dictionary, idx: int) -> void:
 		var interrupted: bool = run.pending_event!=""
 		if not _settle_bot_travel(run): return
 		while Post.is_busy(run) and not Post.blocked(run):
-			Post.advance(run,maxi(1,int(run.busy.end)-int(run.t)))
+			_bot_advance(run,maxi(1,int(run.busy.end)-int(run.t)),"field")
 			if not _settle_bot_travel(run): return
 		if res.has("blocked") and interrupted: continue
 		if res.has("blocked") or run.explore.is_empty() or run.explore.caught: return
@@ -756,7 +798,7 @@ func _visit(run: Dictionary, page: Dictionary) -> bool:
 	check(result.get("started", false), "调查没开工：" + str(result))
 	for tick in 32:
 		if not _settle_bot_travel(run) or not Post.is_busy(run): break
-		Post.advance(run, maxi(1, int(run.busy.end) - int(run.t)))
+		_bot_advance(run,maxi(1,int(run.busy.end)-int(run.t)),"field")
 	check(run.explore.get("case_cargo") == page.id and int(run.t) - start >= int(page.route.minutes), "现场未做完就取得证物")
 	visits[page.id] = str(page.route.site)
 	Post.finish_explore(run)

@@ -158,6 +158,11 @@ static func rate(run: Dictionary, speed: int) -> float:
 	return base
 
 
+## 废墟里只给过场赶路和同行查访加速。找路、查看和主线取证按正常速度。
+static func field_rate(run: Dictionary) -> float:
+	return BUSY_RATE if run.busy.get("kind","") in ["travel","case_search"] else float(SPEEDS[1])
+
+
 static func drawing_water(job: Dictionary) -> bool:
 	return job.get("kind") == "water" or (job.get("kind") == "chore" and job.get("data", {}).get("id") == "haul_water")
 

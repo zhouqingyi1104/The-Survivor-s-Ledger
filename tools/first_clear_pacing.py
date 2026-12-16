@@ -12,6 +12,8 @@ import sys
 # 送货的地图推演、查证、解题和出行收拾分别计，避免同一段路走两次。
 SECONDS = {
     "prep": 15 * 60, "day": 28, "house": 8, "events": 24,
+    # 初次汲水、下锅、查窗和守位，以及推演后额外开工的准备，未经过普通家务选择。
+    "taught": 8, "preparations": 8,
     # 新记录按份计，翻一次存货只加一次找物和关窗时间。旧日志仅有取用回合 food_opens。
     "quick_uses": 2, "stock_opens": 4, "stock_uses": 2, "food_opens": 5,
     "letters": 44, "case_visits": 80, "new_street": 60, "landmarks": 16,
@@ -29,8 +31,10 @@ SECONDS = {
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 对应 Post.SPEEDS[1]、BUSY_RATE、SLEEP_RATE 和 Walker 的距离与等风。
-# 空等可由「等一刻」跳过，不计入内容。井边完整动作等局部差异未精算。
-FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1}
+# 空等可由「等一刻」跳过，不计入内容。打水已计入工时，只补握柄和收手多等的时间。
+# 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
+FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
+         "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
 MARK = re.compile(r"^\[first_clear_pacing\] [1-9]\d* checks, 0 failures$")
 
 
@@ -42,7 +46,7 @@ def validate(trace: dict) -> None:
     total = trace["total"]
     if total.get("letters") != 30 or total.get("waves") != 18:
         raise ValueError("缺少来信或守夜记录")
-    audit = {"visitors", "right", "kites", "supply_rounds", "consumed"}
+    audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -56,6 +60,14 @@ def validate(trace: dict) -> None:
         raise ValueError("取用回合不能同时按新旧两种口径计时")
     answered = 0
     for index, act in enumerate(trace["acts"]):
+        water = act.get("water_minutes", 0)
+        if water > act.get("busy_minutes", 0) or act.get("water_extra_ms", 0) > 189 * water:
+            raise ValueError("打水计时超出实际工时")
+        if act.get("slow_field_minutes", 0) > act.get("field_minutes", 0):
+            raise ValueError("慢速调查分钟多于现场总工时")
+        measured = sum(act.get(k, 0) for k in ("walk_minutes", "busy_minutes", "sleep_minutes", "idle_minutes", "field_minutes"))
+        if measured > 20 * 1440:
+            raise ValueError("分幕实走时间超过日历")
         used = act.get("consumed", 0)
         if "food_opens" in total:
             rounds = act.get("food_opens", 0)

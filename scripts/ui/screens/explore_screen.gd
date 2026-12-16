@@ -105,8 +105,7 @@ func _process(delta: float) -> void:
 		return
 	# 废墟里时间照走（正常速度），到酉时（21:00）必须回家
 	if not blocked and not _fleeing and not Post.blocked(Game.run) and Game.speed > 0:
-		var rate := Post.BUSY_RATE if Game.run.busy.get("kind", "") in ["travel", "case_search"] else 4.0
-		_acc += rate * delta
+		_acc += Post.field_rate(Game.run) * delta
 		if _acc >= 1.0:
 			var mins := int(_acc)
 			_acc -= mins

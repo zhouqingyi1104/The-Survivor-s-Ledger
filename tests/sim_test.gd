@@ -739,7 +739,7 @@ func _settle_bot_travel(run: Dictionary) -> bool:
 			continue
 		if Post.is_busy(run) and str(run.busy.get("kind", "")) == "travel":
 			if Post.blocked(run): return false
-			Post.advance(run, maxi(1, int(run.busy.end) - int(run.t)))
+			_bot_advance(run, maxi(1, int(run.busy.end) - int(run.t)), "field")
 			continue
 		return not Post.blocked(run)
 	check(false, "赶路反复中断，未能抵达")
@@ -761,8 +761,7 @@ func _pac_action(run: Dictionary) -> void:
 
 
 ## 记一段被动流逝的时间：等工序（busy）还是干等（idle）。
-func _pac_day(run: Dictionary, minutes: int, field: String) -> void:
-	var day := int(run.pday)
+func _pac_day(day: int, minutes: int, field: String) -> void:
 	var d: Dictionary = pac_days.get(day, {"actions": 0, "busy": 0, "idle": 0, "at": []})
 	d[field] = int(d[field]) + minutes
 	pac_days[day] = d
@@ -795,6 +794,21 @@ func pac_report(label: String) -> void:
 
 
 ## 玩一整天：从卯时到次日天亮。
+## 事件、守夜与天明会打断推进。实际走过多少只看结算前后的时钟。
+## 保留原始步长，避免统计改变行动和事件的先后顺序。
+func _bot_advance(run: Dictionary, step: int, kind: String) -> int:
+	var start := int(run.t)
+	var day := int(run.pday)
+	var span := mini(step,maxi(0,int(run.busy.end)-start)) if Post.is_busy(run) else step
+	Post.advance(run,step)
+	var elapsed := clampi(int(run.t)-start,0,span)
+	if kind=="busy": pac_busy += elapsed
+	elif kind=="sleep": pac_sleep += elapsed
+	elif kind=="idle": pac_idle += elapsed
+	if kind in ["busy","idle"]: _pac_day(day,elapsed,kind)
+	return elapsed
+
+
 func play_day(run: Dictionary) -> void:
 	for id in run.omens.offer.duplicate():
 		var o: Dictionary = Data.table("omens")[id]
@@ -867,21 +881,16 @@ func play_day(run: Dictionary) -> void:
 			_pac_action(run)
 		if Post.is_busy(run):
 			var step := maxi(10, int(run.busy.end) - int(run.t))
-			pac_busy += step
 			pac_was_idle = false
-			_pac_day(run, step, "busy")
-			Post.advance(run, step)
+			_bot_advance(run,step,"busy")
 		elif run.sleeping:
-			pac_sleep += 60
 			pac_was_idle = false
-			Post.advance(run, 60)
+			_bot_advance(run,60,"sleep")
 		elif not started:
-			pac_idle += 30
 			if not pac_was_idle:
 				pac_idle_runs += 1
 				pac_was_idle = true
-			_pac_day(run, 30, "idle")
-			Post.advance(run, 30)
+			_bot_advance(run,30,"idle")
 	if run.phase == "post" and guard >= 900:
 		bot_guard = "day_action_loop"
 		check(not balance_active, "第%d日行动循环耗尽，局未完成" % int(run.pday))
