@@ -19,10 +19,12 @@ func _ready() -> void:
 	if not failed: await _interruptions()
 	if not failed: await _direct()
 	if not failed: await _portions()
-	main.queue_free()
-	await frames()
+	if not failed: await _firewood()
 	print("[day_plan_ui] %d checks, %d failures" % [checks,int(failed)])
-	get_tree().quit(int(failed))
+	if failed:
+		await leave_world()
+		get_tree().quit(1)
+	else: main.quit_game()
 
 
 func _save(tag: String) -> void:
@@ -163,6 +165,40 @@ func _direct() -> void:
 	main._screen.advance(60)
 	await frames()
 	check(run.home.firewood == 3,"直接去做保持原效用")
+
+
+func _firewood() -> void:
+	Game.run = Fixture.heat_sample()
+	Game.refresh()
+	await frames(8)
+	var run := Game.run
+	var before := run.duplicate(true)
+	if not await _open_day(): return
+	var twig := button_named("agenda","firewood_plan","gather_twigs")
+	if not check(twig!=null and "半夜" in twig.text and "够一夜" in button_named("agenda","firewood_plan","pull_rafters").text,"能比较捡枝与拆椽"): return
+	await _save("06-heat")
+	await click(twig)
+	if not check("柴 0 → 1 捆" in labels(main._modals.agenda) and "仅半夜" in labels(main._modals.agenda),"捡一捆不承诺够整夜"): return
+	await click(button_named("agenda","queue_remove","chore/gather_twigs"))
+	await click(button_named("agenda","firewood_plan","chop_wood"))
+	var panel := main._modals.agenda.find_child("DayQueue",true,false) as Control
+	if not check("柴 0 → 3 捆" in labels(panel) and "用刚拆下的木料" in labels(panel) and before==run,"拆劈一并预览，不提前领用"): return
+	await _save("07-split")
+	await click(button_named("agenda","queue_remove","chore/strip_planks"))
+	if not check(button_named("agenda","queue_start","true").disabled and "缺木料" in labels(panel),"撤掉前置时不能开工"): return
+	await key(KEY_ESCAPE)
+	if not check(before==run and not main._screen._day_queue.active(),"合上不改变库存和时辰"): return
+	if not await _open_day(): return
+	await click(button_named("agenda","firewood_plan","chop_wood"))
+	await click(button_named("agenda","queue_start","true"))
+	if not await at_job("chore","bed"): return
+	if not check(run.busy.data.id=="strip_planks" and not run.home.has("wood"),"先到床边"): return
+	main._screen.advance(120)
+	if not await at_job("chore","bench"): return
+	if not check(run.busy.data.id=="chop_wood" and not run.home.has("wood") and not run.home.has("firewood"),"劈柴才扣下木料"): return
+	main._screen.advance(60)
+	await frames()
+	check(run.home.firewood==3 and run.t==before.t+180 and not main._screen._day_queue.active(),"两件都办完才有三捆柴")
 
 
 func _portions() -> void:

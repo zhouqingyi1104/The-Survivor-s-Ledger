@@ -74,6 +74,38 @@ static func stock(run: Dictionary) -> Dictionary:
 		"hungry":meals == 0 or State.attr(run,"food") < 40,"wave":Agenda.wave_tonight(run)}
 
 
+## 从今日已有工序挑出可办的几种生火办法。只预演，不选中，不预支物资。
+## 够一夜时先看不费木料的，再看节约时间的。凑不齐两捆也可先烧半夜。
+static func firewood_options(run: Dictionary) -> Array:
+	if not heat_short(run) or Post.day_minute(run)>=Post.DUSK_AT or Post.is_busy(run) or danger(run)!="": return []
+	var ids := {}
+	for it in run.get("agenda",{}).get("items",[]):
+		if it.kind=="chore" and not it.get("done",false): ids[it.id] = true
+	var have := Inv.count(run.home,"firewood")
+	var split := Inv.count(run.home,"wood")==0
+	var choices := []
+	for id in ["gather_twigs","pull_rafters","chop_wood"]:
+		if not ids.has(id): continue
+		var keys := ["chore/"+id]
+		if id=="chop_wood" and split:
+			if not ids.has("strip_planks"): continue
+			keys.push_front("chore/strip_planks")
+		var draft := plan(run,keys)
+		if draft.reason!="": continue
+		var after := Inv.count(draft.trial.home,"firewood")
+		if after<=have: continue
+		var name: String = draft.items.back().name
+		if keys.size()==2: name = "拆床板再劈柴"
+		elif id=="chop_wood": name = "劈柴（木料 1）"
+		var choice := {"id":id,"keys":keys,"name":name,"after":after,"minutes":draft.minutes,"full":not heat_short(draft.trial)}
+		choices.append(choice)
+	choices.sort_custom(func(a,b):
+		if a.full!=b.full: return a.full
+		if (a.id=="chop_wood")!=(b.id=="chop_wood"): return b.id=="chop_wood"
+		return a.minutes<b.minutes)
+	return choices
+
+
 static func concerns(run: Dictionary, goods: Dictionary) -> Array:
 	var issues := []
 	for promise in Brief.expiring_promises(run,int(run.pday)*Post.DAY):

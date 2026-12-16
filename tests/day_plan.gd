@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_sequence()
 	_costs()
 	_cold_days()
+	_firewood()
 	_water()
 	_quick()
 	_days()
@@ -183,6 +184,56 @@ func _cold_days() -> void:
 			check(not exhausted.agenda.items.any(func(it):return it.id in ["strip_planks","chop_wood"]),"旧床板拆完不能再接")
 			plans+=1
 	check(pairs>0 and warm>0 and plans==1,"真实单子有冷暖日和拆劈组合 "+str([pairs,warm,plans]))
+
+
+static func heat_sample() -> Dictionary:
+	var run := sample()
+	run.home = {"water":4,"flatbread":3}
+	for id in ["gather_twigs","pull_rafters"]:
+		run.agenda.items.append({"id":id,"kind":"chore","done":false})
+	return run
+
+
+func _firewood() -> void:
+	var run := heat_sample()
+	var before := run.duplicate(true)
+	var rows := Plan.firewood_options(run)
+	check(run==before and rows.map(func(c):return c.id)==["pull_rafters","chop_wood","gather_twigs"],"够烧一夜优先，一捆也能生火 "+str(rows))
+	if rows.size()!=3: return
+	check(rows[1].keys==["chore/strip_planks","chore/chop_wood"] and rows[1].minutes==180 and rows[1].after==3,"缺木料时先拆后劈")
+	for row in rows:
+		var trial := run.duplicate(true)
+		for step in Plan.plan(trial,row.keys).items:
+			check(Work.begin(trial,step,Post.DUSK_AT)=="" and Post.advance(trial,step.minutes)=="","用正常差事完成 "+step.key)
+		check(Inv.count(trial.home,"firewood")==row.after,"柴与预演一致")
+		check(Post.advance(trial,Post.HEAT_AT-Post.day_minute(trial))=="" and trial.heated and trial.heat_weak!=row.full,"20:00 按当时库存生火")
+	run.home.wood=1
+	rows = Plan.firewood_options(run)
+	check(rows.size()==3 and rows[1].keys==["chore/chop_wood"] and rows[1].minutes==60 and "木料 1" in rows[1].name,"木料足时只需一件")
+	run.home.firewood=1
+	rows = Plan.firewood_options(run)
+	check(rows.size()==3 and rows[0].id=="gather_twigs" and rows[0].full,"已有一捆优先捡枯枝")
+	run.t=Post.DUSK_AT-89
+	rows = Plan.firewood_options(run)
+	check(rows.size()==1 and rows[0].id=="chop_wood","临近黄昏只留来得及的")
+	run.t+=30
+	check(Plan.firewood_options(run).is_empty(),"赶不及就不推荐")
+	for change in ["hurt","bench","bed","spent","fuel","stale","time","generator"]:
+		var copy := before.duplicate(true)
+		match change:
+			"hurt": copy.attrs.hp = 20
+			"bench","bed": copy.broken.append(change)
+			"spent": copy.agenda.used.strip_planks=2
+			"fuel": copy.home.charcoal=1
+			"stale": copy.agenda.day=0
+			"time": copy.t=Post.HEAT_AT
+			"generator":
+				copy.home.diesel=1
+				copy.facilities.append("generator")
+		var options := Plan.firewood_options(copy)
+		if change in ["bench","bed","spent"]:
+			check(options.size()==2 and not options.any(func(c):return c.id=="chop_wood"),"工位或用料不足就撤下拆劈 "+change)
+		else: check(options.is_empty(),"无需或无法安排生火 "+change)
 
 
 func _water() -> void:

@@ -145,12 +145,26 @@ static func _select(chosen: Control, state: Dictionary, buttons: Dictionary, key
 	else: tasks.append(key)
 	var err: String = Plan.plan(Game.run,tasks).reason if not tasks.is_empty() else ""
 	if removing or err == "": state.tasks = tasks
+	_redraw(chosen,state,buttons,err)
+	if buttons.has(key): buttons[key].add.grab_focus()
+
+
+static func _draft_fire(chosen: Control, state: Dictionary, buttons: Dictionary, keys: Array) -> void:
+	if not state.tasks.is_empty(): return
+	if not keys.all(func(key):return buttons.has(key)): return
+	var err: String = Plan.plan(Game.run,keys).reason
+	if err=="": state.tasks = keys.duplicate()
+	_redraw(chosen,state,buttons,err)
+	var go := chosen.find_child("QueueStart",true,false)
+	if go and not go.disabled: go.grab_focus()
+
+
+static func _redraw(chosen: Control, state: Dictionary, buttons: Dictionary, err: String) -> void:
 	var was_dark := UI.dark
 	UI.use_dark(true)
 	UI.clear(chosen)
 	_show(chosen,state,buttons,err)
 	UI.use_dark(was_dark)
-	if buttons.has(key): buttons[key].add.grab_focus()
 
 
 static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error := "") -> void:
@@ -171,10 +185,19 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 	if tasks.is_empty():
 		chosen.add_child(UI.para("给白天留个顺序。按「排入」挑活，走到工位才花料。",17))
 		chosen.add_child(UI.sep())
-		var notes := Plan.concerns(Game.run,Plan.stock(Game.run))
-		for note in notes.slice(2,5): chosen.add_child(UI.para("· "+note,16,UI.GOLD))
-		if notes.size() <= 2:
-			chosen.add_child(UI.para("可以先打水再浇地，也能先拆旧床板，再把木料劈成柴。",16,UI.JADE))
+		var options := Plan.firewood_options(Game.run)
+		if not options.is_empty():
+			chosen.add_child(UI.para("今晚生火　·　点选试排，不开工",16,UI.GOLD))
+			for choice in options:
+				var label := "%s　%d 分　%s"%[choice.name,choice.minutes,"够一夜" if choice.full else "仅半夜"]
+				var offer := _small(label,_draft_fire.bind(chosen,state,buttons,choice.keys))
+				offer.set_meta("firewood_plan",choice.id)
+				chosen.add_child(offer)
+		else:
+			var notes := Plan.concerns(Game.run,Plan.stock(Game.run))
+			for note in notes.slice(2,5): chosen.add_child(UI.para("· "+note,16,UI.GOLD))
+			if notes.size() <= 2:
+				chosen.add_child(UI.para("可以先打水再浇地。看看前一件办完，能给下一件备什么。",16,UI.JADE))
 		_gap(chosen)
 		if error != "": chosen.add_child(UI.para(error,16,UI.CINNABAR))
 		chosen.add_child(UI.para("18:00 前办完。遇事、改道、打开面板或读档就撤掉后续，手里的活照常做。",15))
@@ -191,7 +214,13 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 	chosen.add_child(UI.sep())
 	if plan.reason == "":
 		var cost := "不用物资" if plan.cost.is_empty() else "共用 "+Data.describe_items(plan.cost)
+		if tasks==["chore/strip_planks","chore/chop_wood"]: cost = "用刚拆下的木料 1，家底不另扣"
 		chosen.add_child(UI.para(cost,16,UI.JADE))
+		var before := Plan.stock(Game.run)
+		var after := Plan.stock(plan.trial)
+		if before.wood!=after.wood and (before.cold or after.cold):
+			var warmth := "够一夜" if not after.cold else ("仅半夜" if after.wood==1 else "不够生火")
+			chosen.add_child(UI.para("柴 %d → %d 捆　·　%s"%[before.wood,after.wood,warmth],16,UI.CINNABAR if after.cold else UI.JADE))
 		chosen.add_child(UI.para("约 %02d:%02d 完工　·　余精力约 %d" % [plan.finish / 60,plan.finish % 60,plan.energy_left],16,UI.GOLD))
 		chosen.add_child(UI.para("未计走路。18:00 前赶不及、改道、遇事或身体告急就撤掉后续。",15))
 	else:
@@ -199,6 +228,7 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 	_gap(chosen)
 	if error != "" and error != plan.reason: chosen.add_child(UI.para(error,15,UI.CINNABAR))
 	var go := UI.seal_button("按顺序办 %d 件" % tasks.size(),_start.bind(plan.get("items",[])),plan.reason != "")
+	go.name = "QueueStart"
 	go.set_meta("queue_start",true)
 	chosen.add_child(go)
 
