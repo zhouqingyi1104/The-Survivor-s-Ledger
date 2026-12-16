@@ -754,15 +754,33 @@ static func guard(run: Dictionary) -> bool:
 	return NightFight.guard(run.fight)
 
 
-## 场上清干净了（或者天亮）：结算这一场的伤和尸毒。
+## 实战引擎报累计受伤数。每次只把新增的那一段写进气血与死因账本。
+## 新卷中途读回后记得已经扣过多少，旧卷累计未扣的部分仍能在收场时一次交清。
+static func fight_damage(run: Dictionary, total := -1) -> int:
+	var fight: Dictionary = run.get("fight",{})
+	if fight.is_empty(): return 0
+	total = maxi(total,int(fight.get("hp_loss",0)))
+	var delta := total - int(fight.get("hp_accounted",0))
+	if delta<=0: return 0
+	var before := State.attr(run,"hp")
+	State.hurt(run,float(delta),"bite")
+	var damage := before-State.attr(run,"hp")
+	fight.hp_accounted = total
+	fight.hp_spent = int(fight.get("hp_spent",0))+damage
+	if State.attr(run,"hp")<=0: fight.done = true
+	return damage
+
+
+## 清场也收尾旧档尚未记入的伤。只报实际损失，避免残血时数字超过气血。
 static func end_fight(run: Dictionary, sum: Dictionary) -> void:
 	if run.fight.is_empty():
 		return
+	fight_damage(run,int(sum.get("hp_loss",0)))
+	sum = sum.duplicate()
+	sum.hp_loss = int(run.fight.get("hp_spent",0))
 	var in_wave := NightTally.finish_gate(run,sum)
 	run.fight = {}
 	var kills := int(sum.get("kills", 0))
-	if int(sum.get("hp_loss", 0)) > 0:
-		State.hurt(run, float(sum.hp_loss), "bite")
 	if bool(sum.get("plague", false)) and not run.plague:
 		run.plague = true
 	if kills > 0:
@@ -1469,7 +1487,7 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 static func rest_block(run: Dictionary, at_attic_bed := false) -> String:
 	if not _at_bed(run, at_attic_bed):
 		return "先回院里的床榻歇息。"
-	if at_attic_bed and (in_night(run) or not run.get("fight", {}).is_empty()):
+	if not run.get("fight", {}).is_empty() or (at_attic_bed and in_night(run)):
 		return "夜袭还没结束。"
 	return can_act(run, 0)
 
@@ -1490,7 +1508,7 @@ static func sleep(run: Dictionary, at_attic_bed := false) -> String:
 	var err := can_act(run, 0)
 	if err != "":
 		return err
-	if in_night(run) or (at_attic_bed and not run.get("fight", {}).is_empty()):
+	if in_night(run) or not run.get("fight", {}).is_empty():
 		return "尸潮还在街上，这时候躺下就再也起不来了。"
 	if not is_night(run) and State.attr(run, "energy") >= 30:
 		return "天还亮着，睡不着。（可以小憩）"

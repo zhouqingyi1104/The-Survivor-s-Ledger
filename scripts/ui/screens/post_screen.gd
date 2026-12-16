@@ -290,6 +290,7 @@ func _process(delta: float) -> void:
 	if not ui_blocked and not fight_paused:
 		_tick_impact(delta)
 		_step_fight(run, delta)
+		if not is_inside_tree() or run.phase!="post": return
 		# 院门口打着的时候，时辰先不走，免得下一轮叠上来
 		if run.fight.is_empty():
 			_tick_time(delta)
@@ -501,6 +502,7 @@ func _step_fight(run: Dictionary, delta: float) -> void:
 				Sfx.play("creak", -5.0)
 			"wreck":
 				_raid_contact(run, e[1], int(e[2]))
+	Post.fight_damage(run)
 	world.show_fight(run.fight)
 	if bool(run.fight.get("done", false)):
 		_ending_fight = true
@@ -1532,10 +1534,12 @@ func _defense_card(run: Dictionary) -> Control:
 	var wave := Defense.wave_for_run(run, int(run.pday))
 	var tonight := not wave.is_empty() and int(run.wave_day) != int(run.pday)
 	var heading := UI.hbox(6)
-	heading.add_child(Hud.title("今夜尸潮" if tonight else "预兆",19,Hud.RED if tonight else Hud.GOLD))
+	var fighting: bool = not run.fight.is_empty()
+	var heading_text := "院门接战" if fighting else ("今夜尸潮" if tonight else "预兆")
+	heading.add_child(Hud.title(heading_text,19,Hud.RED if tonight or fighting else Hud.GOLD))
 	heading.add_child(UI.spacer())
 	var when := NightPreview.target(run)
-	if when > 0 and not Post.is_busy(run):
+	if when > 0 and not Post.is_busy(run) and not fighting:
 		var outlook := NightPreview.forecast(run,when,"gate")
 		var preview := Hud.button("推演 · " + NightPreview.warning(outlook),preload("res://scripts/ui/dialogs/night_preview.gd").open,false,
 			"按稳守试算三轮。点开能换亲守位置、试排准备，确认前不耗时、不扣料。",13)
@@ -1543,7 +1547,10 @@ func _defense_card(run: Dictionary) -> Control:
 		heading.add_child(preview)
 		_live["preview_night"] = preview
 	f.add_child(heading)
-	if tonight:
+	if fighting:
+		_live["fight_health"] = Hud.text("",14,Hud.TEXT)
+		f.add_child(_live.fight_health)
+	elif tonight:
 		var mods := Defense.mod_names(wave)
 		f.add_child(Hud.text("亥时 22:00 来袭" + ("（%s）" % mods if mods != "" else ""), 14, Hud.TEXT))
 		var cd := Hud.text("", 14, Hud.RED, true)
@@ -1552,7 +1559,9 @@ func _defense_card(run: Dictionary) -> Control:
 	else:
 		var next := when if when > 0 else Defense.next_wave_day(run)
 		f.add_child(Hud.text("下一波尸潮：第 %d 夜" % next if next > 0 else "近日无尸潮", 14, Hud.SUB))
-	f.add_child(Hud.text("门 %d/%d · 窗 %d/%d · 墙 %d/%d" % [run.door.cur, run.door.max, run.window.cur, run.window.max, run.wall.cur, run.wall.max], 13, Hud.SUB))
+	var durability := Hud.text(_durability_text(run),13,Hud.SUB)
+	f.add_child(durability)
+	if fighting: _live["fight_durability"] = durability
 	var window_entry := Hud.button("去看破窗", _window_panel, false, "", 14)
 	window_entry.name = "WindowWatchEntry"
 	f.add_child(window_entry)
@@ -1725,7 +1734,7 @@ func _right_bottom(run: Dictionary) -> void:
 ## 常用行为：按眼下最缺什么推荐（对应原版 SmartRecommend）。[文字, 回调, 是否不占时间]
 func _quick_actions(run: Dictionary) -> Array:
 	var q := []
-	if Floors.current(run) == "guest_zhou":
+	if not run.fight.is_empty() or Floors.current(run) == "guest_zhou":
 		return q
 	for id in DayPlan.quick_items(run):
 		var verb := "喝 " if id=="water" else ("服 " if id=="plague_powder" else "吃 ")
@@ -1737,7 +1746,7 @@ func _quick_actions(run: Dictionary) -> Array:
 	if Floors.current(run) == "courtyard":
 		if Post.water_block(run) == "" and not Post.is_night(run):
 			q.append(["打水", func(): perform("well", "打水"), false])
-		if Post.is_night(run) and not run.sleeping:
+		if Post.is_night(run) and not run.sleeping and not Post.in_night(run):
 			q.append(["就寝", func(): perform("bed", "就寝"), false])
 		elif State.attr(run, "energy") < 30:
 			q.append(["小憩", func(): perform("bed", "小憩"), false])
@@ -1746,6 +1755,10 @@ func _quick_actions(run: Dictionary) -> Array:
 
 ## 即使只走了时钟、没有重画整幅院景，饥渴或天黑时快捷动作也要跟得上。
 func _update_quick(run: Dictionary) -> void:
+	if not run.fight.is_empty():
+		_live.quick.visible = false
+		return
+	_live.quick.visible = true
 	var flags := [State.attr(run,"food"),State.attr(run,"water"),State.attr(run,"energy") < 30,
 		State.attr(run,"energy") < 2,Post.is_night(run),run.plague,Post.is_busy(run),run.sleeping,
 		run.home.hash(),Floors.current(run),Post.can_act(run,0)]
@@ -1991,11 +2004,18 @@ func _center_bottom(run: Dictionary) -> void:
 	Hud.pin(v, Control.PRESET_CENTER_BOTTOM, 16)
 
 
+func _durability_text(run: Dictionary) -> String:
+	return "门 %d/%d · 窗 %d/%d · 墙 %d/%d" % [run.door.cur,run.door.max,run.window.cur,run.window.max,run.wall.cur,run.wall.max]
+
+
 func _update_fight_hint(fight: Dictionary) -> void:
 	if fight.is_empty(): return
 	var inside := NightFight.inside_count(fight)
 	var outside := NightFight.alive(fight) - inside
-	_live.fight_count.text = "院门%s · 门外 %d 只 · 进院 %d 只 · 左键挥刀" % [_gate_status(Game.run), outside, inside]
+	var damage := int(fight.get("hp_spent",0))
+	_live.fight_health.text = "本场气血 -%d · 已击退 %d 只" % [damage,int(fight.kills)] if damage>0 else "尚未受伤 · 已击退 %d 只"%int(fight.kills)
+	_live.fight_durability.text = _durability_text(Game.run)
+	_live.fight_count.text = "门外 %d · 院内 %d　%s / 左键挥刀" % [outside,inside,_live.journal_key]
 	var status := "（就绪）"
 	var tint := Hud.GOLD
 	if NightFight.block_window(fight) > 0:

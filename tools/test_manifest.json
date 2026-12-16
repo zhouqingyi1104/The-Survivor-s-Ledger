@@ -3,6 +3,24 @@
   "engine_version": "4.7.2",
   "cases": [
     {
+      "id": "fight_health",
+      "entry": "tests/fight_health.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[fight_health\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "fight_health_ui",
+      "entry": "tests/fight_health_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 340,
+      "success_regex": "(?m)^\\[fight_health_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_tally",
       "entry": "tests/night_tally.gd",
       "kind": "script",

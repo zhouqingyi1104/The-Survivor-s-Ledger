@@ -45,6 +45,16 @@ func set_keys(pause_key: String, wait_key: String) -> void:
 
 func refresh(run: Dictionary, locked: bool) -> void:
 	_blocked = locked
+	if not run.get("fight",{}).is_empty():
+		_minute = -1
+		wait.text = "等一刻"
+		wait.disabled = true
+		wait.tooltip_text = "接战时不能等候，收场后可用。\n快捷键 %s。"%_wait_key
+		_open.visible = false
+		_clock.visible = false
+		status.text = "接战暂停 · 按 %s 继续"%_pause_key if Game.speed==0 else "正在接战 · 时辰暂缓"
+		status.tooltip_text = status.text
+		return
 	if _minute!=int(run.t) or _speed!=Game.speed or not is_same(run.busy,_busy) or run.sleeping!=_sleep:
 		_minute = int(run.t)
 		_speed = Game.speed
