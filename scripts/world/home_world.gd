@@ -13,6 +13,7 @@ const SkyKit = preload("res://scripts/world/sky.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
+const Hound = preload("res://scripts/core/hound_book.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Home = preload("res://scripts/core/home.gd")
 const Expansion = preload("res://scripts/core/home_expansion.gd")
@@ -575,6 +576,9 @@ func spot_info(id: String) -> Dictionary:
 	if _floor != "courtyard":
 		return FloorWorld.info(_floor, id, _floor_rooms[_floor])
 	match id:
+		"hound":
+			if not spot_nodes.has(id): return {}
+			return {"name":"阿黄", "stand":HOUND_POS+Vector3(-0.74,0,-0.32), "focus":HOUND_POS+Vector3.UP*0.45, "tag":HOUND_POS+Vector3.UP*1.1}
 		"case_work":
 			return {"name": "院中合办", "stand": CASE_STAND, "tag": CASE_TABLE + Vector3.UP}
 		ChronicleVisitor.SPOT:
@@ -993,8 +997,30 @@ func _rebuild_devices(run: Dictionary) -> void:
 					Props.device(_dynamic.devices, id, Vector3(0, 0, z), k)
 
 
+const HOUND_POS := Vector3(1.16, 0, 2.46)
+
+
+## 与门外来客一样，只响应点选，不参与烘焙，也不挡夜里进出的路。
+func _hound_spot(dog: Node3D) -> void:
+	var hit:=Area3D.new()
+	hit.collision_layer=2
+	hit.collision_mask=0
+	hit.monitoring=false
+	hit.monitorable=false
+	hit.set_meta("spot","hound")
+	dog.add_child(hit)
+	var collider:=CollisionShape3D.new()
+	var shape:=BoxShape3D.new()
+	shape.size=Vector3(0.67,0.95,1.08)
+	collider.shape=shape
+	collider.position.y=0.475
+	hit.add_child(collider)
+	spot_nodes["hound"]=dog
+
+
 func _rebuild_extras(run: Dictionary) -> void:
 	K.clear(_dynamic.extras)
+	spot_nodes.erase("hound")
 	spot_nodes.erase("floor_cellar")
 	spot_nodes.erase("floor_attic")
 	var facs: Array = run.get("facilities", [])
@@ -1025,7 +1051,9 @@ func _rebuild_extras(run: Dictionary) -> void:
 			K.box(latch, Vector3(0.080, 0.162, 0.154), iron, Vector3(x, 0, 0))
 		HomeHouse.finish_joinery(latch)
 	if State.flag(run, "dog"):
-		Props.dog(_dynamic.extras, Vector3(1.4, 0, 5.4))
+		var at_home:=Hound.visible(run) and Hound.owned(run)
+		var dog:=Props.dog(_dynamic.extras,HOUND_POS if at_home else Vector3(1.4,0,5.4))
+		if at_home and not Post.in_night(run): _hound_spot(dog)
 
 
 ## 菜畦的碰撞只罩住画出来的那几排。做成 1 米高：既挡人，导航也不会把它的顶面当成能走上去的台子。
@@ -1447,7 +1475,7 @@ func nearest_spot(pos: Vector3, radius := 1.8) -> String:
 		if d < best_d:
 			best = id
 			best_d = d
-	for id in ["floor_cellar", "floor_attic", ChronicleVisitor.SPOT]:
+	for id in ["floor_cellar", "floor_attic", ChronicleVisitor.SPOT, "hound"]:
 		if spot_nodes.has(id):
 			var p: Vector3 = spot_info(id).stand
 			var d := Vector2(pos.x - p.x, pos.z - p.z).length()
@@ -1471,7 +1499,7 @@ func nearest_spot(pos: Vector3, radius := 1.8) -> String:
 func pick(cam: Camera3D, screen_pos: Vector2) -> Dictionary:
 	var from := cam.project_ray_origin(screen_pos)
 	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(screen_pos) * 200.0)
-	q.collide_with_areas = _floor == "courtyard" and spot_nodes.has(ChronicleVisitor.SPOT)
+	q.collide_with_areas = _floor == "courtyard" and (spot_nodes.has(ChronicleVisitor.SPOT) or spot_nodes.has("hound"))
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit.is_empty():
 		return {}

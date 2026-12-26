@@ -14,6 +14,7 @@ static func block(r: Dictionary, energy := 0) -> String:
 	if not Book.visible(r) or not Book.valid_saved(r): return "这一卷还没有阿黄的消息。"
 	var why:=Post.can_act(r,energy)
 	if why!="": return why
+	if float(r.attrs.energy)<energy: return "还不到 %d 点精力，先歇一会儿。"%energy
 	if Post.Floors.current(r)!="courtyard": return "先回自家院里。"
 	if Post.in_night(r) or not r.fight.is_empty(): return "等街上的脚步声远了再找。"
 	if Post.day_minute(r)>=Post.DUSK_AT: return "天暗了，明早还能接着找。"
@@ -49,18 +50,16 @@ static func quote(r: Dictionary) -> Dictionary:
 	return {"index":i,"day":r.pday,"seed":r.seed,"steps":steps}
 
 
-static func check(r: Dictionary,ticket: Dictionary) -> String:
+static func check(r: Dictionary,ticket: Dictionary,effort:=0) -> String:
 	if ticket.is_empty() or ticket!=quote(r): return CHANGED
-	return block(r)
+	return block(r,effort)
 
 
 static func sniff(r: Dictionary,ticket: Dictionary,corner: int) -> String:
-	var why:=check(r,ticket)
+	var why:=check(r,ticket,ENERGY)
 	if why!="": return why
 	var trail:=Trail.new(ticket.index,r.seed)
 	if not trail.legal(ticket.steps,corner): return "阿黄已经告诉过你了。"
-	why=Post.can_act(r,ENERGY)
-	if why!="": return why
 	var rows: Array=r.hundred_days.get_or_add(Book.KEY,[])
 	if rows.size()==ticket.index:
 		rows.append({"steps":[],"choice":"","day":r.pday})

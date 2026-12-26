@@ -25,6 +25,7 @@ const DayQueue = preload("res://scripts/ui/day_queue.gd")
 const ArrivalNotes = preload("res://scripts/ui/arrival_notes.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
+const HoundDialog = preload("res://scripts/ui/dialogs/hound.gd")
 const Player = preload("res://scripts/world/player.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
 const WaveShow = preload("res://scripts/world/wave_show.gd")
@@ -1052,6 +1053,9 @@ func _confirm_skip_watch(label: String, proceed: Callable) -> void:
 func actions_for(id: String) -> Array:
 	var run: Dictionary = Game.run
 	var can := Post.can_act(run)
+	if id=="hound":
+		var visit:=HoundDialog.action(run,self)
+		return [visit] if not visit.is_empty() and HoundDialog.Book.owned(run) else []
 	if id == "floor_cellar":
 		return [["进入地窖", func(): _change_floor("cellar"), Post.floor_block(run, "cellar")]]
 	if id == "floor_attic":
@@ -1152,6 +1156,8 @@ func actions_for(id: String) -> Array:
 				list.append(["出门搜寻…", Dialogs.explore_pick, out])
 			if Post.Patrol.enabled(run):
 				list.append(["雾巷引路 · 提灯接人…", Dialogs.fog_patrol, can])
+			var visit:=HoundDialog.action(run,self)
+			if not visit.is_empty(): list.append(visit)
 			if Post.Found.enabled(run):
 				list.append(["旧街归物 · 看告示…", Dialogs.found_goods, can])
 			var letter_stage := Mainline.Lane.status(run.get("mainline", {}), int(run.t))
@@ -1474,6 +1480,11 @@ func _update_tags() -> void:
 				_show_tag("hover", info.tag + Vector3(0, 0.45, 0), info.name)
 				used["hover"] = true
 		var visitor: Dictionary = world.spot_info("chronicle_visitor")
+		if _hover!="hound" and world.spot_nodes.has("hound") and HoundDialog.Book.open(run) and not Post.is_night(run):
+			var dog: Dictionary=world.spot_info("hound")
+			if not dog.is_empty():
+				_show_tag("hound",dog.tag,"阿黄 · 寻物")
+				used["hound"]=true
 		if not visitor.is_empty():
 			_show_tag("chronicle_visitor", visitor.tag, visitor.name, -1.0, Hud.GOLD)
 			used["chronicle_visitor"] = true

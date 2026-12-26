@@ -156,6 +156,15 @@
       "success_regex": "(?m)^\\[apprentice\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "hound_ui",
+      "entry": "tests/hound_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 410,
+      "success_regex": "(?m)^\\[hound_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "apprentice_ui",
       "entry": "tests/apprentice_ui.tscn",
       "kind": "scene",

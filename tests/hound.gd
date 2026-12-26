@@ -143,7 +143,7 @@ func _bounds() -> void:
 	var corner: int=trail.view([]).left[0]
 	var earlier:=r.duplicate(true)
 	check(Job.settle(r,offer,"home")!="" and r==earlier,"未找到不能领")
-	for change in ["next","hour","sick","poor","missing","kitchen","door","bad","sealed","owner","wrong"]:
+	for change in ["next","hour","sick","poor","almost","missing","kitchen","door","bad","sealed","owner","wrong"]:
 		var t:=r.duplicate(true)
 		var q:=offer.duplicate(true)
 		match change:
@@ -151,6 +151,7 @@ func _bounds() -> void:
 			"hour": t.t=(t.pday-1)*Post.DAY+Post.DUSK_AT
 			"sick": t.pending_event="foul_well"
 			"poor": t.attrs.energy=1
+			"almost": t.attrs.energy=1.999
 			"missing": t.flags.erase("dog")
 			"kitchen": t.busy={"kind":"cook","label":"煮粥"}
 			"door": t.fight={"round":1}
