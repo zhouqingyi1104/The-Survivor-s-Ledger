@@ -12,6 +12,8 @@ func _initialize() -> void:
 		for method in Light.METHODS:
 			_play(row,method,Path.new(row.rows).solution())
 			if failures: break
+			_last_gate(row,method)
+			if failures: break
 		if failures: break
 	if failures==0:
 		_play(Light.page(26),"fire",0)
@@ -178,6 +180,66 @@ func _play(row: Dictionary, how: String, mask: int) -> void:
 		Post.begin_day(run)
 		run = _reload(run,label+" 次日")
 		check(Light.tally(run).houses==n,"跨天仍能翻到")
+
+
+func _last_gate(row: Dictionary, how: String) -> void:
+	var day: int = row.day
+	var r := evening(day)
+	var board := Path.new(row.rows)
+	check(Post.advance(r,1)=="plan" and Light.commit(r,day,board.solution(),how,Light.price(r.home,how,3))=="","实付三户 "+str(day))
+	check(Post.choose_policy(r,"manual")=="","手动守到末轮")
+	for i in 3:
+		if i==2: r.door_open = true
+		var stop := Post.advance(r,Defense.round_minute(i)-Post.day_minute(r))
+		check(stop==("wave" if i==0 else "wave_round"),"按时到了第%d轮"%(i+1))
+		var rep := Post.resolve_wave(r) if i==0 else Post.nod_round(r)
+		check(rep.get("arrival")==row.arrivals[i],"逐轮看见来人")
+	if not r.fight.has("wave_round"):
+		check(false,"末轮开门仍须打完 "+str(day))
+		return
+	var label := "%d 夜 · %s"%[day,how]
+	check(r.fight.wave_round==2 and r.night.done and r.wave_report.is_empty(),"只算完了三面 "+label)
+	var frozen := r.duplicate(true)
+	check(Post.advance(r,60)=="blocked" and r==frozen,"门口未清不能跳时辰")
+	if day==26:
+		_gate_reject(r)
+	r = _reload(r,label+" 门口开打")
+	var old_hp := State.attr(r,"hp")
+	r.fight.hp_loss = 5
+	check(Post.fight_damage(r)==5,"先记一道伤")
+	r = _reload(r,label+" 受伤未清场")
+	check(State.attr(r,"hp")==old_hp-5 and Post.fight_damage(r)==0 and not Light.record(r,day).has("gain"),"受过的伤只记一次，尚未领回礼")
+	var result := Post.NightFight.finish(r.fight)
+	Post.end_fight(r,result)
+	if r.wave_report.is_empty():
+		check(false,"门口收场才有夜报")
+		return
+	check(r.wave_report.rounds[2].gate_fight.hp_loss==5 and r.wave_report.hp_loss==5,"战报只记实际掉血")
+	var gain: Dictionary = Light.record(r,day).gain
+	check(State.attr(r,"hp")==old_hp-5+(6 if how=="fire" else 0),"受伤后再收回礼")
+	check((gain.hp==6 if how=="fire" else gain.values().front()==18),"按三户给回礼")
+	r = _reload(r,label+" 门口收场")
+	var settled := r.duplicate(true)
+	Post.end_fight(r,result)
+	Light.settle(r,r.wave_report)
+	check(settled==r and r.waves_survived==1 and Light.tally(r).houses==3,"读回不重算、不重复收礼")
+
+
+func _gate_reject(good: Dictionary) -> void:
+	for patch in [{"fight":{}},{"fight":{"wave_round":2}},{"t":good.t+1},{"t":good.t-1}]:
+		_reject(good,good.merged(patch,true),"假末轮 "+str(patch))
+	for patch in [{"wave_round":1},{"total":null},{"total":7},{"foes":[true,true]},{"foes":[]}]:
+		var bad := good.duplicate(true)
+		bad.fight.merge(patch,true)
+		_reject(good,bad,"错误的交手 "+str(patch))
+	for patch in [{"gate_fight":{}},{"live_gate":0},{"live_gate":"2"},{"live_gate":1}]:
+		var bad := good.duplicate(true)
+		bad.night.reports[2].merge(patch,true)
+		_reject(good,bad,"错误的末轮 "+str(patch))
+	for patch in [{"wave":{}},{"round":2},{"rounds":4},{"done":false}]:
+		var bad := good.duplicate(true)
+		bad.night.merge(patch,true)
+		_reject(good,bad,"错误的夜次 "+str(patch))
 
 
 func _reject(good: Dictionary, damaged: Dictionary, reason: String) -> void:

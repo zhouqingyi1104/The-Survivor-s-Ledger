@@ -1,5 +1,7 @@
 extends "res://tests/first_nights_ui.gd"
-## 两场交手都由敌人从街外走近。只用空格、就寝热键、实际攻击键和窗口暂停，不修改敌人位置与战斗时间。
+## 三场交手都由敌人从街外走近。含第三轮接灯开门，合卷续写后再打。实战不修改敌人位置与战斗时间。
+const LampTest = preload("res://tests/night_lights.gd")
+var rejoined := false
 
 
 func _ready() -> void:
@@ -10,7 +12,9 @@ func _ready() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await frames(6)
-	await _contact(65)
+	await _last_round()
+	check(rejoined,"从封面读回第三轮门口交手后收接灯回礼")
+	if not failed: await _contact(65)
 	if not failed: await _contact(3)
 	check(completed==2,"受击后回应和致命受击各一场")
 	print("[fight_health_ui] %d checks, %d failures"%[checks,int(failed)])
@@ -18,6 +22,53 @@ func _ready() -> void:
 		await leave_world()
 		get_tree().quit(1)
 	else: main.quit_game()
+
+
+func _last_round() -> void:
+	var r := LampTest.evening(100)
+	var mask := LampTest.Path.new(LampTest.Light.page(100).rows).solution()
+	if not check(Post.advance(r,1)=="plan" and LampTest.Light.commit(r,100,mask,"fire",{"firewood":3})=="","第一百夜架灯"): return
+	if not check(Post.choose_policy(r,"manual")=="","亲自调度"): return
+	for i in 3:
+		if i==2: r.door_open = true
+		Post.advance(r,LampTest.Defense.round_minute(i)-Post.day_minute(r))
+		if i==0: Post.resolve_wave(r)
+		else: Post.nod_round(r)
+	if not check(r.fight.get("wave_round")==2 and r.night.done and r.fight.total==1 and r.wave_report.is_empty(),"门前还有一只，尚未回礼"): return
+	Game.save_path = "user://fight-continue.json"
+	Game.meta_path = "user://fight-continue-meta.json"
+	Game.memory_path = "user://fight-continue-memory.md"
+	Game.no_save = false
+	Game.run = r
+	Game.snapshots = {}
+	Game.save_game()
+	Game.run = {}
+	Game.go("title")
+	await frames(10)
+	if not check(Game.save_status().main and not Game.save_status().backup,"没有备份也能续写"): return
+	await click(_find_button(main._screen,"续写此录"))
+	await frames(8)
+	if not check(Game.screen=="post" and Game.speed==0 and Game.run.fight.get("wave_round")==2,"读回第三轮，仍暂停"): return
+	r = Game.run
+	if not check(main.modal_count()==0 and not LampTest.Light.record(r,100).has("gain"),"门口交手不提前出报"): return
+	await _save("contact-05-return")
+	var when: int = r.t
+	await key(KEY_SPACE)
+	for frame in 2500:
+		if r.fight.is_empty(): break
+		if frame%12==0:
+			key_event(KEY_J,true)
+			key_event(KEY_J,false)
+		await get_tree().physics_frame
+	await frames(10)
+	if not check(r.fight.is_empty() and r.t==when and main.has_modal("wave_report"),"门口收场才弹战报"): return
+	if not check(r.wave_report.rounds[2].gate_fight.kills==1 and LampTest.Light.record(r,100).gain.hp==6 and r.waves_survived==1,"接战斩一只，三户回礼一次"): return
+	if not check(Game.save_status().main and Game.save_status().backup,"交手中和交手后两份存档都能打开"): return
+	await _save("contact-06-reward")
+	Game.no_save = true
+	Game.go("title")
+	await frames(8)
+	rejoined = true
 
 
 func _contact(hp: int) -> void:

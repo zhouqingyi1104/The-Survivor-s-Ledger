@@ -35,6 +35,26 @@ static func _arrivals(reports, row: Dictionary, flags: int) -> bool:
 	return true
 
 
+## 末轮已分完三面，但门口还在交手。只有实战结束后才合战报、结算接灯。
+static func _last_gate(run: Dictionary, night: Dictionary) -> bool:
+	if not is_same(night.get("done"),true) or not Work.integer(night.get("rounds"),3,3): return false
+	if not night.get("wave") is Dictionary or not Work.integer(night.wave.get("day"),run.pday,run.pday): return false
+	if Post.day_minute(run)!=Light.Defense.round_minute(2): return false
+	var report: Dictionary = night.reports[2]
+	if report.has("gate_fight") or not Work.integer(report.get("live_gate"),1,2147483647): return false
+	if not report.get("surfaces") is Dictionary or not report.surfaces.get("gate") is Dictionary: return false
+	if not Work.integer(report.surfaces.gate.get("count"),report.live_gate,report.live_gate): return false
+	var fight = run.get("fight")
+	if not fight is Dictionary or not Work.integer(fight.get("wave_round"),2,2): return false
+	if not fight.has_all(["t","kills","hp_loss","contacts","bashes","wrecked","done","swing","block","block_cd","parries"]): return false
+	var n := mini(int(report.live_gate),Post.NightFight.MAX_LIVE)
+	if not Work.integer(fight.get("total"),n,n) or not fight.get("foes") is Array or fight.foes.size()!=n: return false
+	for foe in fight.foes:
+		if not foe is Dictionary or not foe.get("dead") is bool or not foe.get("inside") is bool: return false
+		if not foe.has_all(["x","z","hp","cd","target","chew"]): return false
+	return true
+
+
 static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
 	if not rec is Dictionary: return false
 	var board := Light.Path.new(row.rows)
@@ -62,7 +82,9 @@ static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
 	if night.is_empty(): return not Work.integer(run.get("wave_day"),row.day,row.day) and Post.day_minute(run)<=Post.WAVE_AT
 	if not Work.integer(run.get("wave_day"),row.day,row.day) or not _arrivals(night.get("reports"),row,flags): return false
 	var done: int = night.reports.size()
-	if done not in [1,2] or not Work.integer(night.get("round"),done,done): return false
+	if not Work.integer(night.get("round"),done,done): return false
+	if done==3: return _last_gate(run,night)
+	if done not in [1,2]: return false
 	return Post.day_minute(run)>=Light.Defense.round_minute(done-1) and Post.day_minute(run)<=Light.Defense.round_minute(done)
 
 
