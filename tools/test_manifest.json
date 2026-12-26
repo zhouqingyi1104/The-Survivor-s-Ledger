@@ -1020,6 +1020,15 @@
       "success_regex": "(?m)^\\[first_clear_pacing\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "fog_route",
+      "entry": "tests/fog_route.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[fog_route\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "fog_patrol",
       "entry": "tests/fog_patrol.gd",
       "kind": "script",
