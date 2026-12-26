@@ -18,6 +18,7 @@ const Past = preload("res://scripts/core/past_lives.gd")
 const Opening = preload("res://scripts/core/opening.gd")
 const Director = preload("res://scripts/core/director.gd")
 const SaveFile = preload("res://scripts/core/save_file.gd")
+const SavePages = preload("res://scripts/core/save_pages.gd")
 const SavePack = preload("res://scripts/core/save_pack.gd")
 const ResumeNote = preload("res://scripts/core/resume_note.gd")
 const Reading = preload("res://scripts/core/reading_room.gd")
@@ -30,7 +31,11 @@ const META_PATH := "user://meta.json"
 
 var run: Dictionary = {}
 var meta: Dictionary = {}
-var snapshots: Dictionary = {}
+var _save_pages := SavePages.new()
+var snapshots: Dictionary = {}:
+	set(value):
+		snapshots = value
+		_save_pages = SavePages.new()
 var screen := "title"
 var last_gain: Dictionary = {}
 ## 演示 / 截图模式：不读写玩家存档。
@@ -772,7 +777,7 @@ func save_game() -> void:
 	var data := {"run": run, "snapshots": snapshots}
 	var slip := ResumeNote.make(run,meta)
 	if not slip.is_empty(): data["resume_note"] = slip
-	var result := SaveFile.write_from_backup(save_path, data) if _recovering_backup else SaveFile.write(save_path, data)
+	var result := SaveFile.write_from_backup(save_path, data) if _recovering_backup else SaveFile.write_text(save_path, _save_pages.encode(data))
 	if not result.ok:
 		_warn_save_failed(result)
 	else:

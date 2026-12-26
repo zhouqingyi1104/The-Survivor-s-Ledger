@@ -68,6 +68,7 @@ func _ready() -> void:
 
 	# 5. 导入完该落在哪一页
 	check(Game.screen_for_run() == "post", "进行中的局应该回宅院：%s" % Game.screen_for_run())
+	_test_autosave()
 	Game.run.phase = "dead"
 	check(Game.screen_for_run() == "dead", "死局应该回残页")
 	Game.run.phase = "ending"
@@ -76,6 +77,30 @@ func _ready() -> void:
 	_cleanup()
 	print("[save_pack_io] %d 项检查，失败 %d 处" % [checks, failures])
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+func _test_autosave() -> void:
+	var path := Game.save_path
+	Game.snapshots = {}
+	var previous := FileAccess.get_file_as_string(path)
+	for day in range(5,13):
+		Game.run.pday = day
+		Game.Ledger.snapshot(Game.run,Game.snapshots)
+		for tick in [0,60,120]:
+			Game.run.t = tick
+			if tick==120:
+				Game.snapshots[str(day)].log.append("昨日\t改记\n%d"%day)
+			var data := {"run":Game.run,"snapshots":Game.snapshots}
+			var slip := Game.ResumeNote.make(Game.run,Game.meta)
+			if not slip.is_empty(): data.resume_note = slip
+			var expected := JSON.stringify(data,"\t")
+			Game.save_game()
+			check(FileAccess.get_file_as_string(path)==expected,"整点保存完整主卷")
+			check(FileAccess.get_file_as_string(path+SaveFile.BAK)==previous,"备份为上一份完整主卷")
+			previous = expected
+	check(Game._save_pages._pages.size()==Game.Ledger.SNAPSHOT_KEEP,"活跃卷缓存没有失效或越界")
+	Game.snapshots = {}
+	check(Game._save_pages._pages.is_empty(),"换卷释放旧页")
 
 
 func _test_cold_export() -> void:
