@@ -111,6 +111,24 @@
       "success_regex": "(?m)^\\[fight_health_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "well_trade",
+      "entry": "tests/well_trade.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 160,
+      "success_regex": "(?m)^\\[well_trade\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "well_trade_ui",
+      "entry": "tests/well_trade_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 350,
+      "success_regex": "(?m)^\\[well_trade_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "well_turns",
       "entry": "tests/well_turns.gd",
       "kind": "script",

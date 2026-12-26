@@ -26,6 +26,7 @@ const Garden = preload("res://scripts/core/garden.gd")
 const Harvest = preload("res://scripts/core/harvest.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
 const Spillway = preload("res://scripts/core/spillway.gd")
+const WellTrade = preload("res://scripts/core/well_trade.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Stove = preload("res://scripts/core/stove.gd")
@@ -808,6 +809,8 @@ static func begin_day(run: Dictionary) -> void:
 	trade_refresh(run)
 	if Well.garden_today(run):
 		Well.morning(run, water_yield(run), Crisis.well_block(run))
+	if not WellTrade.slip(run).is_empty():
+		WellTrade.morning(run,water_yield(run),Crisis.well_block(run))
 	Spillway.morning(run)
 	Agenda.build(run, agenda_offers(run))
 
@@ -1613,6 +1616,19 @@ static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
 	return plot.crop != "" and Garden.wet_minutes(run,plot)==0
 
 
+static func well_trade_block(run: Dictionary) -> String:
+	var err := can_act(run,0)
+	if err!="": return err
+	if not run.fight.is_empty() or in_night(run) or visiting(run): return "回到自家，等眼前的事忙完再留牌。"
+	return ""
+
+
+static func set_well_trade(run: Dictionary, before: Dictionary, fee: String, below: int, quota: int) -> String:
+	var err := well_trade_block(run)
+	if err!="": return err
+	return WellTrade.configure(run,before,fee,below,quota)
+
+
 static func set_spillway(run: Dictionary, keep: int, before: Dictionary) -> String:
 	var err := can_act(run,0)
 	if err!="": return err
@@ -2013,6 +2029,7 @@ static func water_block(run: Dictionary) -> String:
 	if err != "": return err
 	if run.well_used:
 		if "well_help" in run.today.actions: return "井班今早已代打过水。"
+		if WellTrade.KEY in run.today.actions: return "今早已经换工请人打过水了。"
 		return "今天已经打过水了。"
 	return ""
 

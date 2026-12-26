@@ -1099,6 +1099,9 @@ func actions_for(id: String) -> Array:
 			if not page.is_empty():
 				var label := "井边分水 · " + (str(page.title) if Post.Well.open(run) else "看水簿")
 				water.append([label, preload("res://scripts/ui/dialogs/well_turns.gd").open, Post.can_act(run,0)])
+			if Post.WellTrade.learned(run):
+				var trade := preload("res://scripts/ui/dialogs/well_trade.gd")
+				water.append([trade.caption(run),trade.open,Post.can_act(run,0)])
 			return water
 		"bed":
 			return _bed_actions(false)

@@ -33,6 +33,7 @@ static func _build(body: VBoxContainer) -> void:
 	var head := UI.hbox(8)
 	head.add_child(label("物资簿  ·  家中收藏",16,Color("#765044")))
 	head.add_child(UI.spacer())
+	preload("res://scripts/ui/dialogs/well_trade.gd").link(head,run)
 	preload("res://scripts/ui/dialogs/meal_schedule.gd").link(head,run)
 	ledger.add_child(head)
 	if run.get("phase")=="post" and Post.Mainline.Bundle.chosen(run)!="":
