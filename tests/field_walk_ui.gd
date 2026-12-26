@@ -26,6 +26,21 @@ func _tour() -> void:
 	var s = main._screen
 	var desk = s._guide
 	if not _fits(): return
+	check(Game.speed==0 and not main._timing_active(true),"郊外静候不计时")
+	await click(desk._picker)
+	check(desk.choosing() and main._timing_active(true) and not main._timing_active(false),"暂停挑选目的地也算前台游玩")
+	desk._picker.get_popup().hide()
+	await frames()
+	var stamp: int = Game.run.t
+	var moved := false
+	Input.action_press("move_left")
+	for tick in 10:
+		await get_tree().physics_frame
+		if s.player.is_moving_now() and not s.player.is_walking() and main._timing_active(true):
+			moved = true
+	Input.action_release("move_left")
+	for tick in 25: await get_tree().physics_frame
+	check(moved and Game.run.t==stamp and Game.speed==0 and not main._timing_active(true),"手动走路计时，松手站定停表，游戏时辰不变")
 	var origin: Vector3 = s.player.position
 	var before := Game.run.duplicate(true)
 	if not await _point(s): return

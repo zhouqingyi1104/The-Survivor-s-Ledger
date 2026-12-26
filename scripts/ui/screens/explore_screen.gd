@@ -96,6 +96,10 @@ func sync_world() -> void:
 		get_tree().create_timer(2.4).timeout.connect(finish)
 
 
+func playing_while_paused() -> bool:
+	return (is_instance_valid(_guide) and _guide.choosing()) or (is_instance_valid(player) and player.is_moving_now())
+
+
 func _process(delta: float) -> void:
 	if world == null or Game.run.explore.is_empty():
 		return

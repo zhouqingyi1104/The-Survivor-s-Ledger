@@ -254,6 +254,11 @@ func _change_floor(target: String) -> void:
 		world.sync(Game.run)
 
 
+func playing_while_paused() -> bool:
+	return is_instance_valid(_show) or (is_instance_valid(_menu) and _menu.visible) \
+		or (is_instance_valid(player) and player.is_moving_now())
+
+
 func _process(delta: float) -> void:
 	if Game._rewind_pending():
 		_day_queue.stop(self)

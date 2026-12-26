@@ -120,6 +120,7 @@ func _next_watch(panel := false) -> bool:
 		if not check(Post.day_minute(r)==target and Game.speed==0 and not main.has_modal("night"),"一次点按停在锣响，不另按等一刻"): return false
 	elif not await _advance_one(): return false
 	if not check(main._screen._show!=null,"下轮演出开始"): return false
+	check(Game.speed==0 and main._timing_active(true) and not main._timing_active(false),"暂停看夜战计入前台用时")
 	await click(main._screen.find_child("SkipNightShow",true,false))
 	await frames(8)
 	return check(main._screen._show==null and Game.speed==0,"看过下一轮，仍能停下来")

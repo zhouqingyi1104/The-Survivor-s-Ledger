@@ -56,12 +56,18 @@ func _making() -> void:
 	Game.run = r
 	Game.go("post")
 	await frames(12)
+	check(Game.speed==0 and not main._timing_active(true),"暂停待机不算游玩时间")
 	main._screen.perform("stove","生火做饭")
+	var moving_counted := false
 	for step in 720:
 		if main.has_modal("cook"): break
+		if Game.speed==0 and main._screen.player.is_moving_now() and main._timing_active(true) and not main._timing_active(false):
+			moving_counted = true
 		await get_tree().physics_frame
+	check(moving_counted,"暂停时确实在前台走去灶台，切到后台停表")
 	await frames()
 	if not check(main.has_modal("cook"),"走到灶台前"): return
+	check(main._timing_active(true) and not main._timing_active(false),"前台选菜计时")
 	await click(_find_button(main._modals.cook,"下锅"))
 	await frames()
 	if not check(r.busy.get("kind")=="cook" and r.home.rice==4 and r.t==90,"开工仍是 07:30"): return
@@ -85,6 +91,7 @@ func _making() -> void:
 	await _save("step-03-idle")
 	await key(KEY_SPACE)
 	if not check(Game.speed==1,"主动按空格才恢复"): return
+	check(main._timing_active(true) and not main._timing_active(false),"时辰恢复时只算前台")
 	await key(KEY_SPACE)
 	if not check(Game.speed==0,"还能再暂停"): return
 	completed += 1
@@ -109,6 +116,7 @@ func _promise() -> void:
 	var now: int = r.t
 	await key(KEY_Q)
 	if not check(r.t==now and main.has_modal("wait_promises") and Game.speed==0,"答复前不跳债期"): return
+	check(main._timing_active(true) and not main._timing_active(false),"暂停时查欠账仍计时")
 	await _save("step-04-debt")
 	await key(KEY_ESCAPE)
 	if not check(r.t==now and not main.has_modal("wait_promises"),"合上不走时"): return

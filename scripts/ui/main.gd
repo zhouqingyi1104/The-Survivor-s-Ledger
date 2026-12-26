@@ -254,11 +254,16 @@ func _process(_delta: float) -> void:
 	if not _toast_entries.is_empty(): _place_notices()
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return
-	# 看账、挑货、回信也是在玩。手动暂停、切出游戏与设置页面不算。
-	var active := get_window().has_focus() and not has_modal("settings") and not has_modal("playtest_feedback") and not has_modal("manual")
-	if Game.screen in ["post", "explore"] and Game.speed == 0 and _modals.is_empty():
-		active = false
-	_play_time.sample(Game.run, Time.get_ticks_msec(), active)
+	_play_time.sample(Game.run, Time.get_ticks_msec(), _timing_active(get_window().has_focus()))
+
+
+## 游戏时钟停下后仍能走动、挑选、看账和守夜。无事待机时才停表。
+func _timing_active(focused: bool) -> bool:
+	if not focused or has_modal("settings") or has_modal("playtest_feedback") or has_modal("manual"):
+		return false
+	if Game.speed != 0 or not _modals.is_empty() or Game.screen not in ["post", "explore"]:
+		return true
+	return is_instance_valid(_screen) and _screen.has_method("playing_while_paused") and _screen.playing_while_paused()
 
 
 # ---------- 弹窗 ----------

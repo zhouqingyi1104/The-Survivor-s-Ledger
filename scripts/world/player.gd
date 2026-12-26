@@ -82,6 +82,11 @@ func is_walking() -> bool:
 	return _auto
 
 
+## 路线可以还没走完就停下，也可能由方向键接管。以物理帧实际产生的平面位移为准。
+func is_moving_now() -> bool:
+	return enabled and is_instance_valid(figure) and figure.moving
+
+
 func remaining_path() -> PackedVector3Array:
 	return _path.slice(_idx) if _auto else PackedVector3Array()
 

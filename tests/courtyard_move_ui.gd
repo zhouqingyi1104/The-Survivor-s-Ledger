@@ -88,6 +88,7 @@ func open_move(uid: int) -> bool:
 	if not check(p.x >= 0, "附加家具没有可点击的物理拾取位置"): return false
 	await click(p)
 	if not check(screen._menu.visible, "点击附加家具未打开菜单"): return false
+	check(Game.speed==0 and main._timing_active(true) and not main._timing_active(false),"暂停时在前台挑选家具操作计时")
 	var b := menu_button("挪位")
 	if not check(b != null and not b.disabled, "菜单缺少可用的挪位入口"): return false
 	await click(b.get_global_rect().get_center())

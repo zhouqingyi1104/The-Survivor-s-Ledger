@@ -65,6 +65,10 @@ func test_dead_run() -> void:
 	check(text.contains("最后一击"), "没写最后一击")
 	check(text.contains("1600×900"), "没写分辨率")
 	check(text.contains("战果"), "没写战果")
+	check("未记录" in text and "暂停时走动" not in text,"无计时的旧局不写计时口径")
+	run.play_time = preload("res://scripts/core/play_time.gd").fresh()
+	text = Report.build(run, State.new_meta(), {})
+	check("暂停时走动" in text and "暂停待机" in text and "90 秒无操作" in text, "区分暂停时操作、待机与离开")
 
 
 # ---------- 三、日志只留末尾 ----------
