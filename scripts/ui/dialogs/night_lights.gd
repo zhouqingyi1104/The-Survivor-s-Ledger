@@ -106,7 +106,11 @@ static func _build(body: VBoxContainer, state: Dictionary) -> void:
 			b.set_meta("lamp_tool",b.text)
 			tools.add_child(b)
 		tools.add_child(UI.spacer())
-		tools.add_child(UI.label("可点镜子，也能选中后按回车",15,UI.INK_SOFT))
+		tools.add_child(UI.label("点镜子或按回车",15,UI.INK_SOFT))
+		var supplies = preload("res://scripts/ui/dialogs/lantern_stock.gd")
+		var stock_button := UI.button("看余量" if run.plan_due else "备料 · 看余量",supplies.open.bind(state))
+		stock_button.set_meta("lamp_tool","看余量")
+		tools.add_child(stock_button)
 		left.add_child(tools)
 	right.add_child(UI.para(row.request,18,UI.INK))
 	if not locked:
