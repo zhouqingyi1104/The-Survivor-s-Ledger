@@ -22,6 +22,7 @@ func _initialize() -> void:
 		check(Book.GOALS.has(id) and Book.LESSONS.has(id) and not Book.GOALS[id].is_empty(),id)
 	_heat()
 	_watch()
+	_plate()
 	var a := Book.new("cart")
 	var b := Book.new("cart")
 	var before: Dictionary = b.run.duplicate(true)
@@ -88,6 +89,20 @@ func _initialize() -> void:
 	_fog()
 	print("[handbook] %d checks, %d failures" % [checks,failures])
 	quit(int(failures>0))
+
+
+func _plate() -> void:
+	var left:=Book.plate()
+	var right:=Book.plate()
+	check(left.keep=="old" and left.moves.is_empty(),"练习先留旧印")
+	check(left.restore([[0,0,0],[1,1,5],[2,1,3]]) and left.solved(),"三枚铜钉与旧印")
+	check(left.preserve("new")==[0,0,0] and not left.solved() and left.moves==[[1,1,5],[2,1,3]],"换印仅取回甲")
+	check(not left.place(0,0,0) and left.hint(0).step==[0,1,0],"不能盖印，转向后再放")
+	check(left.place(0,1,0) and left.solved(),"新印也能补齐")
+	check(right.keep=="old" and right.moves.is_empty() and right.covered==0,"开两本互不影响")
+	for role in Data.table("apprentices"):
+		for lesson in Data.table("apprentices")[role].lessons:
+			check(lesson.map!=Book.INLAY.map,"练习不要提前泄露正式板 "+role)
 
 
 func _watch() -> void:

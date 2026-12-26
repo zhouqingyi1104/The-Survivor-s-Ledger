@@ -9,6 +9,7 @@ const Mirrors = preload("res://scripts/ui/widgets/lantern_board.gd")
 const Fog = preload("res://scripts/ui/widgets/fog_lesson.gd")
 const Work = preload("res://scripts/ui/widgets/work_lesson.gd")
 const Watch = preload("res://scripts/ui/widgets/watch_lesson.gd")
+const Plate = preload("res://scripts/ui/widgets/inlay_lesson.gd")
 signal passed
 signal turn_page
 var book: Book
@@ -87,6 +88,10 @@ func _build() -> void:
 		"meal": _meal(work)
 		"claim": _claim(work)
 		"light": _light(work)
+		"inlay":
+			board = Plate.new()
+			work.add_child(UI.expand(board))
+			board.setup(_feedback,_hint)
 
 
 func _button(text: String, key: String, action: Callable) -> Button:
@@ -120,6 +125,7 @@ func _show_hint() -> void:
 		"heat": board.show_hint()
 		"repair": _feedback(false,"三轮后余量为零的地方会破。先看窗这一栏。")
 		"watch": board.show_hint()
+		"inlay": board.show_hint()
 		"route": board.ask(false)
 		"fog": board.show_hint()
 		"meal": _feedback(false,book.meal_hint())

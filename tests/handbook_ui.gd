@@ -124,12 +124,40 @@ func _from_title() -> void:
 	await _do(["hint"])
 	if not check(_lesson().board.marked==6,"先看第一面薄镜"): return
 	await _do([6,16],"mirror")
-	if not check(_lesson().done and guide._seen.size()==9 and guide._count.text=="练一练　9 / 9","九个练习都能做完"): return
+	if not check(_lesson().done and guide._seen.size()==9 and guide._count.text=="练一练　9 / 10","前九个练习都能做完"): return
 	await _take("09-lights")
+	await _do(["next"])
+	await _plate()
+	if failed: return
 	await _do(["next"])
 	if not _fit("start"): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and entry.has_focus(),"合上回到标题入口")
+
+
+func _tiles(names: Array) -> void:
+	for id in names:
+		if failed: return
+		await click(_lesson().board.find_child(id,true,false))
+
+
+func _plate() -> void:
+	if not _fit("inlay"): return
+	var desk:=_lesson().board
+	await _tiles(["Hole4"])
+	if not check(desk.board.moves.is_empty() and "印" in desk._message.text,"不能盖住选定的印"): return
+	await _do(["hint"])
+	if not check(desk.board.moves.is_empty() and desk._slots[0].aim,"纸面提示只亮起铜钉"): return
+	await _take("26-peg")
+	await _tiles(["Follow","Spin","Hole5","Spin","Hole3"])
+	if not check(desk.board.solved() and not _lesson().done and _lesson()._next.disabled,"补完一面后还要换印"): return
+	await _tiles(["KeepNew"])
+	if not check(desk.board.moves.size()==2 and desk._holding==0 and not desk.board.solved(),"只取回压印的甲片"): return
+	await _take("27-switch")
+	await key(KEY_R)
+	await _tiles(["Hole0"])
+	if not check(_lesson().done and desk.board.solved() and guide._seen.size()==10 and guide._count.text=="练一练　10 / 10" and _fit("inlay"),"两种都补完，整本十题打勾"): return
+	await _take("28-seals")
 
 
 func _watch() -> void:
@@ -295,4 +323,34 @@ func _in_game() -> void:
 	await key(KEY_ESCAPE)
 	check(main.has_modal("night") and entry.has_focus() and not main.has_modal("manual"),"回到轮间面板")
 	check(Game.run==before and records==Game.snapshots and Game.meta==meta and not Game.run.night.acted,"实战里练习不占掉这次机会")
+	await key(KEY_ESCAPE)
+	await _inlay_shortcut()
+
+
+func _inlay_shortcut() -> void:
+	Game.run=preload("res://tests/chapter_book.gd").sample(27)
+	Game.refresh()
+	await frames()
+	preload("res://scripts/ui/dialogs/apprentice.gd").open()
+	await frames()
+	if not check(main.has_modal("apprentice"),"进入书桌正式课"): return
+	var live: Control=main._modals.apprentice.find_child("Inlay",true,false)
+	await click(live.find_child("Hole8",true,false))
+	var before:=Game.run.duplicate(true)
+	var pieces: Array=live.board.moves.duplicate(true)
+	var turns: Array=live._spins.duplicate()
+	var entry:=button_named("apprentice","handbook_entry","inlay")
+	await click(entry)
+	if not _fit("inlay"): return
+	var desk:=_lesson().board
+	await key(KEY_R)
+	if not check(desk._spins[0]==1 and live._spins==turns and pieces==[[0,0,8]],"只让手册里的补片转向"): return
+	await _tiles(["KeepNew","Hole0"])
+	if not check(desk.board.moves==[[0,1,0]] and live.board.moves==pieces,"练习和实板分别落片"): return
+	await _take("29-dark-seals")
+	await _do(["reset"])
+	if not check(_lesson().board.board.moves.is_empty() and _lesson().board.board.keep=="old","重试清练习板"): return
+	await key(KEY_ESCAPE)
+	if not check(main.has_modal("apprentice") and not main.has_modal("manual") and entry.has_focus(),"回到正式那一课"): return
+	if not check(live._spins==turns and live.board.moves==pieces and live.board.keep=="old" and Game.run==before,"库存、时辰和手里的落片均未改"): return
 	await key(KEY_ESCAPE)

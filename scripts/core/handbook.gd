@@ -9,7 +9,8 @@ const Table = preload("res://scripts/core/meal_table.gd")
 const Claim = preload("res://scripts/core/claim_logic.gd")
 const Route = preload("res://scripts/core/street_route.gd")
 const Light = preload("res://scripts/core/lantern_path.gd")
-const TITLES := {"cart":"装车回家", "heat":"四个钟头", "repair":"一根木料", "watch":"夜里三道令", "fog":"半盏灯", "route":"赶在日落前", "meal":"三人一桌", "claim":"认回旧物", "light":"三户借光"}
+const INLAY := {"pieces":"dvi","map":[".B#.","A...","#.#."]}
+const TITLES := {"cart":"装车回家", "heat":"四个钟头", "repair":"一根木料", "watch":"夜里三道令", "fog":"半盏灯", "route":"赶在日落前", "meal":"三人一桌", "claim":"认回旧物", "light":"三户借光", "inlay":"门牌换印"}
 const GOALS := {
 	"cart":"替书生带回两斗米、三捆柴。买到的东西先放车上，回家才能入仓。",
 	"heat":"雪下大了。14:00 到 18:00 最多连办三件，备好至少一瓢水、两捆柴。这回只算工时。",
@@ -19,7 +20,8 @@ const GOALS := {
 	"route":"从「起」出发，依次交到 1、2，再走到「归」。只有九步，还能捎带一份吗？",
 	"meal":"摆三道不同的菜。每人吃左右两盘，让三位客人的两项心愿都打勾。",
 	"claim":"挑一张名签，再点它该放的物件。把三件东西还给原主。",
-	"light":"点铜镜改变光路，把灯光送到三户人家。薄镜会留一道光直走。"
+	"light":"点铜镜改变光路，把灯光送到三户人家。薄镜会留一道光直走。",
+	"inlay":"给巷口补门牌。留一枚印，把另一枚也当缺口补上。两种留法各拼一遍。"
 }
 const LESSONS := {
 	"cart":"回家才卸货。正式开局里，路上花时辰，钱和车重还有多少都要看。",
@@ -30,7 +32,8 @@ const LESSONS := {
 	"route":"回院后，出货会动用存货，出力多花时间。走过「捎」另有回礼。",
 	"meal":"开席按摆出的菜扣料。粮水紧张时可以少摆，让一两人吃好。",
 	"claim":"回到旧街要亲自问人。证词会留下，等问全了再落签交还。",
-	"light":"先在推演里试排，听锣时再决定用柴或米水。守过三轮才有回音。"
+	"light":"先在推演里试排，听锣时再决定用柴或米水。守过三轮才有回音。",
+	"inlay":"到书桌前可以反复试拼。点开工才扣料，沿用上一课的留法还省十分钟。"
 }
 const HANDCART := {"rice":2, "firewood":3}
 const SHOPS := {"rice_shop":"米行","grocery":"杂货铺","home":"回家卸车"}
@@ -53,6 +56,10 @@ var selected := ""
 var plates := ["","",""]
 var order := [-1,-1,-1]
 var message := ""
+
+
+static func plate() -> RefCounted:
+	return Post.Craft.Board.new(INLAY,"old")
 
 
 func _init(key: String) -> void:
