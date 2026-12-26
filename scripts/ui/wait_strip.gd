@@ -98,6 +98,6 @@ func _visit() -> void:
 	if fresh.note!=_next.note:
 		_minute = -1
 		refresh(Game.run,false)
-		Game.toast.emit("时辰变了，再看一眼。")
+		UI.page_hint("时辰变了，再看一眼。")
 		return
 	if not fresh.note.is_empty(): Visit.open(fresh.note.kind,fresh.note.id)

@@ -48,6 +48,7 @@ class ToastEntry extends RefCounted:
 	var label: Label
 	var count := 1
 	var tween: Tween
+	var page_only := false
 
 
 ## 弹窗：Game 一有变化就重画内容，所以弹窗里的按钮按下去，界面马上跟着变。
@@ -223,7 +224,7 @@ func _first_world_frame(start: int, drawn := -1) -> void:
 
 func _show(target: String) -> void:
 	if _quitting: return
-	_clear_morning()
+	_clear_page_hints()
 	if Game.reading()!=_was_reading:
 		# 进出试读都舍掉另一卷还在淡出的提示，避免混淆本段局面。
 		_was_reading = Game.reading()
@@ -333,7 +334,7 @@ func _unhandled_key_input(_event: InputEvent) -> void:
 func open_modal(key: String, title: String, build: Callable, closable := true, width := 760.0) -> void:
 	if _modals.has(key):
 		return
-	_clear_morning()
+	_clear_page_hints()
 	var m := Modal.new()
 	var previous := _focus_scope()
 	m.opener = MenuFocus.remember(previous)
@@ -434,18 +435,25 @@ func modal_count() -> int:
 
 ## 翻晨报后给一眼当天要事。玩家翻开新一页就收起，单独保留存档失败等提示。
 func show_morning(text: String) -> void:
-	_clear_morning()
-	_morning_hint = text
-	show_toast(text,4.6)
+	show_page_hint(text,4.6)
+	if _toast_entries[text].page_only: _morning_hint = text
 
 
-func _clear_morning() -> void:
-	if _morning_hint == "": return
-	var entry: ToastEntry = _toast_entries.get(_morning_hint)
-	if entry != null:
-		if entry.tween != null: entry.tween.kill()
-		_expire_toast(_morning_hint,entry.panel)
-	_morning_hint = ""
+## 只保留眼前这件事的操作提示。读写存档与剧情等普通消息优先，哪怕文字一样也不降级。
+func show_page_hint(text: String, duration := 2.2) -> void:
+	_clear_page_hints(text)
+	var current: ToastEntry = _toast_entries.get(text)
+	if current and not current.page_only and is_instance_valid(current.panel) and not current.panel.is_queued_for_deletion(): return
+	show_toast(text,duration)
+	_toast_entries[text].page_only = true
+
+
+func _clear_page_hints(keep := "") -> void:
+	for text in _toast_entries.keys():
+		var entry: ToastEntry = _toast_entries[text]
+		if not entry.page_only or text==keep: continue
+		if entry.tween!=null: entry.tween.kill()
+		_expire_toast(text,entry.panel)
 
 
 ## 风声、夜袭标题和阳气条共用画面上沿。按实际高度让位，换场、展开和收起都跟着走。
@@ -480,6 +488,8 @@ func show_toast(text: String, duration := 2.2) -> void:
 		entry.panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_toasts.add_child(entry.panel)
 		_toast_entries[text] = entry
+	entry.page_only = false
+	if _morning_hint==text: _morning_hint=""
 	_place_notices()
 	# 淡出中的同句也复用原条，取消旧回调，再从完整驻留时间开始。
 	entry.panel.modulate.a = 1.0

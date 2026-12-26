@@ -32,7 +32,7 @@ static func open() -> void:
 static func _fresh(r: Dictionary, before: Dictionary) -> bool:
 	if Game.screen=="post" and is_same(Game.run,r) and not before.is_empty() and before==Job.quote(r): return true
 	UI.close_modal(KEY)
-	Game.toast.emit("时辰或用料有变，重新翻一下这页。")
+	UI.page_hint("时辰或用料有变，重新翻一下这页。")
 	return false
 
 
@@ -52,7 +52,7 @@ static func _hand(r: Dictionary, before: Dictionary, keep: String, steps: Array,
 	if not _fresh(r,before): return
 	if Game.act(Job.start.bind(r,before,keep,steps))=="":
 		UI.close_modal(KEY)
-		if Game.speed==0: Game.toast.emit("补片摆好了。恢复计时后动手。")
+		if Game.speed==0: UI.page_hint("补片摆好了。恢复计时后动手。")
 
 
 static func archive() -> void:

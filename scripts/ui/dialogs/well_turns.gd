@@ -49,7 +49,7 @@ static func _start(order: Dictionary) -> void:
 	var err = Game.act(Job.start.bind(Game.run,order))
 	if err == "":
 		UI.close_modal(KEY)
-		if Game.speed == 0: Game.toast.emit("水单收下了。恢复计时后分水。")
+		if Game.speed == 0: UI.page_hint("水单收下了。恢复计时后分水。")
 
 
 static func archive() -> void:

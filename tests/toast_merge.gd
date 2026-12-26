@@ -102,8 +102,11 @@ func _ready() -> void:
 	check(screen.encloses(long_entry.get_global_rect()), "长提示超出视口")
 	check(absf(long_entry.get_global_rect().get_center().x - screen.get_center().x) < 2.0, "提示须居中")
 	check((long_entry.get_child(0) as Label).get_line_count() >= 2, "过长提示须换行")
-	main.queue_free()
-	await get_tree().process_frame
-	await get_tree().process_frame
 	print("提示条合并验收：%d 项检查，%d 处失败" % [checks, failures])
-	get_tree().quit(0 if failures == 0 else 1)
+	if failures:
+		main.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		get_tree().quit(1)
+	else:
+		main.quit_game()

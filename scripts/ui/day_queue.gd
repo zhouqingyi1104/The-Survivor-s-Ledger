@@ -5,6 +5,7 @@ const Plan = preload("res://scripts/core/day_plan.gd")
 const Work = preload("res://scripts/core/day_work.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Agenda = preload("res://scripts/core/agenda.gd")
+const UI = preload("res://scripts/ui/ui_kit.gd")
 
 var _owner := {}
 var _items := []
@@ -97,7 +98,7 @@ func _arrive(screen: Node, ticket: int) -> void:
 		stop(screen)
 		return
 	_working = _owner.busy
-	if Game.speed == 0: Game.toast.emit("已经开工，恢复计时后继续。")
+	if Game.speed == 0: UI.page_hint("已经开工，恢复计时后继续。")
 
 
 func _finished() -> bool:

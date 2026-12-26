@@ -57,6 +57,25 @@ func _warnings() -> void:
 	await key(KEY_J)
 	if not check(main.has_modal("journal") and main._morning_hint=="" and not main._toast_entries.has(text),"主动翻页后旧晨报不挡书"): return
 	await key(KEY_ESCAPE)
+	var saved := "存档未能写入。"
+	var job := "恢复计时后开工。"
+	main.show_morning(text)
+	main.show_page_hint(job)
+	if not check(main._morning_hint=="" and not main._toast_entries.has(text) and main._toast_entries.has(job),"下一步取代晨报"): return
+	main.show_toast(saved,4.0)
+	main.show_page_hint(saved)
+	if not check(not main._toast_entries.has(job) and main._toast_entries[saved].count==1 and not main._toast_entries[saved].page_only,"同名操作提示不覆盖存档异常"): return
+	main.show_page_hint(job)
+	main.show_toast(job,4.0)
+	if not check(main._toast_entries[job].count==2 and not main._toast_entries[job].page_only,"普通消息出现后同句可跨页"): return
+	main.show_page_hint("回到书桌。")
+	await key(KEY_J)
+	if not check(main.has_modal("journal") and not main._toast_entries.has("回到书桌。") and main._toast_entries.has(saved) and main._toast_entries.has(job),"翻页仅收起当前操作提示"): return
+	await key(KEY_ESCAPE)
+	for note in [saved,job]:
+		main._toast_entries[note].tween.kill()
+		main._expire_toast(note,main._toast_entries[note].panel)
+	main.show_page_hint("走到门口。",4.0)
 	completed += 1
 
 
@@ -67,6 +86,7 @@ func _exposure() -> void:
 	Game.refresh()
 	await frames(10)
 	if not check(Game.screen=="explore","实地场景"): return
+	if not check(not main._toast_entries.has("走到门口。"),"换场清掉院里旧指引"): return
 	var panel: Control
 	for node in get_tree().get_nodes_in_group(&"hud_above_notices"):
 		if main._screen.is_ancestor_of(node): panel = node

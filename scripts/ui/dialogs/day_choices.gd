@@ -13,7 +13,7 @@ static func open(current := "") -> void:
 	if Game.screen!="post" or Game.placing!="": return
 	var notes := Notes.options(Game.run)
 	if notes.is_empty():
-		Game.toast.emit("手上的事办完再翻今日笺。")
+		UI.page_hint("手上的事办完再翻今日笺。")
 		return
 	# 只带进来原先翻到的页。每次刷新按真实局面重做去处，回到院里时再复核。
 	UI.open_modal(KEY,"今日笺　·　挑件想做的事",_fill.bind({"key":current}),true,906)
@@ -166,7 +166,7 @@ static func _current(sheet: Dictionary) -> Dictionary:
 		var note := Choices.find(Game.run,sheet.day,sheet.state.key)
 		if not note.is_empty(): return note
 	UI.close_modal(KEY)
-	Game.toast.emit("事情有变，重新翻一下今日笺。")
+	UI.page_hint("事情有变，重新翻一下今日笺。")
 	return {}
 
 
@@ -180,7 +180,7 @@ static func _pin(sheet: Dictionary) -> void:
 	UI.close_modal("journal")
 	Game.save_game()
 	Game.changed.emit()
-	Game.toast.emit("今日记下了「%s」。"%note.title if on else "放下了这张笺。")
+	UI.page_hint("今日记下了「%s」。"%note.title if on else "放下了这张笺。")
 
 
 static func _go(sheet: Dictionary) -> void:

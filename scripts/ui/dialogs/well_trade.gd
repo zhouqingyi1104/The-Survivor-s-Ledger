@@ -36,7 +36,7 @@ static func _fresh(body: VBoxContainer, sheet: Dictionary) -> bool:
 	if not is_instance_valid(body) or not body.is_inside_tree() or not body.is_visible_in_tree(): return false
 	if Game.screen=="post" and is_same(Game.run,sheet.run) and Trade.learned(Game.run) and Trade.quote(Game.run)==sheet.before: return true
 	UI.close_modal(KEY)
-	Game.toast.emit("留牌或家底变了，请重新看一眼。")
+	UI.page_hint("留牌或家底变了，请重新看一眼。")
 	return false
 
 

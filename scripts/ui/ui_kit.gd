@@ -390,6 +390,11 @@ static func log_view(lines: Array, count: int, size := 16) -> VBoxContainer:
 
 # ---------- 弹窗 / 提示（转给 main.gd） ----------
 
+## 翻开下一页或换场即收起。操作结果、奖励、存档提醒仍由 Game.toast 发。
+static func page_hint(text: String) -> void:
+	if is_instance_valid(host): host.show_page_hint(text)
+
+
 static func open_modal(key: String, title: String, build: Callable, closable := true, width := 760.0) -> void:
 	if host != null:
 		host.open_modal(key, title, build, closable, width)

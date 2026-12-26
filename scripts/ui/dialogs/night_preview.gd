@@ -10,7 +10,7 @@ const Work = preload("res://scripts/core/day_work.gd")
 
 static func open() -> void:
 	if Preview.target(Game.run) == 0:
-		Game.toast.emit("等街上有了预兆，再来试排。")
+		UI.page_hint("等街上有了预兆，再来试排。")
 		return
 	Post.ensure_agenda(Game.run)
 	UI.open_modal("night_preview","夜前推演",_fill.bind({"mode":"gate","key":""}),true,968)
@@ -204,6 +204,6 @@ static func _go(item: Dictionary) -> void:
 static func _begin(item: Dictionary) -> void:
 	if Game.act(Work.begin.bind(Game.run,item)) != "": return
 	if Post.is_busy(Game.run) and Game.speed == 0:
-		Game.toast.emit("已经动手，恢复计时后继续。")
+		UI.page_hint("已经动手，恢复计时后继续。")
 	elif not Post.is_busy(Game.run):
 		Game.toast.emit(item.name + "已布好，可以再看三轮走势。")

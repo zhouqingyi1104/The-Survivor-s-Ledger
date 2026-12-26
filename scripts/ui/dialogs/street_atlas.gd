@@ -179,7 +179,7 @@ static func _send(id: String,index: int,method: String,path: Array) -> void:
 
 static func _begin(id: String,index: int,method: String,path: Array) -> void:
 	if Game.act(Post.send_street.bind(Game.run,id,index,method,path)) != "": return
-	if Game.speed == 0: Game.toast.emit("街坊已经到齐。恢复计时后开工。")
+	if Game.speed == 0: UI.page_hint("街坊已经到齐。恢复计时后开工。")
 
 
 static func history() -> void:

@@ -48,7 +48,7 @@ static func _serve(id: String, plates: Array, share: bool, cost: Dictionary) -> 
 
 static func _start(id: String, plates: Array, share: bool, cost: Dictionary) -> void:
 	if Game.act(Post.share_meal.bind(Game.run,id,plates,share,cost)) != "": return
-	if Game.speed == 0: Game.toast.emit("食材备好了。恢复计时后开席。")
+	if Game.speed == 0: UI.page_hint("食材备好了。恢复计时后开席。")
 
 
 static func archive() -> void:

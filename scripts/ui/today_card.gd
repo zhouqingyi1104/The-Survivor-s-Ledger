@@ -123,4 +123,4 @@ func _open() -> void:
 			return
 	_minute = -1
 	refresh(false)
-	Game.toast.emit("这件事的时辰变了，看看别的吧。")
+	UI.page_hint("这件事的时辰变了，看看别的吧。")
