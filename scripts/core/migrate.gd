@@ -253,5 +253,6 @@ static func upgrade(run: Dictionary) -> Dictionary:
 		if run.get("today") is Dictionary and run.today.get("actions") is Array:
 			run.today.actions = run.today.actions.filter(func(kind): return kind != "inlay")
 		if run.get("busy") is Dictionary and run.busy.get("kind")=="inlay": run.busy = {}
+	if v < 49 and run.get("hundred_days") is Dictionary: run.hundred_days.erase("hound")
 	run.version = VERSION
 	return run

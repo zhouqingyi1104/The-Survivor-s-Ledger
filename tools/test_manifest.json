@@ -381,6 +381,24 @@
       "success_regex": "(?m)^\\[work_time_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "hound_trail",
+      "entry": "tests/hound_trail.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[hound_trail\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "hound",
+      "entry": "tests/hound.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 170,
+      "success_regex": "(?m)^\\[hound\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "work_results",
       "entry": "tests/work_results.gd",
       "kind": "script",

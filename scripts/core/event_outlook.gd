@@ -2,6 +2,7 @@ extends RefCounted
 ## 只读选择可能造成的后果。数值来自原选项，预览不掷骰，也不猜这一次的结果。
 const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
+const Hound = preload("res://scripts/core/hound_book.gd")
 
 
 static func exposure(run: Dictionary) -> float:
@@ -10,10 +11,13 @@ static func exposure(run: Dictionary) -> float:
 
 ## 实数精力不足以顶住门闩时，仍有一条让人活下来的路。保留前两项的顺序。
 static func entry(run: Dictionary, original: Dictionary) -> Dictionary:
-	if run.pending_event!="drift_horde" or original.is_empty(): return original
-	var cost:=-float(original.choices[1].fx.energy)
-	if float(run.attrs.energy)>=cost: return original
+	if run.pending_event not in ["night_knock","drift_horde"] or original.is_empty(): return original
+	var dog:=Hound.response(run)
+	var tired: bool=run.pending_event=="drift_horde" and float(run.attrs.energy) < -float(original.choices[1].fx.energy)
+	if not tired and dog.is_empty(): return original
 	var scene:=original.duplicate(true)
+	if not dog.is_empty(): scene.choices.append(dog)
+	if not tired: return scene
 	scene.choices.append({
 		"text":"贴地伏在门后，屏住呼吸",
 		"fx":{"mood":-18},
