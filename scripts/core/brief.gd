@@ -25,6 +25,12 @@ const NOTE := 0
 const MAX_LINES := 4
 
 
+## 第三轮打完还可能有人留在门口。交手结束才能算收夜，天亮结算才算通关。
+static func held_tonight(run: Dictionary) -> bool:
+	return run.get("phase")=="post" and int(run.get("pday",0))>0 and int(run.get("wave_day",0))==int(run.pday) \
+		and run.get("night",{}).is_empty() and run.get("fight",{}).is_empty()
+
+
 ## 本局的目标，一句话。
 static func goal(run: Dictionary) -> String:
 	if run.is_empty():
@@ -45,6 +51,7 @@ static func goal(run: Dictionary) -> String:
 		return "距劫满还有 %d 日（共 %d 日）。" % [left, State.story_days(run)]
 	if bool(run.get("dawn_due", false)) and int(run.get("t", 0)) >= State.story_days(run) * Post.DAY:
 		return "第一百夜已过，翻阅天亮结算后进入结局。" if run.has("hundred_days") else "第二十夜已过，翻阅天亮结算后进入结局。"
+	if held_tonight(run): return "尸潮已经退了。留意饱暖和气血，活到天亮再翻结算。"
 	return "第 %d 日：守过今晚，到天亮才算劫满。" % State.story_days(run)
 
 
@@ -85,7 +92,7 @@ static func lines(run: Dictionary) -> Array:
 		return []
 	var out := []
 	var wave := Defense.wave_for_run(run, int(run.get("pday", 0)))
-	var has_wave := not wave.is_empty()
+	var has_wave := not wave.is_empty() and int(run.get("wave_day",0))!=int(run.pday)
 	for promise in expiring_promises(run, int(run.pday) * Post.DAY):
 		out.append({"level": WARN, "text": promise.text})
 
@@ -98,7 +105,13 @@ static func lines(run: Dictionary) -> Array:
 		out.append({"level": ALARM, "text": "%s已经砸穿到 0，尸群能直接进院子。" % "、".join(broken)})
 
 	# 二、今夜有尸潮，但最弱的一面撑不住（这一条只在"今夜真的来"时说）
-	if has_wave:
+	if not run.get("fight",{}).is_empty():
+		out.append({"level": ALARM, "text": "院门还在交手。先应付眼前的尸群。"})
+	elif Post.in_night(run):
+		var round_index := int(run.night.round)
+		var approach := Defense.approach(run.night.wave,round_index)
+		out.append({"level": ALARM, "text": "守夜第 %d 轮。" % (round_index+1) + (approach+"。" if approach!="" else "留意三面来敌和耐久。")})
+	elif has_wave:
 		var weakest := ""
 		var weakest_pct := 101.0
 		for sid in Defense.SURFACES:
@@ -113,6 +126,8 @@ static func lines(run: Dictionary) -> Array:
 				weakest = Defense.surface_name(sid)
 		if weakest != "" and weakest_pct < 0.3:
 			out.append({"level": ALARM, "text": "今夜有尸潮，%s只剩 %d%%。" % [weakest, int(round(weakest_pct * 100.0))]})
+		elif Post.is_night(run):
+			out.append({"level": WARN, "text": "今夜有尸潮，22:00 来袭。先看门窗墙和守具。"})
 		else:
 			out.append({"level": WARN, "text": "今夜有尸潮：天黑前把门窗墙补齐、守具摆好。"})
 
@@ -150,7 +165,10 @@ static func lines(run: Dictionary) -> Array:
 		out.append({"level": WARN, "text": water_text})
 
 	if out.is_empty():
-		out.append({"level": NOTE, "text": "眼下没有急事，去差事单上挑几件做。"})
+		var hint := "眼下没有急事，去差事单上挑几件做。"
+		if held_tonight(run):
+			hint = "今夜已退潮，留意饱暖和气血。"
+		out.append({"level": NOTE, "text": hint})
 	out.sort_custom(func(a, b): return int(a.level) > int(b.level))
 	return out.slice(0, MAX_LINES)
 
@@ -173,4 +191,5 @@ static func countdown(run: Dictionary) -> String:
 		return "距劫满 %d 日" % left
 	if bool(run.get("dawn_due", false)) and int(run.get("t", 0)) >= State.story_days(run) * Post.DAY:
 		return "待天亮结算"
+	if held_tonight(run): return "等天亮收卷"
 	return "守过第 %d 夜" % State.story_days(run)

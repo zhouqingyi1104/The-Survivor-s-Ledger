@@ -37,7 +37,7 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	body.add_child(head)
 	var note := "试排一次准备。稳守时亲守院门，亲战或亲自调度会挑吃紧的一面。21:00 才定方针。"
 	if not base.approach.is_empty():
-		note = base.approach + "。稳守守门，亲自调度能在轮间换防或引尸。"
+		note = base.approach + "。选稳守会留在门前，亲自调度能在轮间换防或引尸。"
 	if base.missing_oil: note += " 月黑，家里缺灯油。"
 	var hint := UI.wrap_line(note,16,UI.GOLD if base.approach!="" else UI.INK_SOFT,958)
 	hint.name = "PreviewApproach"

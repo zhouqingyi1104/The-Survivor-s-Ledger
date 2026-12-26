@@ -15,7 +15,7 @@ const YardLabels = preload("res://scripts/ui/yard_labels.gd")
 const YardOverview = preload("res://scripts/ui/yard_overview.gd")
 const CrisisCard = preload("res://scripts/ui/crisis_card.gd")
 const WaitStrip = preload("res://scripts/ui/wait_strip.gd")
-const NightPreview = preload("res://scripts/core/night_preview.gd")
+const DefenseCard = preload("res://scripts/ui/defense_card.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const Wish = preload("res://scripts/ui/dialogs/wish.gd")
 const Outings = preload("res://scripts/core/outings.gd")
@@ -23,7 +23,6 @@ const Workshop = preload("res://scripts/ui/dialogs/worksite.gd")
 const DayQueue = preload("res://scripts/ui/day_queue.gd")
 const ArrivalNotes = preload("res://scripts/ui/arrival_notes.gd")
 const WatchPanel = preload("res://scripts/ui/dialogs/window_watch.gd")
-const Defense = preload("res://scripts/core/defense.gd")
 const HomeWorld = preload("res://scripts/world/home_world.gd")
 const Player = preload("res://scripts/world/player.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
@@ -1191,11 +1190,6 @@ func _act(fn: Callable) -> Callable:
 	return func(): Game.act(fn)
 
 
-func _gate_status(run: Dictionary) -> String:
-	if Defense.is_broken(run, "gate"): return "已破"
-	return "开着" if bool(run.door_open) else "关着"
-
-
 ## 开关院门：拉开是门轴响，闩上是闩子响。
 func _toggle_gate() -> void:
 	var res = Game.act(func(): return Post.toggle_gate(Game.run))
@@ -1498,7 +1492,7 @@ func _crisis_hud(run: Dictionary) -> void:
 
 func _left_top(run: Dictionary) -> void:
 	var overview := YardOverview.new()
-	overview.setup(run, _defense_card(run), _visit_garden, _visit_neighbor)
+	overview.setup(run, DefenseCard.build(run,_live,_window_panel), _visit_garden, _visit_neighbor)
 	hud.add_child(overview)
 	_live["yard_cards"] = overview
 	Hud.pin(overview, Control.PRESET_TOP_LEFT, 14)
@@ -1515,94 +1509,6 @@ func _visit_garden() -> void:
 		return
 	if Floors.current(Game.run) != "courtyard" or Post.can_act(Game.run,0) != "": return
 	do_at("garden", Dialogs.garden)
-
-
-func _defense_card(run: Dictionary) -> Control:
-	# 尸潮预警
-	var f := VBoxContainer.new()
-	f.add_theme_constant_override("separation", 2)
-	var wave := Defense.wave_for_run(run, int(run.pday))
-	var tonight := not wave.is_empty() and int(run.wave_day) != int(run.pday)
-	var heading := UI.hbox(6)
-	var fighting: bool = not run.fight.is_empty()
-	var heading_text := "院门接战" if fighting else ("今夜尸潮" if tonight else "预兆")
-	heading.add_child(Hud.title(heading_text,19,Hud.RED if tonight or fighting else Hud.GOLD))
-	heading.add_child(UI.spacer())
-	var when := NightPreview.target(run)
-	if when > 0 and not Post.is_busy(run) and not fighting:
-		var outlook := NightPreview.forecast(run,when,"gate")
-		var preview := Hud.button("推演 · " + NightPreview.warning(outlook),preload("res://scripts/ui/dialogs/night_preview.gd").open,false,
-			"按稳守试算三轮。点开能换亲守位置、试排准备，确认前不耗时、不扣料。",13)
-		preview.name = "PreviewNight"
-		heading.add_child(preview)
-		_live["preview_night"] = preview
-	f.add_child(heading)
-	if fighting:
-		_live["fight_health"] = Hud.text("",14,Hud.TEXT)
-		f.add_child(_live.fight_health)
-	elif tonight:
-		var mods := Defense.mod_names(wave)
-		f.add_child(Hud.text("亥时 22:00 来袭" + ("（%s）" % mods if mods != "" else ""), 14, Hud.TEXT))
-		var cd := Hud.text("", 14, Hud.RED, true)
-		f.add_child(cd)
-		_live.wave_cd = cd
-	else:
-		var next := when if when > 0 else Defense.next_wave_day(run)
-		f.add_child(Hud.text("下一波尸潮：第 %d 夜" % next if next > 0 else "近日无尸潮", 14, Hud.SUB))
-	var durability := Hud.text(_durability_text(run),13,Hud.SUB)
-	f.add_child(durability)
-	if fighting: _live["fight_durability"] = durability
-	var window_entry := Hud.button("去看破窗", _window_panel, false, "", 14)
-	window_entry.name = "WindowWatchEntry"
-	f.add_child(window_entry)
-	_live.window_entry = window_entry
-	# 院门攻防：门开着没有，外面几只、进来了几只
-	var fight: Dictionary = run.get("fight", {})
-	if not fight.is_empty():
-		_live.fight_count = Hud.text("", 13, Hud.RED)
-		_live.guard_hint = Hud.text("", 13, Hud.GOLD)
-		f.add_child(_live.fight_count)
-		f.add_child(_live.guard_hint)
-	elif Post.in_night(run):
-		f.add_child(Hud.text("院门%s" % _gate_status(run), 13, Hud.GOLD if bool(run.door_open) or Defense.is_broken(run, "gate") else Hud.SUB))
-	# 摆放家具：这一行常驻，进摆放模式后才显示（面板是建界面时搭的，之后改不了内容）
-	var place_line := Hud.text("", 13, Hud.GOLD)
-	place_line.custom_minimum_size.x = 260
-	place_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place_line.visible = false
-	f.add_child(place_line)
-	_live["place"] = place_line
-	# 守具按面挂；夜战时显示第几轮和这一轮各面来几只
-	var pending_wave := not wave.is_empty() and int(run.wave_day) != int(run.pday) and not Post.in_night(run)
-	var forecast := Defense.preview_night(run, wave) if pending_wave else {}
-	var parts := []
-	for sid in Defense.SURFACES:
-		var power := float(forecast.get(sid, {}).get("power", 0.0)) if pending_wave else float(Defense.surface_power(run, sid).total)
-		var unusable: bool = Defense.is_broken(run, sid) or (sid == "gate" and bool(run.door_open))
-		parts.append("%s %s" % [Defense.surface_name(sid), "无效" if unusable else "%.0f" % power])
-	f.add_child(Hud.text(("今夜守力预估 " if pending_wave else "守力 ") + " · ".join(parts), 13, Hud.SUB))
-	if pending_wave and Defense._is_dark(wave):
-		f.add_child(Hud.text("月黑预估：有油开夜自动用 1；更夫免油", 13, Hud.SUB))
-	if Post.in_night(run):
-		var night: Dictionary = run.night
-		var idx := int(night.round)
-		var pv := Defense.preview_round(run, night.wave, idx)
-		var line := "夜战第 %d/%d 轮：门 %d · 窗 %d · 墙 %d" % [idx + 1, int(night.rounds),
-			int(pv.surfaces.gate.count), int(pv.surfaces.window.count), int(pv.surfaces.wall.count)]
-		f.add_child(Hud.text(line, 13, Hud.RED))
-		var cd := Defense.round_minute(idx) - Post.day_minute(run)
-		f.add_child(Hud.text("下一轮还有 %s" % Hud.duration(maxi(0, cd)), 13, Hud.GOLD))
-	elif pending_wave and (State.has_talent(run,"lingjue") or Post.day_minute(run) >= Post.CURFEW_AT):
-		var forces := Hud.text("今夜三面：门 %d · 窗 %d · 墙 %d" % [
-			int(forecast.gate.count), int(forecast.window.count), int(forecast.wall.count)],13,Hud.SUB)
-		forces.name = "NightForces"
-		f.add_child(forces)
-		var gate_text := " · 门口另算" if int(forecast.live_gate)>0 else ""
-		f.add_child(Hud.text("预计撞击 %d · 进院 %d%s" % [forecast.hit,forecast.enter,gate_text],13,
-			Hud.RED if int(forecast.enter)>0 or gate_text!="" else Hud.GREEN))
-	elif pending_wave:
-		f.add_child(Hud.text("21:00 听锣定方针 · 灵觉可先知来数",13,Hud.SUB))
-	return Hud.panel(f)
 
 
 func _right_top(run: Dictionary) -> void:
@@ -1646,8 +1552,7 @@ func _right_top(run: Dictionary) -> void:
 	top.add_child(texts)
 	var dial := ClockDial.new()
 	dial.custom_minimum_size = Vector2(104, 104)
-	if not Defense.wave_for_run(run, int(run.pday)).is_empty():
-		dial.alert_minute = 22 * 60
+	dial.alert_minute = DefenseCard.alert_minute(run)
 	top.add_child(dial)
 	_live.dial = dial
 	col.add_child(Hud.panel(top, Color(0.05, 0.045, 0.04, 0.72)))
@@ -2006,17 +1911,13 @@ func _center_bottom(run: Dictionary) -> void:
 	Hud.pin(v, Control.PRESET_CENTER_BOTTOM, 16)
 
 
-func _durability_text(run: Dictionary) -> String:
-	return "门 %d/%d · 窗 %d/%d · 墙 %d/%d" % [run.door.cur,run.door.max,run.window.cur,run.window.max,run.wall.cur,run.wall.max]
-
-
 func _update_fight_hint(fight: Dictionary) -> void:
 	if fight.is_empty(): return
 	var inside := NightFight.inside_count(fight)
 	var outside := NightFight.alive(fight) - inside
 	var damage := int(fight.get("hp_spent",0))
 	_live.fight_health.text = "本场气血 -%d · 已击退 %d 只" % [damage,int(fight.kills)] if damage>0 else "尚未受伤 · 已击退 %d 只"%int(fight.kills)
-	_live.fight_durability.text = _durability_text(Game.run)
+	_live.fight_durability.text = DefenseCard.durability_text(Game.run)
 	_live.fight_count.text = "门外 %d · 院内 %d　%s / 左键挥刀" % [outside,inside,_live.journal_key]
 	var status := "（就绪）"
 	var tint := Hud.GOLD
@@ -2073,17 +1974,7 @@ func _update_live() -> void:
 		(_live.time as Label).text = "%s  %s" % [Post.shichen(run), Post.clock_text(run)]
 	if _live.has("dial"):
 		_live.dial.minutes = Post.clock(run)
-	if _live.has("wave_cd"):
-		var left := Post.WAVE_AT - Post.day_minute(run)
-		(_live.wave_cd as Label).text = ("还有 %s" % Hud.duration(left)) if left > 0 else "来了！"
-	if _live.has("preview_night"):
-		_live.preview_night.visible = Post.day_minute(run) < Post.CURFEW_AT and Game.placing == "" and not run.sleeping and not Post.is_busy(run)
-		var state := Vector2i(State.attr(run,"energy"),State.attr(run,"warmth"))
-		if _live.preview_night.visible and _live.get("preview_state") != state:
-			_live["preview_state"] = state
-			var when := NightPreview.target(run)
-			if when > 0:
-				_live.preview_night.text = "推演 · " + NightPreview.warning(NightPreview.forecast(run,when,"gate"))
+	DefenseCard.refresh(run,_live,Game.placing!="")
 	if _live.has("bars"):
 		for k in _live.bars:
 			var r: Dictionary = _live.bars[k]

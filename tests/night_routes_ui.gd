@@ -1,5 +1,5 @@
 extends "res://tests/watch_order_ui.gd"
-## 第百日的预兆、方针、两次轮间研判与末轮引尸。白天和 21 点各给一个静态起点，定方针后只按实际界面操作。
+## 第百日的预兆、方针、两次轮间研判与末轮引尸。白天和 21 点各给一个静态起点，中途推进 15 分钟核对常驻表盘。
 const RoutesFixture = preload("res://tests/night_routes.gd")
 
 
@@ -35,9 +35,22 @@ func _visible_call(modal: String, id: String, expected: String) -> bool:
 	return check(get_viewport().get_visible_rect().encloses(l.get_global_rect()),"来路显示完整")
 
 
+func _hud_at(title: String, minute: int, remaining := "") -> bool:
+	var screen = main._screen
+	var heading: Label = screen.find_child("DefenseHeading",true,false)
+	var clock: Label = screen.find_child("NextRoundClock",true,false)
+	if not check(heading!=null and heading.text==title and heading.is_visible_in_tree(),"守夜卡 "+title): return false
+	if not check(screen._live.dial.alert_minute==minute,"表盘预警 "+str(minute)): return false
+	if not check("近日无尸潮" not in labels(screen._live.yard_cards),"末夜不显示无尸潮"): return false
+	if remaining=="": return check(clock==null,"没有下一轮钟")
+	if not check(clock!=null and clock.text==remaining and clock.is_visible_in_tree(),"轮间时钟 "+remaining): return false
+	return check(get_viewport().get_visible_rect().encloses(clock.get_global_rect()),"时钟没有挤出视口")
+
+
 func _rounds(r: Dictionary) -> void:
 	var call := "长街合围 · 第二轮冲院墙，第三轮冲窗"
 	var saved := r.duplicate(true)
+	if not _hud_at("今夜尸潮",1320): return
 	await click(main._screen.find_child("PreviewNight",true,false))
 	if not _visible_call("night_preview","PreviewApproach",call): return
 	await _save("route-01-day")
@@ -55,9 +68,17 @@ func _rounds(r: Dictionary) -> void:
 	if not check(not r.plan_due and r.night_policy=="manual" and r.guard_spot=="window","把人放在窗前"): return
 	if not await _next_watch(): return
 	if not _visible_call("night","RoundApproach",call): return
+	if not _hud_at("第 100 夜 · 交战中",1360,"22:40 来袭 · 还有 00:40"): return
 	await _save("route-03-wall")
 	await click(_find_button(main._modals.night,"等下一轮"))
+	var live: Label = main._screen._live.round_cd
+	main._screen.advance(15)
+	await frames(4)
+	if not check(main._screen._live.round_cd==live,"只走钟，不重搭守夜卡"): return
+	if not _hud_at("第 100 夜 · 交战中",1360,"22:40 来袭 · 还有 00:25"): return
+	await _save("route-03-clock")
 	if not await _next_watch(): return
+	if not _hud_at("第 100 夜 · 交战中",1400,"23:20 来袭 · 还有 00:40"): return
 	if not _visible_call("night","RoundApproach","长街合围 · 第三轮冲窗"): return
 	if not check("第二轮冲院墙" not in labels(main._modals.night),"不再提醒已经打完的那一轮"): return
 	await click(main._modals.night.find_child("OpenWatchOrder",true,false))
@@ -72,6 +93,8 @@ func _rounds(r: Dictionary) -> void:
 	if not check(r.night.order==expected.order,"按试排调令执行"): return
 	if not await _next_watch(): return
 	if not check(main.has_modal("wave_report") and "长街合围" in labels(main._modals.wave_report),"战报仍看得出来路"): return
+	if not _hud_at("今夜已退潮",-1): return
+	if not check("活到天亮再收卷" in labels(main._screen._live.yard_cards),"末轮后交待收卷时间"): return
 	var rep: Dictionary = r.wave_report
 	check(rep.count==42 and rep.rounds[2].surfaces.window.count==23 and rep.rounds[2].surfaces.gate.count==4,"挪三只，整夜数目不变")
 	check(rep.rounds[2].enter==expected.after.enter and r.window.cur==expected.after.surfaces.window.after,"撞后余量与试排相符")

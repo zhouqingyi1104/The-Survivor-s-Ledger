@@ -23,6 +23,7 @@ func _initialize() -> void:
 	test_quiet_day()
 	test_broken_surface()
 	test_wave_tonight()
+	test_watch_timing()
 	test_cold_without_fuel()
 	test_expiring_promises()
 	test_no_food_or_water()
@@ -89,6 +90,29 @@ func test_wave_tonight() -> void:
 	check(text.contains(Defense.surface_name("wall")), "最弱的一面没点名：%s" % text)
 	check(text.contains("20%"), "没给出百分比：%s" % text)
 	check(text.contains("只剩"), "措辞不对：%s" % text)
+
+
+func test_watch_timing() -> void:
+	var late := _wave_day()
+	late.t = (late.pday-1)*Post.DAY+Post.CURFEW_AT
+	var warning := _join(Brief.lines(late))
+	check("今夜有尸潮" in warning and "22:00" in warning and "天黑前" not in warning,"傍晚提示不能催赶已经过去的时辰")
+	var run := preload("res://tests/watch_order.gd").sample(100,"scholar","manual",true)
+	var line := _join(Brief.lines(run))
+	check(Post.in_night(run) and "守夜第 2 轮" in line and "长街合围" in line and "今夜有尸潮" not in line,"第一轮后说清来路和接下来的轮次 "+line)
+	check(not Brief.held_tonight(run) and Brief.countdown(run)=="守过第 100 夜","守夜中不能提前收卷")
+	for i in [1,2]:
+		check(Post.advance(run,40)=="wave_round","到了第 %d 轮"%(i+1))
+		Post.nod_round(run)
+		if i==1: check("守夜第 3 轮" in _join(Brief.lines(run)),"第二轮后提示末轮")
+	check(Brief.held_tonight(run) and not run.wave_report.is_empty(),"战报前已退潮")
+	check(Brief.countdown(run)=="等天亮收卷" and "活到天亮" in Brief.goal(run),"末轮后等天亮")
+	check("今夜有尸潮" not in _join(Brief.lines(run)) and "守夜第" not in _join(Brief.lines(run)),"已经退潮不再要人布防")
+	run.fight = {"wave_round":3}
+	check(not Brief.held_tonight(run) and "院门还在交手" in _join(Brief.lines(run)) and "等天亮" not in Brief.countdown(run),"门口还没打完")
+	run.fight = {}
+	run.endless = true
+	check(Brief.countdown(run)=="守到死" and "没有终点" in Brief.goal(run),"无尽不收卷")
 
 
 # ---------- 五、冷夜没有柴炭 ----------
