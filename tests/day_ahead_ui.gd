@@ -40,6 +40,11 @@ func _show_page(r: Dictionary, minute: int, title: String, modal: String, shot_i
 	var inventory: Dictionary = r.home.duplicate(true)
 	var before := int(r.t)
 	await click(tips)
+	if modal=="well_turns":
+		for i in 720:
+			if main.has_modal(modal): break
+			await get_tree().physics_frame
+		await frames()
 	if not check(main.has_modal(modal),"直达 "+modal): return false
 	if modal=="meals":
 		var board = main._modals.meals.find_child("MealBoard",true,false)
@@ -73,6 +78,22 @@ func _route_notes() -> void:
 	feast.home.clear()
 	strip._visit()
 	if not check(not strip._open.visible and main.modal_count()==0,"点击前重新验料"): return
+	var final := Sample._sample(18)
+	final.home = {"flatbread":1}
+	if not await _show_page(final,690,"井班收工","well_turns","03-well"): return
+	final.home.clear()
+	Game.changed.emit()
+	await frames(7)
+	strip = main._screen._live.wait_strip as Strip
+	if not check(not strip._open.visible,"暂停交掉最后一张饼不再催分水"): return
+	final.home.millet_cake=1
+	Game.changed.emit()
+	await frames(7)
+	strip = main._screen._live.wait_strip as Strip
+	if not check(strip._open.visible and "17:30" in strip._open.tooltip_text,"有杂粮饼也能交单"): return
+	final.t+=1
+	await frames()
+	if not check(not strip._open.visible and "18:00" in strip._clock.text,"过时收起入口，保留原来的等候时刻"): return
 	var lantern := Sample._sample(26)
 	if not await _show_page(lantern,850,"试排灯图","night_lights","04-lamp"): return
 	strip = main._screen._live.wait_strip

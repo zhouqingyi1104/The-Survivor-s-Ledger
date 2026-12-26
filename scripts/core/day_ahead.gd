@@ -7,6 +7,7 @@ const Table = Kitchen.Table
 const Story = Post.Mainline
 const Deadlines = preload("res://scripts/core/story_deadlines.gd")
 const Floors = Post.Floors
+const WellJob = preload("res://scripts/core/well_job.gd")
 
 
 ## 手动暂停时可以把正在做的活推一小段。只走到这件活收手或最近的结算点。
@@ -63,6 +64,7 @@ static func _tip(kind: String, id: String, title: String, help: String) -> Dicti
 
 
 static func _last_work(run: Dictionary, stop: int) -> Dictionary:
+	var tips := []
 	var chance := Agenda.Terms.notice(run)
 	if not chance.is_empty() and chance.picked=="" and Post.day_minute(run)<=chance.deadline and stop>chance.deadline:
 		for i in run.agenda.items.size():
@@ -70,11 +72,26 @@ static func _last_work(run: Dictionary, stop: int) -> Dictionary:
 			if item.id not in chance.pair: continue
 			var task := Agenda.Terms.spec(item.id)
 			if Post.can_act(run,task.energy)!="" or task.spot in run.broken or Agenda.block(run,i)!="": continue
-			return _tip("agenda",str(run.pday),"时令将过","%s · %s 前选一件。过时就办不成了。"%[chance.title,clock(chance.deadline)])
+			tips.append(_tip("agenda",str(run.pday),"时令将过","%s · 最迟 %s 选一件。过时就办不成了。"%[chance.title,clock(chance.deadline)]))
+			break
 	if Kitchen.available(run) and Kitchen.closes(run.pday)==run.pday and meal_possible(run):
 		var table := Kitchen.current(run)
-		return _tip("meal",table.id,"公灶收桌",table.title+" · 今天 18:00 收桌。少摆一两盘也行。")
-	return {}
+		tips.append(_tip("meal",table.id,"公灶收桌",table.title+" · 今天 18:00 收桌。少摆一两盘也行。"))
+	if Post.Well.closes(run.pday)==run.pday and well_possible(run):
+		var page := Post.Well.current(run)
+		var last := clock(Post.DUSK_AT-Post.Well.MINUTES)
+		tips.append(_tip("well",page.id,"井班收工","井班 · %s。到井边最迟 %s 开工，18:00 分完水。"%[page.title,last]))
+	if tips.is_empty(): return {}
+	# 不增加等待确认框。先挂较早截止的事，同时告诉玩家其它期限。
+	var first: Dictionary = tips[0]
+	for i in range(1,tips.size()): first.help+="\n"+tips[i].help
+	return first
+
+
+static func well_possible(run: Dictionary) -> bool:
+	if WellJob.block(run)!="" or Post.Well.affordable(run)=="": return false
+	if WellJob.route_block(run,"garden","")=="": return true
+	return WellJob.Defense.SURFACES.any(func(side):return WellJob.route_block(run,"guard",side)=="")
 
 
 static func meal_possible(run: Dictionary) -> bool:

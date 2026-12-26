@@ -213,7 +213,7 @@ static func options(run: Dictionary) -> Array:
 
 
 static func _well(run: Dictionary, notes: Array) -> void:
-	if WellJob.block(run) != "" or Post.Well.affordable(run) == "": return
+	if not Ahead.well_possible(run): return
 	var page := Post.Well.current(run)
 	var day := int(run.pday)
 	var last := Post.Well.closes(day)

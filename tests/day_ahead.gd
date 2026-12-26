@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_story()
 	_deadlines()
 	_meals()
+	_if_final()
 	print("[day_ahead] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
 
@@ -106,6 +107,43 @@ func _meals() -> void:
 		r.hundred_days.meals = {page.id:{"day":day}}
 		check(not Ahead.meal_possible(r) and Ahead.view(r).note.get("kind")!="meal","不重复已开过的席")
 		check(Post.meal_limit(r)==0,"已经开席不可重复摆")
+
+
+func _if_final() -> void:
+	for day in range(9,101):
+		var r := Sample._sample(day)
+		r.home={"flatbread":1}
+		var last := day==100 or (day-8)%10==0
+		for minute in [689,690,691,719,720]:
+			r.t=(day-1)*Post.DAY+minute
+			var tip: Dictionary = Ahead.view(r).note
+			var due: bool = last and minute<=690
+			check((tip.get("kind")=="well")==due,"只挂末日，分水须到 17:30 开工 "+str([day,minute,tip]))
+			if due: check(tip.id==Post.Well.current(r).id and "17:30" in tip.help,"时辰与水单一致")
+		if not last: continue
+		r.t=(day-1)*Post.DAY+690
+		var exhausted := r.duplicate(true)
+		exhausted.attrs.energy=3
+		check(Ahead.view(exhausted).note.is_empty(),"不够力气不催")
+		var empty := r.duplicate(true)
+		empty.home.clear()
+		check(Ahead.view(empty).note.is_empty(),"没有谢饭不催")
+		r.hundred_days.well_turns={Post.Well.current(r).id:{"day":day}}
+		check(Ahead.view(r).note.is_empty(),"已办不催")
+	for day in [28,38,58,78]:
+		var r := Seasons.sample(day)
+		var term := Ahead.Agenda.Terms.notice(r)
+		r.t=(day-1)*Post.DAY+int(term.deadline)
+		var tip: Dictionary = Ahead.view(r).note
+		check(tip.get("kind")=="agenda" and "井班" in tip.help and "17:30" in tip.help,"先时令，仍能看到井单 "+str(day))
+		r.t+=1
+		check(Ahead.view(r).note.get("kind")=="well","时令过去换成井单")
+	var final := Sample._sample(100)
+	final.t=99*Post.DAY+685
+	var first: Dictionary = Ahead.view(final).note
+	check(first.get("kind")=="meal" and "井班" in first.help,"最后先摆一盘")
+	final.t+=1
+	check(Ahead.view(final).note.get("kind")=="well","过一分钟还来得及守夜分水")
 
 
 func _try_hints(r: Dictionary, page: Dictionary, can: bool, left: int) -> void:

@@ -1,6 +1,7 @@
 extends RefCounted
 ## 摊开同一叠今日笺。左边挑一件，右边看清用时、临期约定，再决定留在院里或去看原页。
 const Choices = preload("res://scripts/core/day_choices.gd")
+const Windows = preload("res://scripts/core/day_windows.gd")
 const Notes = Choices.Today
 const Post = Choices.Post
 const UI = preload("res://scripts/ui/ui_kit.gd")
@@ -35,20 +36,28 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	line.add_child(UI.heading("第 %d 日　%s　·　%s"%[run.pday,Post.clock_text(run),now],19,UI.GOLD))
 	line.add_child(UI.spacer())
 	line.add_child(UI.label("精力 %d　·　共 %d 件，任选"%[Notes.State.attr(run,"energy"),notes.size()],16))
+	sheet.windows = notes.map(func(note):return Windows.view(run,note))
+	sheet.count = sheet.windows.filter(func(w):return w.hot).size()
+	sheet.focused = false
+	sheet.scope = UI.button("",_toggle.bind(sheet))
+	sheet.scope.name = "TodayFocus"
+	line.add_child(sheet.scope)
 	root.add_child(line)
 	var columns := UI.hbox(24)
 	var list := UI.vbox(6)
 	var scroll := UI.scroll(list,388)
 	scroll.follow_focus = true
 	scroll.name = "ChoicesScroll"
+	sheet.scroll = scroll
 	columns.add_child(UI.fixed_width(scroll,366))
 	var group := ButtonGroup.new()
 	for i in notes.size():
 		var note: Dictionary = notes[i]
 		var page := Choices.describe(run,note)
 		sheet.pages.append(page)
-		var urgent: bool = note.score>=Notes.PRIORITY
-		var tag := "已记" if i==marked else ("紧要" if urgent else _tag(note.kind))
+		var window: Dictionary = sheet.windows[i]
+		var urgent: bool = window.hot
+		var tag := "已记" if i==marked else str(window.tag)
 		var duration := "　%d 分"%page.minutes if page.minutes>0 else ""
 		var b := UI.button(tag+"　"+str(note.title)+duration,_show.bind(sheet,i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -57,7 +66,8 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 		b.button_group = group
 		b.custom_minimum_size.y = 43
 		b.clip_text = true
-		b.tooltip_text = note.title+"　·　"+note.action
+		b.tooltip_text = note.title+"　·　"+note.action+"\n"+window.tip
+		b.set_meta("focus_today",urgent)
 		b.add_theme_font_size_override("font_size",17)
 		b.add_theme_stylebox_override("pressed",UI._box(Color("#36524a"),Color("#c3a263"),1,3,12,6))
 		b.add_theme_color_override("font_pressed_color",Color("#fff1c9"))
@@ -86,6 +96,7 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	var buttons := UI.hbox(10)
 	sheet.pin = UI.button("",_pin.bind(sheet))
 	sheet.pin.name = "PinChoice"
+	sheet.pin.tooltip_text = "院里先显示这件。要紧事会暂时排在前面。换日清空，接约和开工仍由你定。"
 	sheet.go = UI.seal_button("",_go.bind(sheet))
 	sheet.go.name = "OpenChoice"
 	buttons.add_child(UI.expand(sheet.pin))
@@ -93,20 +104,34 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	detail.add_child(buttons)
 	root.add_child(columns)
 	root.add_child(UI.sep())
-	root.add_child(UI.para("记下后，院里会先显示这件事。要紧事会暂时排在前面。换日清空，接约、开工仍由你定。",15))
+	sheet.limit = UI.para("",16)
+	sheet.limit.name = "ChoiceWindow"
+	root.add_child(sheet.limit)
+	_filter(sheet)
 	_show(sheet,at)
 	scroll.ensure_control_visible.call_deferred(sheet.buttons[at])
 
 
-static func _tag(kind: String) -> String:
-	match kind:
-		"witness": return "查案"
-		"goods","patrol": return "出行"
-		"case","atlas": return "同行" if kind=="case" else "街图"
-		"story": return "首卷"
-		"night","light": return "守夜"
-		"site","stock","agenda": return "家中"
-	return "街坊"
+static func _filter(sheet: Dictionary) -> void:
+	var all := int(sheet.notes.size())
+	var n := int(sheet.count)
+	sheet.scope.disabled = n==0 or n==all
+	sheet.scope.text = "全部 %d 件"%all if sheet.focused else ("只看要紧 %d"%n if n else "都能缓一缓")
+	sheet.scope.tooltip_text = "先看身体、期限与积压。只筛这份清单，不替你接事或换记号。"
+	for i in all: sheet.buttons[i].visible = not sheet.focused or sheet.windows[i].hot
+
+
+static func _toggle(sheet: Dictionary) -> void:
+	if _current(sheet).is_empty(): return
+	sheet.focused = not sheet.focused
+	_filter(sheet)
+	var at := -1
+	for i in sheet.notes.size():
+		if not sheet.buttons[i].visible: continue
+		if at<0 or sheet.notes[i].key==sheet.state.key: at = i
+	if at<0: return
+	_show(sheet,at)
+	sheet.scroll.ensure_control_visible.call_deferred(sheet.buttons[at])
 
 
 static func _show(sheet: Dictionary, i: int) -> void:
@@ -114,8 +139,11 @@ static func _show(sheet: Dictionary, i: int) -> void:
 	sheet.state.key = note.key
 	sheet.buttons[i].button_pressed = true
 	var page: Dictionary = sheet.pages[i]
-	sheet.place.text = page.place
-	sheet.place.add_theme_color_override("font_color",sheet.red if note.score>=Notes.PRIORITY else sheet.gold)
+	var window: Dictionary = sheet.windows[i]
+	sheet.place.text = page.place+"　·　"+window.tag
+	sheet.place.add_theme_color_override("font_color",sheet.red if window.hot else sheet.gold)
+	sheet.limit.text = window.tip
+	sheet.limit.add_theme_color_override("font_color",sheet.red if window.hot else sheet.gold)
 	sheet.title.text = note.title
 	sheet.detail.text = note.text
 	sheet.cost.text = page.cost

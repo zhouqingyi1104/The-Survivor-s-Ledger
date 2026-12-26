@@ -122,6 +122,6 @@ static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 			var offer := Today.Cart.quote(run,note.id,"basket")
 			if offer.reason=="": page.cost = "送整筐用 "+Data.describe_items(offer.spent)
 			page.clock = "每天只走一车，18:00 前发车。"
-			if int(run.pday)<Today.State.CHRONICLE_DAYS: page.clock += "剩下的趟数可以留到明天。"
+			if Today.Cart.tickets(run)<Today.State.CHRONICLE_DAYS-int(run.pday)+1: page.clock += "剩下的趟数可以留到明天。"
 		"night","light": page.clock = "今天先试排。不会在纸上用掉守具、灯油或柴米。"
 	return page

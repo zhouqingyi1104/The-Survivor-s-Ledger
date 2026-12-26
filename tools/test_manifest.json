@@ -858,6 +858,24 @@
       "success_regex": "(?m)^\\[yard_labels_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "day_windows",
+      "entry": "tests/day_windows.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 150,
+      "success_regex": "(?m)^\\[day_windows\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "day_windows_ui",
+      "entry": "tests/day_windows_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[day_windows_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "today",
       "entry": "tests/today.gd",
       "kind": "script",
