@@ -940,7 +940,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("sleep"):
 		perform("bed", "就寝")
 	elif event.is_action_pressed("wait"):
-		_wait_turn()
+		wait_turn()
 	elif event.is_action_pressed("inventory"):
 		Dialogs.inventory()
 	elif event.is_action_pressed("journal"):
@@ -1630,7 +1630,7 @@ func _quick_actions(run: Dictionary) -> Array:
 			q.append(["打水", func(): perform("well", "打水"), false])
 		if Post.is_night(run) and not run.sleeping and not Post.in_night(run):
 			q.append(["就寝", func(): perform("bed", "就寝"), false])
-		elif State.attr(run, "energy") < 30:
+		elif State.attr(run, "energy") < 30 and not Post.in_night(run):
 			q.append(["小憩", func(): perform("bed", "小憩"), false])
 	return q.slice(0, 4)
 
@@ -1640,13 +1640,13 @@ func _update_quick(run: Dictionary) -> void:
 	if not run.fight.is_empty():
 		_live.quick.visible = false
 		return
-	_live.quick.visible = true
 	var flags := [State.attr(run,"food"),State.attr(run,"water"),State.attr(run,"energy") < 30,
-		State.attr(run,"energy") < 2,Post.is_night(run),run.plague,Post.is_busy(run),run.sleeping,
+		State.attr(run,"energy") < 2,Post.is_night(run),Post.in_night(run),run.plague,Post.is_busy(run),run.sleeping,
 		run.home.hash(),Floors.current(run),Post.can_act(run,0)]
 	if _live.get("quick_flags",[]) == flags: return
 	_live["quick_flags"] = flags
 	var actions := _quick_actions(run)
+	_live.quick.visible = not actions.is_empty() or not Post.in_night(run)
 	var busy := Post.can_act(run,0) != ""
 	# 数值变化时重算合适的饭食，按钮没变就保留鼠标和键盘焦点。
 	var captions := actions.map(func(a): return [a[0],busy and not a[2],a[3] if a.size()>3 else ""])
@@ -1657,7 +1657,7 @@ func _update_quick(run: Dictionary) -> void:
 	for i in actions.size():
 		var label: Array = captions[i]
 		q.add_child(Hud.button(label[0],actions[i][1],label[1],label[2],14))
-	if q.get_child_count() == 0: q.add_child(Hud.text("（暂无急事）",13,Hud.FAINT))
+	if q.get_child_count()==0 and q.visible: q.add_child(Hud.text("（暂无急事）",13,Hud.FAINT))
 
 
 func _update_agenda(run: Dictionary) -> void:
@@ -1712,6 +1712,8 @@ func _left_bottom(run: Dictionary) -> void:
 	_live["agenda_key"] = _hotkey_text("agenda")
 	_live["agenda_row"] = ag
 	v.add_child(ag)
+	if Post.in_night(run) and run.fight.is_empty():
+		v.add_child(preload("res://scripts/ui/watch_strip.gd").build(run))
 	var q := UI.grid(3, 6, 4)
 	_live["quick"] = q
 	_update_quick(run)
@@ -1728,7 +1730,7 @@ func _left_bottom(run: Dictionary) -> void:
 		sp.add_child(b)
 	v.add_child(sp)
 	var strip := WaitStrip.new()
-	strip.setup(_wait_turn)
+	strip.setup(wait_turn)
 	_live.wait_button = strip.wait
 	_live.wait_strip = strip
 	_live.speed_status = strip.status
@@ -1755,7 +1757,7 @@ func _set_speed(k: int) -> void:
 
 ## 等一刻：把时间直接推到下一个节点（天黑、烧炭、尸潮、溃兵、天亮、夜战轮次）。
 ## 白天常有几百分钟没有该做的事，让玩家干坐着看时间走不是节奏，是罚站。
-func _wait_turn() -> void:
+func wait_turn() -> void:
 	if modal_open() or _show!=null or _menu.visible or Game.placing!="" or not Game.run.fight.is_empty():
 		return
 	if _pending.is_valid() or (_day_queue.active() and not Post.is_busy(Game.run)):
@@ -1848,7 +1850,7 @@ func _follow_guide() -> void:
 		"site": Workshop.open(step.station)
 		"rest": perform("bed", "小憩")
 		"sleep": perform("bed", "就寝")
-		"wait": _wait_turn()
+		"wait": wait_turn()
 
 
 func _center_bottom(run: Dictionary) -> void:

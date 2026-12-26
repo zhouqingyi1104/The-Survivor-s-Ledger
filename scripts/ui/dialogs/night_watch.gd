@@ -7,6 +7,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Defense = Post.Defense
 const Orders = preload("res://scripts/core/watch_order.gd")
+const Ahead = preload("res://scripts/core/day_ahead.gd")
 const WatchTable = preload("res://scripts/ui/widgets/watch_table.gd")
 
 
@@ -93,6 +94,13 @@ static func _pick_policy(id: String) -> void:
 
 static func panel() -> void:
 	UI.open_modal("night", "夜战 · 第 %d 轮" % (int(Game.run.night.get("round", 0)) + 1), _night_panel, true, 940)
+
+
+static func from_clock(run: Dictionary, index: int, ready: bool) -> void:
+	if Game.screen!="post" or not is_same(run,Game.run) or UI.host.modal_count()!=0: return
+	if not Post.in_night(run) or not run.fight.is_empty() or index!=run.night.round: return
+	panel()
+	if ready and Orders.available(run)=="" and UI.has_modal("night"): _open_order()
 
 
 static func _night_panel(body: VBoxContainer) -> void:
@@ -205,8 +213,31 @@ static func _night_panel(body: VBoxContainer) -> void:
 	if ordinary.get_child_count()>0: body.add_child(ordinary)
 	else: ordinary.free()
 	foot.add_child(UI.spacer())
-	foot.add_child(UI.button("等下一轮", func(): UI.close_modal("night")))
+	var step := Ahead.step(run,Game.speed==0)
+	var can_wait: bool = minutes>0 and step.minutes==minutes and UI.host.modal_count()==1
+	var note := "先合上面板，办完手头的事。"
+	if can_wait:
+		note = ("放弃这次出手，等到 " if block=="" else "等到 ")+str(step.at)
+		if Game.speed==0: note += " · 仍暂停"
+	foot.add_child(UI.label(note,15,UI.GOLD if can_wait else UI.INK_SOFT))
+	var wait := UI.button("等下一轮",_wait.bind(body,run,int(run.t),idx,minutes),not can_wait,note)
+	wait.name = "WaitForRound"
+	foot.add_child(wait)
 	body.add_child(foot)
+
+
+## 等候只走院内的同一入口，保留约定提醒、演出和暂停。合上面板本身不改变时辰。
+static func _wait(body: Control, run: Dictionary, tick: int, index: int, minutes: int) -> void:
+	if not is_instance_valid(body) or not body.is_inside_tree() or not UI.has_modal("night") or UI.host.modal_count()!=1: return
+	var screen: Node = UI.host.get("_screen")
+	if Game.screen!="post" or screen==null or not screen.has_method("wait_turn"): return
+	if not is_same(Game.run,run) or tick!=run.t or not Post.in_night(run) or index!=run.night.round \
+			or minutes<=0 or Ahead.step(run,Game.speed==0).minutes!=minutes or not run.fight.is_empty():
+		UI.close_modal("night")
+		Game.toast.emit("局面变了，重新看看下一轮。")
+		return
+	UI.close_modal("night")
+	screen.wait_turn()
 
 
 static func _open_order() -> void:

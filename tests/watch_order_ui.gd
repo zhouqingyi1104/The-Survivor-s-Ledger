@@ -89,8 +89,7 @@ func _dispatch() -> void:
 		if not check(b!=null and b.disabled and "忙过" in b.tooltip_text and get_viewport().get_visible_rect().encloses(b.get_global_rect()),"出手后禁用并说明 "+action): return
 	check(_find_button(main._modals.night,"开门迎敌")!=null,"开关院门仍由玩家决定")
 	await _save("watch-02-wait")
-	await click(_find_button(main._modals.night,"等下一轮"))
-	if not await _next_watch(): return
+	if not await _next_watch(true): return
 	if not check(r.night.reports[1].enter==pv.after.enter and main.has_modal("night") and not r.night.acted,"实战后重新给一次机会"): return
 	for action in ["repair_gate","charm_gate","repair_window","build_rice_scatter"]:
 		var b := button_named("night","round_action",action)
@@ -111,8 +110,15 @@ func _dispatch() -> void:
 	await click(_find_button(main._modals.wave_report,"接着守夜"))
 
 
-func _next_watch() -> bool:
-	if not await _advance_one(): return false
+func _next_watch(panel := false) -> bool:
+	if panel:
+		var r := Game.run
+		var target := Post.Defense.round_minute(r.night.round)
+		var next := _find_button(main._modals.night,"等下一轮")
+		if not check(next!=null and not next.disabled and "仍暂停" in next.tooltip_text,"可直接等到这轮开打"): return false
+		await click(next)
+		if not check(Post.day_minute(r)==target and Game.speed==0 and not main.has_modal("night"),"一次点按停在锣响，不另按等一刻"): return false
+	elif not await _advance_one(): return false
 	if not check(main._screen._show!=null,"下轮演出开始"): return false
 	await click(main._screen.find_child("SkipNightShow",true,false))
 	await frames(8)
@@ -145,3 +151,9 @@ func _danger() -> void:
 	await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and not r.night.acted,"完整退出")
+	Dialogs.night_panel()
+	await frames()
+	var old := r.duplicate(true)
+	Game.run = r.duplicate(true)
+	await click(_find_button(main._modals.night,"等下一轮"))
+	check(main.modal_count()==0 and r==old and Game.run==old and main._screen._show==null,"同一时辰换卷后旧钟不推进新局")

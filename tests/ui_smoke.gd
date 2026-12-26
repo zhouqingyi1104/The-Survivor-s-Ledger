@@ -239,7 +239,10 @@ func run_flow() -> void:
 	await _frames()
 	check(UI_has("修缮"), "夜战面板没有修缮")
 	check(UI_has("开门迎敌"), "夜战面板没有开门迎敌")
-	await press("等下一轮")
+	check(UI_has("等下一轮"), "夜战面板没有等候入口")
+	var first_round_at := int(Game.run.t)
+	await press("合上")
+	check(Game.run.t==first_round_at and not main.has_modal("night"),"合上面板不能放弃本轮出手机会")
 	# 开门 / 院门口的活人 / 关门
 	check(not bool(Game.run.door_open), "门一开始就是开的")
 	Game.act(func(): return Post.toggle_gate(Game.run))
@@ -285,7 +288,10 @@ func run_flow() -> void:
 	check(not bool(Game.run.door_open), "门没关上")
 	# 第一轮之后到第二轮。B3 起每轮结算会先放一段演出，headless 里等不到它自己演完，
 	# 见到「跳过」就点掉，让轮间结算继续往下走。
-	screen().advance(Post.WAVE_AT + 40 - Post.day_minute(Game.run) + 1)
+	Dialogs.night_panel()
+	await _frames()
+	await press("等下一轮")
+	check(Post.day_minute(Game.run)==Post.WAVE_AT+40,"等到第二轮锣响，不跳到下一晚")
 	await _frames()
 	await skip_show()
 	screen().advance(Post.WAVE_AT + 80 - Post.day_minute(Game.run) + 1)

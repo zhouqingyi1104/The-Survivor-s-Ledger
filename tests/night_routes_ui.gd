@@ -70,7 +70,18 @@ func _rounds(r: Dictionary) -> void:
 	if not _visible_call("night","RoundApproach",call): return
 	if not _hud_at("第 100 夜 · 交战中",1360,"22:40 来袭 · 还有 00:40"): return
 	await _save("route-03-wall")
-	await click(_find_button(main._modals.night,"等下一轮"))
+	var at := int(r.t)
+	if not check("放弃这次出手，等到 22:40" in labels(main._modals.night),"未出手时等候讲明代价和目标时辰"): return
+	await click(_find_button(main._modals.night,"合上"))
+	if not check(at==r.t and not r.night.acted and main.modal_count()==0,"合上仍有一次决定"): return
+	var action: Button = main._screen.find_child("WatchAction",true,false)
+	if not check(action!=null and action.text=="换防 · 敲梆" and get_viewport().get_visible_rect().encloses(action.get_global_rect()),"钟旁直接调度"): return
+	if not check("还可出手一次" in labels(main._screen.hud) and "暂无急事" not in labels(main._screen.hud),"不在守夜时说无事"): return
+	await click(action)
+	if not check(main.has_modal("watch_order") and main.has_modal("night"),"从钟旁直达调度"): return
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	if not check(main.modal_count()==0 and not r.night.acted and r.t==at,"撤销不改时辰与行动"): return
 	var live: Label = main._screen._live.round_cd
 	main._screen.advance(15)
 	await frames(4)
@@ -91,9 +102,16 @@ func _rounds(r: Dictionary) -> void:
 	await _save("route-04-lure")
 	await click(_confirm_order())
 	if not check(r.night.order==expected.order,"按试排调令执行"): return
+	var seen: Button = main._screen.find_child("WatchAction",true,false)
+	if not check(seen.text=="查看夜战" and Orders.label(expected.order) in labels(main._screen.hud),"钟旁回看已下调令"): return
+	await _save("route-04-sent")
+	await click(seen)
+	if not check(main.has_modal("night") and not main.has_modal("watch_order"),"不能再次发令"): return
+	await click(_find_button(main._modals.night,"合上"))
 	if not await _next_watch(): return
 	if not check(main.has_modal("wave_report") and "长街合围" in labels(main._modals.wave_report),"战报仍看得出来路"): return
 	if not _hud_at("今夜已退潮",-1): return
+	check(main._screen.find_child("WatchAction",true,false)==null,"退潮后撤下调度入口")
 	if not check("活到天亮再收卷" in labels(main._screen._live.yard_cards),"末轮后交待收卷时间"): return
 	var rep: Dictionary = r.wave_report
 	check(rep.count==42 and rep.rounds[2].surfaces.window.count==23 and rep.rounds[2].surfaces.gate.count==4,"挪三只，整夜数目不变")
