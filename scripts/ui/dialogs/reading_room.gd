@@ -17,6 +17,18 @@ static func open() -> void:
 	UI.open_modal("reading_room","百日试读",_build,true,946)
 
 
+## 承接书签，直接交给正式玩法。战报由院子的必答窗口处理。
+static func practice(code: String) -> void:
+	if code=="" or not Game.reading() or Game.screen!="post" or UI.host.modal_count()!=0: return
+	match code:
+		"001-fire": preload("res://scripts/ui/dialogs/opening_notes.gd").open()
+		"003-cook": preload("res://scripts/ui/dialogs/day_plan.gd").open()
+		"008-meal": preload("res://scripts/ui/dialogs/meal_schedule.gd").open()
+		"009-well","099-well": preload("res://scripts/ui/dialogs/well_turns.gd").open()
+		"096-order": preload("res://scripts/ui/dialogs/first_orders.gd").open("market")
+		"100-watch": preload("res://scripts/ui/dialogs/night_watch.gd").panel()
+
+
 static func _build(body: VBoxContainer) -> void:
 	var room := new()
 	body.add_child(room)

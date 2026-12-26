@@ -40,7 +40,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_shelf = Room.pages(_dir)
-	check(_shelf.size()==37,"随卷样本应有 37 个入口")
+	check(_shelf.size()==45,"随卷样本应有 45 个入口")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
 	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_record()
 	_errors()
 	if failures==0: _exercise()
-	check(_done==37,"逐页进入、重读和离开")
+	check(_done==45,"逐页进入、重读和离开")
 	print("[reading_room] %d checks, %d failures" % [checks,failures])
 	get_tree().quit(int(failures>0))
 
@@ -96,9 +96,35 @@ func _errors() -> void:
 	_untouched()
 
 
+func _practice(r: Dictionary, code: String) -> void:
+	var wrong := r.duplicate(true)
+	match code:
+		"001-fire": wrong.well_used = false
+		"003-cook": wrong.home.erase("firewood")
+		"008-meal": wrong.attrs.food = 99
+		"009-well","099-well","096-order": wrong.home = {}
+		"080-review": wrong.wave_report = {}
+		"100-watch": wrong.night.acted = true
+	check(not Room.matches(wrong,code),"不能打开缺了关键选择的局面 "+code)
+	if code=="008-meal":
+		var trial := r.duplicate(true)
+		var plan := {"dishes":["congee"],"keep":1,"drink":false,"water":6}
+		check(Room.Post.Meals.configure(trial,plan,Room.Post.Meals.EMPTY)=="","饭单可留")
+		Room.Post.advance(trial,1)
+		check(trial.today.served.back().meal==["congee"] and trial.home.congee==r.home.congee-1,"走一分钟就能验证早饭")
+	if code=="100-watch":
+		var watch := Room.Practice.Watch
+		var trial := r.duplicate(true)
+		var shift := watch.quote(trial,"shift","wall","window",0)
+		check(watch.issue(trial,shift)=="","第三轮仍能换防")
+		Room.Post.advance(trial,Room.Post.Defense.ROUND_GAP)
+		var rep := Room.Post.nod_round(trial)
+		check(not rep.is_empty() and rep.hit==0 and trial.wave_report.rounds.size()==3,"换防后无撞击且正常出战报")
+
+
 func _exercise() -> void:
 	var seen := {}
-	var groups := [0,0,0,0,0,0,0]
+	var groups := [0,0,0,0,0,0,0,0]
 	var old := Game.run
 	var old_book := Game.meta
 	for row in _shelf:
@@ -108,6 +134,9 @@ func _exercise() -> void:
 		var err := Game.try_reading(row.path,row.code)
 		if not check(err=="" and Game.reading() and Game.no_save,row.code+" "+err): return
 		check(Room.matches(Game.run,row.code),"进入对应日子")
+		var prompt: String = row.code if row.chapter==7 else ""
+		check(Game.take_reading_intro()==prompt and Game.take_reading_intro()=="","只自动翻开一次 "+row.code)
+		if row.chapter==7: _practice(Game.run,row.code)
 		if row.code in Room.BRANCHES:
 			var changed := Game.run.duplicate(true)
 			if row.code=="021-bank": changed.hundred_days.first_route = "hold"
@@ -132,6 +161,7 @@ func _exercise() -> void:
 		Game.snapshots["1"] = {}
 		Game.retry_reading()
 		check(Game.run==before and Game.meta.daoxin==0,"重读应还原 "+row.code)
+		check(Game.take_reading_intro()==prompt,"重来时自动翻回原处 "+row.code)
 		_untouched()
 		if row.code=="001":
 			Game.run.phase = "dead"
@@ -145,4 +175,4 @@ func _exercise() -> void:
 		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
 		_untouched()
 		_done += 1
-	check(groups==[8,8,5,3,5,2,6],"按五幕分开，岔路和卷尾另列 "+str(groups))
+	check(groups==[8,8,5,3,5,2,6,8],"按五幕分开，动手、岔路和卷尾另列 "+str(groups))

@@ -22,6 +22,9 @@ const Positions = preload("res://scripts/world/ruin_positions.gd")
 const Layout = preload("res://scripts/world/ruin_layout.gd")
 const Lights = preload("res://scripts/core/night_lights.gd")
 const ClockSample = preload("res://tests/return_clock.gd")
+const PracticePages = preload("res://tests/support/practice_pages.gd")
+var inspect_pages := false
+var practice_codes := []
 
 var fog := {}
 var selective := false
@@ -68,8 +71,10 @@ func _init() -> void:
 		guided = details[2]
 		selective = details[3]
 		_reset_strategy(details[4])
-		sample_life = not selective and guided and role=="scholar" and "--first-clear-samples" in OS.get_cmdline_user_args()
+		inspect_pages = not selective and guided and role=="scholar"
+		sample_life = inspect_pages and "--first-clear-samples" in OS.get_cmdline_user_args()
 		var days := _journey(true,role,details[1])
+		if failures==0 and inspect_pages: check(practice_codes==PracticePages.Codes,"每个动手节点只取一次 "+str(practice_codes))
 		if failures==0: _assert_journey(days)
 		if failures==0: _emit_trace(role,details[1],days)
 		if failures>0: break
@@ -151,6 +156,23 @@ func _save_chapter(run: Dictionary, name: String) -> void:
 	var text := FileAccess.get_file_as_string("user://hundred-days-preview/"+name+".jyz")
 	var out := SavePack.parse(text)
 	check(out.ok and out.data.run.phase==run.phase and out.data.run.t==run.t,"重新读回试玩样本 "+name)
+	if name.begins_with("day-") and out.ok:
+		check(PracticePages.Book.matches(out.data.run,name.trim_prefix("day-")),"书签与导出卷的局面相符 "+name)
+
+
+func _practice(r: Dictionary, code: String) -> void:
+	var room := PracticePages.Book
+	var before := r.duplicate(true)
+	if r.is_empty() or not room.matches(r,code):
+		check(false,"样本缺少题目里的选择 "+code+" "+str(r.get("t",-1)))
+		return
+	check(r==before,"核对题面不能改变局面 "+code)
+	var revived := _reload(before)
+	check(room.matches(revived,code),"重读后仍能接手 "+code)
+	for row in room.PAGES:
+		if row[0]!=code: check(not room.matches(revived,row[0]),"同一局面不能串到 "+row[0])
+	practice_codes.append(code)
+	if sample_life: _save_chapter(r,"day-"+code)
 
 
 func _reset_strategy(toggle: bool) -> void:
@@ -235,6 +257,7 @@ func _relief(run: Dictionary) -> bool:
 		if Post.relief_block(run,cart)!="" or int(cart.need.veg)>veg-12: continue
 		if method=="pot" and (Inv.count(run.home,"water")<12 or Inv.count(run.home,"firewood")<6): continue
 		if Post.send_relief(run,shop,method,cart)!="": continue
+		if inspect_pages and int(run.pday)==96: _practice(run,"096-order")
 		_hit("relief")
 		_hit("sent_veg",cart.need.veg)
 		_hit("pots" if method=="pot" else "baskets")
@@ -497,6 +520,7 @@ func _watch(run: Dictionary) -> bool:
 			_hit("taught")
 			return true
 	if step.get("id") == "cook":
+		if inspect_pages: _practice(run,"001-fire")
 		for plate in Data.table("recipes"):
 			if Post.recipe_block(run,plate) == "":
 				check(Post.act_cook(run,plate) == "","手记的首餐")
@@ -739,6 +763,9 @@ func _start_field(run: Dictionary) -> void:
 
 
 func _read_today(run: Dictionary) -> void:
+	if inspect_pages and int(run.pday) in [3,8,9,99]:
+		var tag := {3:"003-cook",8:"008-meal",9:"009-well",99:"099-well"}
+		_practice(PracticePages.day(run),tag[run.pday])
 	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
@@ -757,6 +784,8 @@ func _read_today(run: Dictionary) -> void:
 
 func choose_policy(run: Dictionary) -> void:
 	var day := int(run.pday)
+	if inspect_pages and day in [80,100]:
+		_practice(PracticePages.night(run),"080-review" if day==80 else "100-watch")
 	if day==26 and sample_life:
 		_save_chapter(run,"day-026-night")
 	var row := Lights.page(day)

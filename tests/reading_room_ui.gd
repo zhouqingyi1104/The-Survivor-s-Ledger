@@ -4,7 +4,12 @@ const Sample = preload("res://tests/support/reading_pages.gd")
 const Book = Sample.Room
 const PICKS := {"004-fog":"fog","005-pack":"post","012-altar":"explore","018-boat":"post",
 	"021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore",
-	"100-ending":"ending","100-homecoming":"homecoming","001":"post"}
+	"100-ending":"ending","100-homecoming":"homecoming","001":"post",
+	"001-fire":"post","003-cook":"post","008-meal":"post","009-well":"post",
+	"080-review":"post","096-order":"post","099-well":"post","100-watch":"post"}
+const INTRO := {"001-fire":"opening_notes","003-cook":"agenda","008-meal":"meal_schedule",
+	"009-well":"well_turns","080-review":"wave_report","096-order":"first_orders",
+	"099-well":"well_turns","100-watch":"night"}
 var _disk := ""
 var _finished := 0
 
@@ -33,14 +38,12 @@ func _ready() -> void:
 		if failures==0: await _local_file()
 		if failures==0: await _without_samples()
 		check(_finished==PICKS.size()+3,"选书、试读接管、打开本机文件、无书签均实际走完")
-		main.queue_free()
-		await frames(6)
-		await get_tree().create_timer(0.15,true,false,true).timeout
 	print("[reading_room_ui] %d checks, %d failures" % [checks,failures])
-	get_tree().quit(1 if failures else 0)
+	if failures==0 and is_instance_valid(main): main.quit_game()
+	else: get_tree().quit(1)
 
 
-## 长流程会连续切换七个 3D 场景和多个文件窗。将一次完整的单击送入同一帧，
+## 长流程会连续切换多个 3D 场景和文件窗。将一次完整的单击送入同一帧，
 ## 避免桌面鼠标在按下和抬起之间移动。仍走真实 GUI 命中，并逐次核对触发次数。
 func click(button: Button) -> void:
 	if not check(button!=null and not button.disabled and button.is_visible_in_tree(),"试读按钮可用"): return
@@ -103,6 +106,7 @@ func _shelf() -> void:
 			check(b.button_pressed and row[2] in labels_in(main._modals.reading_room),"介绍对页 "+code)
 			check(Game.screen=="title" and not Game.reading() and Game.run.is_empty(),"只选页不接管")
 		if i==6: await _capture("01-fork")
+		if i==7: await _capture("01-practice")
 	await _capture("01-spoiler")
 	await click(button_in(main._modals.reading_room,"合上"))
 	for key in main._modals.keys(): main.close_modal(key)
@@ -127,6 +131,17 @@ func _open_sample(code: String) -> void:
 	check(Book.matches(Game.run,code),"原场景对应 "+code)
 	check("试读已合上，原卷未动。" not in main._toast_entries,"不把上一段的结束提示带进新卷")
 	check(Game.screen!="post" or Game.speed==0,"院内时辰暂停")
+	if INTRO.has(code):
+		if not check(main.has_modal(INTRO[code]),"动手页直接翻到相应玩法 "+code+" "+str(main._modals.keys())): return
+		if code=="003-cook":
+			await click(button_in(main._modals.agenda,"添一道菜"))
+			if not check(main.has_modal("cook_plan"),"差事单上能选做法"): return
+		if code=="080-review":
+			await click(button_in(main._modals.wave_report,"重排这一轮"))
+			if not check(main.has_modal("night_review"),"战报可还原那一轮"): return
+		if code=="100-watch":
+			await click(button_in(main._modals.night,"换防 · 敲梆"))
+			if not check(main.has_modal("watch_order"),"接手夜战可以发令"): return
 	if code=="029-guest":
 		if not check(main.has_modal("event"),"停在第二次串门的题上"): return
 		var panel = main._modals.event
@@ -135,6 +150,16 @@ func _open_sample(code: String) -> void:
 		await click(panel.find_child("RecallWords",true,false))
 		if not check(reply.is_visible_in_tree() and reply.text==Book.Post.Events.entry(Game.run).memory,"试读可翻上回的话"): return
 	await _capture("page-"+code)
+	if code=="008-meal":
+		var dish: Button
+		for b in main._modals.meal_schedule.find_children("*","Button",true,false):
+			if b.get_meta("meal_key","")=="dish" and b.get_meta("meal_value","")=="congee": dish = b
+		await click(dish)
+		await click(main._modals.meal_schedule.find_child("MealApply",true,false))
+		if not check(Game.run.has("meal_schedule") and not main.has_modal("meal_schedule"),"能在试读中留饭单"): return
+		if not await _show_controls(): return
+		await click(button_in(main._modals.reading_controls,"重读这一段"))
+		if not check(main.has_modal("meal_schedule") and not Game.run.has("meal_schedule"),"重读恢复未落笔的饭单"): return
 	if code=="004-fog":
 		Game.run.log.append("一次性的记号")
 		if not await _show_controls(): return

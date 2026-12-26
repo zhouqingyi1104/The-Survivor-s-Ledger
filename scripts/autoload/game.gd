@@ -165,6 +165,14 @@ func reading() -> bool:
 	return _reading!=null
 
 
+## 只有试读开始和重读时打开一次题目。关了题目、换楼层、旧档续玩都不重复打开。
+func take_reading_intro() -> String:
+	if not reading(): return ""
+	var code := _reading.intro
+	_reading.intro = ""
+	return code
+
+
 ## 只从标题进。试读不接触导入、归档、世情服务和正式存档。
 func try_reading(path: String, code := "") -> String:
 	if screen!="title" or no_save or reading(): return "请先回到标题。"

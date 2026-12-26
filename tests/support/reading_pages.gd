@@ -28,6 +28,7 @@ static func write_pages(parent: String, source := "") -> bool:
 static func prepare(code: String) -> Dictionary:
 	var day := code.to_int()
 	if code in Room.BRANCHES: return _fork(code)
+	if Room.Practice.contains(code): return _practice(code)
 	if code=="029-guest":
 		var visit := preload("res://tests/morning_calls.gd").before(day)
 		if Post.advance(visit,1)!="event": return {}
@@ -52,6 +53,37 @@ static func prepare(code: String) -> Dictionary:
 	if code.ends_with("-night"):
 		r.t = (day-1)*Post.DAY+Post.CURFEW_AT
 		r.plan_due = true
+	return r
+
+
+static func _practice(code: String) -> Dictionary:
+	var day := code.to_int()
+	if code=="096-order": return preload("res://tests/first_orders.gd").ready(5)
+	var r := Fixture.sample(day)
+	r.home = {"rice":6,"congee":5,"water":14,"firewood":1,"flatbread":4}
+	match code:
+		"001-fire":
+			r.t = 0
+			if Post.draw_water(r)!="": return {}
+			Post.advance(r,15)
+		"003-cook":
+			r.t = (day-1)*Post.DAY
+			r.agenda.day = day
+			r.agenda.items = []
+			for id in ["gather_twigs","pull_rafters"]:
+				r.agenda.items.append({"id":id,"kind":"chore","done":false})
+		"008-meal":
+			r.t = (day-1)*Post.DAY+119
+			r.attrs.food = 59
+		"080-review","100-watch":
+			r.t = (day-1)*Post.DAY+Post.CURFEW_AT
+			r.plan_due = true
+			r.facilities = ["window_board"]
+			r.window = {"cur":100,"max":100}
+			r.prof.guard = 180
+			r.buffs.append("guard_plus")
+			r.devices = [{"id":"bagua_mirror","dur":5},{"id":"ink_line","dur":3}]
+			return preload("res://tests/support/practice_pages.gd").night(r)
 	return r
 
 

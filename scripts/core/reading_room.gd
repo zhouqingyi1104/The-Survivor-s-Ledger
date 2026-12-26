@@ -4,10 +4,11 @@ const State = preload("res://scripts/core/state.gd")
 const Pack = preload("res://scripts/core/save_pack.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Home = preload("res://scripts/core/homecoming.gd")
+const Practice = preload("res://scripts/core/reading_practice.gd")
 const FOLDER := "试玩卷"
 # 只有手工列出的节点能作为随包样本。标题与简述不从盘上的存档取。
-const CHAPTERS := ["一 · 井边","二 · 渡口","三 · 医馆","四 · 瓦窑","五 · 街市","卷尾 · 含剧透","首卷岔路"]
-const ORDER := [0,6,1,2,3,4,5]
+const CHAPTERS := ["一 · 井边","二 · 渡口","三 · 医馆","四 · 瓦窑","五 · 街市","卷尾 · 含剧透","首卷岔路","动手试试"]
+const ORDER := [0,7,6,1,2,3,4,5]
 const BRANCHES := ["004-proof","005-pack","012-way","018-boat","021-bank","012-altar"]
 const SURVEYS := {"022-ruin":"ferry","042-ruin":"ward","062-ruin":"kiln","082-ruin":"market"}
 const PAGES := [
@@ -48,12 +49,14 @@ const PAGES := [
 	["100","第一百夜","先回最后一封信。今夜，灯要还给各家。"],
 	["100-ending","百日之后","含结局。打开百日长卷，回看这条路上遇见的人。"],
 	["100-homecoming","前屋的一把钥匙","含结局。回到街上看望故人，决定把钥匙留给谁。"]
-]
+] + Practice.PAGES
 const SESSION_FIELDS := ["run","snapshots","last_gain","meta","speed","save_notice",
 	"_recovering_backup","_save_warned","memory_status","pending_role","pending_difficulty",
 	"pending_endless","pending_daily","pending_opening_setup","_opening_preview","hold_screen"]
 var _suspended := {}
 var _first := {}
+var _bookmark := ""
+var intro := ""
 
 
 static func folder(player_dir: String) -> String:
@@ -65,6 +68,7 @@ static func folder(player_dir: String) -> String:
 
 
 static func chapter(code: String) -> int:
+	if Practice.contains(code): return 7
 	if code in BRANCHES: return 6
 	if code.ends_with("-ending") or code.ends_with("-homecoming"): return 5
 	return (code.to_int()-1)/State.STORY_DAYS
@@ -105,6 +109,9 @@ static func _at_fork(r: Dictionary, code: String) -> bool:
 static func matches(r: Dictionary, code: String) -> bool:
 	if not PAGES.any(func(entry): return entry[0]==code): return false
 	if not r.has("hundred_days") or r.get("endless",false) or int(r.pday)!=code.to_int(): return false
+	if Practice.contains(code): return Practice.matches(r,code)
+	if code=="001" and r.well_used: return false
+	if code=="096" and Post.Relief.used_today(r): return false
 	if code in BRANCHES: return _at_fork(r,code)
 	if code=="021" and r.hundred_days.get("first_route","")=="escape": return false
 	if chapter(code)==5:
@@ -118,7 +125,7 @@ static func matches(r: Dictionary, code: String) -> bool:
 		return r.phase=="post" and r.explore.get("point","")==Post.Atlas.districts()[id].site \
 			and Post.Atlas.phase(r,id)=="survey" and not Post.is_busy(r)
 	if r.pday==6 and (Post.Atlas.phase(r,"waterline")=="route")!=code.ends_with("-map"): return false
-	return r.phase=="post" and Post.Patrol.away(r)==code.ends_with("-fog") \
+	return r.phase=="post" and not Post.in_night(r) and r.wave_report.is_empty() and Post.Patrol.away(r)==code.ends_with("-fog") \
 		and Post.Found.away(r)==code.ends_with("-market") and bool(r.get("plan_due",false))==code.ends_with("-night") \
 		and r.explore.is_empty()
 
@@ -129,6 +136,7 @@ func load_file(path: String, code: String) -> String:
 	if not parsed.ok: return parsed.note
 	if code!="" and not matches(parsed.data.run,code): return "卷里的日子或地点与书签不符，原卷未动。"
 	_first = parsed.data
+	_bookmark = code if Practice.contains(code) else ""
 	return ""
 
 
@@ -139,6 +147,7 @@ func hold(game: Node) -> void:
 
 
 func restart(game: Node) -> void:
+	intro = _bookmark
 	game.run = _first.run.duplicate(true)
 	game.snapshots = _first.get("snapshots",{}).duplicate(true)
 	game.meta = State.new_meta()

@@ -238,6 +238,8 @@ func _show(target: String) -> void:
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
 	_holder.add_child(_screen)
+	if target=="post" and Game.reading():
+		preload("res://scripts/ui/dialogs/reading_room.gd").practice(Game.take_reading_intro())
 	if "uses_world" in _screen and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
 		_world_started_frame = Engine.get_frames_drawn()
 		_world_started_ms = Time.get_ticks_msec()
