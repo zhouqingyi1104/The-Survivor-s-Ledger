@@ -209,7 +209,11 @@ static func has_facility(run: Dictionary, id: String) -> bool:
 
 ## 属性内部按小数累积（连续时间每 10 分钟掉一点），对外取整。
 static func attr(run: Dictionary, key: String) -> int:
-	return int(round(float(run.attrs[key])))
+	var value := float(run.attrs[key])
+	# 每分钟与每十分钟扣减会在半点上下留下约 1e-12 的误差。
+	# 只在精力对外取整前去掉运算尾差，不截断存储值，也不改气血判定。
+	if key=="energy": value = roundf(value*1e9)/1e9
+	return roundi(value)
 
 
 static func attr_max(run: Dictionary, key: String) -> int:

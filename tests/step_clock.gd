@@ -7,6 +7,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 func _initialize() -> void:
 	_schedule()
 	_meal()
+	_split_energy()
 	_nap()
 	_interrupt()
 	print("[step_clock] %d checks, %d failures"%[checks,failures])
@@ -67,6 +68,28 @@ func _meal() -> void:
 	check(next.at=="08:30" and next.finish,"只剩半小时")
 	check(Post.advance(r,next.minutes)=="" and r.busy.is_empty() and int(r.t)==150,"正好熄火")
 	check(Inv.count(r.home,"congee")==Post.cook_servings(r,"congee") and Inv.count(r.home,"rice")==4,"实际只煮了一锅")
+
+
+func _split_energy() -> void:
+	for stride in [1,2,3,5,10,60]:
+		var r := prepare(1,190)
+		for task in ["water","cook"]:
+			var err := Post.draw_water(r) if task=="water" else Post.act_cook(r,"congee")
+			check(err=="","开工 "+task)
+			var left := int(Post.ACTIONS[task][1])
+			while left>0:
+				var m := mini(stride,left)
+				check(Post.advance(r,m)=="","按 %d 分钟推进"%stride)
+				left -= m
+		check(r.busy.is_empty() and int(r.t)==265 and absf(r.attrs.energy-90.5)<1e-9 and State.attr(r,"energy")==91,"推进间隔不改变精力 "+str(stride))
+	var r := prepare(1,190)
+	for point in 100:
+		for delta in [-0.000001,0.0,0.000001]:
+			r.attrs.energy = float(point)+0.5+delta
+			check(State.attr(r,"energy")==point+int(delta>=0),"只消除机器尾差 "+str([point,delta]))
+	r.attrs.energy = 5.499999
+	var prior := r.duplicate(true)
+	check(Post.act_cook(r,"congee")!="" and r==prior,"确实不到 5.5 点时不允许下锅")
 
 
 func _nap() -> void:
