@@ -588,6 +588,15 @@
       "success_regex": "(?m)^\\[field_packing_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "field_log_ui",
+      "entry": "tests/field_log_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[field_log_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "field_check",
       "entry": "tests/field_check.gd",
       "kind": "script",

@@ -22,6 +22,7 @@ const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const FieldGuide = preload("res://scripts/ui/field_guide.gd")
 const FieldCheck = preload("res://scripts/ui/dialogs/field_check.gd")
 const FieldPacking = preload("res://scripts/ui/dialogs/field_packing.gd")
+const FieldLog = preload("res://scripts/ui/dialogs/field_log.gd")
 var _guide_line: Label
 var _guide_minute := -1
 var _guide_target := ""
@@ -775,22 +776,8 @@ func build_hud() -> void:
 	var ex: Dictionary = run.explore
 	if ex.is_empty():
 		return
-	var p: Dictionary = Data.table("map_points")[ex.point]
 	var v := UI.vbox(4)
-	var place := UI.hbox(8)
-	place.add_child(Marks.icon(ex.point, 32))
-	place.add_child(UI.heading(p.name, 26))
-	v.add_child(place)
-	v.add_child(UI.wrap_line(p.desc, 15, UI.INK_SOFT, 300))
-	if not ex.get("only_investigate", false):
-		var journey_profile: Dictionary = SiteJourney.profile(str(ex.point))
-		var grades := {"easy": "简单", "medium": "中等", "hard": "困难"}
-		var done: Dictionary = SiteJourney.state(run).get("completed", {})
-		v.add_child(UI.label("%s路线 · 完整现场约%s（游戏时间）" % [grades.get(str(journey_profile.get("grade", "")), "探索"), str(journey_profile.get("estimated", ""))], 15, UI.GOLD))
-		v.add_child(UI.label("含走动、机关与翻找，随选路变化，不含返程", 14, UI.INK_SOFT))
-		v.add_child(UI.label("现场行动 %d / %d 处" % [done.size(), journey_profile.get("stages", []).size()], 15, UI.INK_SOFT))
-		var trail_note := SiteJourney.Trails.map_note(run, str(ex.point))
-		if trail_note != "": v.add_child(UI.wrap_line(trail_note, 15, UI.GOLD, 300))
+	FieldLog.location(v,run)
 	_budget_label = UI.label("", 15, UI.INK_SOFT)
 	v.add_child(_budget_label)
 	_curfew = UI.label("",15,UI.INK_SOFT)
@@ -835,13 +822,7 @@ func build_hud() -> void:
 		search_line.add_child(UI.expand(UI.label("搜寻 %d / %d 处" % [searched, ordinary], 15, UI.INK_SOFT)))
 		FieldCheck.add_entry(search_line,self,run,bag_block)
 	if site_target != "": v.add_child(UI.label("特色行动：" + site_target, 15, UI.GOLD))
-	v.add_child(UI.wrap_line("带着：" + (Data.describe_items(ex.bag) if not ex.bag.is_empty() else "空手"), 15, UI.INK_SOFT, 300))
-	if Neighbor.state(run).get("stage","") != "closed":
-		v.add_child(UI.wrap_line(Neighbor.summary(run), 16, UI.INK_SOFT, 300))
-	if Neighbor.state(run).stage in ["fetch", "carrying"]:
-		v.add_child(UI.label("送药截止：第 4 日 18:00（含返程）", 15, UI.GOLD))
-	if Neighbor.state(run).medicine:
-		v.add_child(UI.label("贴身药包 ×1 · 不占背囊", 16, UI.GOLD))
+	FieldLog.belongings(v,run)
 	var objective := Mainline.objective(run, str(ex.point))
 	v.add_child(UI.wrap_line(Mainline.summary(run), 15, UI.GOLD, 300))
 	if not objective.is_empty():
