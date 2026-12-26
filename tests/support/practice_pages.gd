@@ -3,7 +3,8 @@ extends RefCounted
 const Book = preload("res://scripts/core/reading_room.gd")
 const Post = Book.Post
 const Watch = Book.Practice.Watch
-const Codes := ["001-witness","001-fire","003-cook","008-meal","009-well","080-review","096-order","097-witness","099-well","100-drill","100-watch"]
+const Teacher = Book.Practice.Teacher
+const Codes := ["001-witness","001-fire","003-cook","008-meal","009-well","027-inlay","080-review","093-inlay","096-order","097-witness","099-well","100-drill","100-watch"]
 
 
 static func day(r: Dictionary) -> Dictionary:
@@ -26,6 +27,32 @@ static func witness(r: Dictionary) -> Dictionary:
 		var proof := "open" if i==0 else ("name" if i%2 else "mark")
 		if case_file.sign(copy,p,order,proof)!="": return {}
 	return copy
+
+
+## 第九十三日早上补前三课。八点避开巷口的尸群，免得试读者带病上课。
+static func pupil(r: Dictionary) -> Dictionary:
+	var copy := r.duplicate(true)
+	if r.pday==27: return copy
+	for mark in ["old","new","old"]:
+		if not teach(copy,mark): return {}
+	if copy.pending_event!="":
+		var event := Post.Events.entry(copy)
+		if copy.pending_event!="drift_horde" or event.get("choices",[]).size()!=2: return {}
+		if event.choices[1].fx.has("roll") or Post.Events.choose(copy,1)!="": return {}
+		if copy.pending_event!="" or copy.plague: return {}
+	return copy
+
+
+static func teach(r: Dictionary, keep: String) -> bool:
+	if not Post.Craft.open(r): return false
+	var board := Post.Craft.Board.new(Post.Craft.current(r),keep)
+	for i in board.pieces.length():
+		var guide := board.hint(i)
+		if guide.get("kind")!="place" or not board.place.callv(guide.step): return false
+	var start := Post.Craft.history(r).size()
+	if Teacher.start(r,Teacher.quote(r),keep,board.moves)!="": return false
+	Post.advance(r,int(r.busy.end)-int(r.t))
+	return not Post.is_busy(r) and Post.Craft.history(r).size()==start+1 and Teacher.valid_saved(r)
 
 
 static func drill(r: Dictionary) -> Dictionary:

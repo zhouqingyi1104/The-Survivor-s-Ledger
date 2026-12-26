@@ -7,11 +7,13 @@ const PICKS := {"004-fog":"fog","005-pack":"post","012-altar":"explore","018-boa
 	"100-ending":"ending","100-homecoming":"homecoming","001":"post",
 	"001-fire":"post","003-cook":"post","008-meal":"post","009-well":"post",
 	"080-review":"post","096-order":"post","099-well":"post","100-watch":"post",
-	"001-witness":"post","097-witness":"post","100-drill":"post"}
+	"001-witness":"post","097-witness":"post","100-drill":"post",
+	"027-inlay":"post","093-inlay":"post"}
 const INTRO := {"001-fire":"opening_notes","003-cook":"agenda","008-meal":"meal_schedule",
 	"009-well":"well_turns","080-review":"wave_report","096-order":"first_orders",
 	"099-well":"well_turns","100-watch":"night","001-witness":"witness_book",
-	"097-witness":"witness_book","100-drill":"night_plan"}
+	"097-witness":"witness_book","100-drill":"night_plan",
+	"027-inlay":"apprentice","093-inlay":"apprentice"}
 var _disk := ""
 var _finished := 0
 
@@ -190,6 +192,8 @@ func _open_sample(code: String) -> void:
 		await click(panel.find_child("RecallWords",true,false))
 		if not check(reply.is_visible_in_tree() and reply.text==Book.Post.Events.entry(Game.run).memory,"试读可翻上回的话"): return
 	await _capture("page-"+code)
+	if code in ["027-inlay","093-inlay"]:
+		if not await _teach(code): return
 	if code=="100-watch":
 		await click(main._modals.watch_order.find_child("ConfirmOrder",true,false))
 		if not check(Game.run.night.acted and Game.run.guard_spot=="window" and main.modal_count()==0,"试读正式下令"): return
@@ -213,6 +217,29 @@ func _open_sample(code: String) -> void:
 	await click(button_in(main,"结束试读"))
 	if not check(_back(),"试读完回原处 "+code+" "+Game.screen): return
 	_finished += 1
+
+
+func _teach(code: String) -> bool:
+	var board: Control=main._modals.apprentice.find_child("Inlay",true,false)
+	var n:=0 if code=="027-inlay" else 3
+	if not check(board!=null and Book.Post.Craft.history(Game.run).size()==n,"进到对的课次"): return false
+	await click(board.find_child("KeepNew",true,false))
+	if not check(board.board.keep=="new","试读能把留印换成宋拾的主意"): return false
+	for i in 3+n:
+		await click(board.find_child("Ask",true,false))
+		await click(board.find_child("Follow",true,false))
+		if not check(board.board.moves.size()==i+1,"自己点一步，才落一片"): return false
+	await click(board.find_child("Teach",true,false))
+	if not check(Game.run.busy.get("kind")=="inlay" and main.modal_count()==0,"试读确认开工"): return false
+	main._screen.advance(int(Game.run.busy.end)-int(Game.run.t))
+	await frames(4)
+	if not check(main.has_modal("inlay_history") and Book.Post.Craft.history(Game.run).size()==n+1,"收工后在试读查看实拼旧作"): return false
+	if n==3:
+		if not check("两边的客人" in labels_in(main._modals.inlay_history),"出师能看到自己的摊位"): return false
+		await _capture("inlay-final")
+	if not await _show_controls(): return false
+	await click(button_in(main._modals.reading_controls,"重读这一段"))
+	return check(main.has_modal("apprentice") and Book.Post.Craft.history(Game.run).size()==n and Book.Post.Craft.ending(Game.run)=="" and Book.matches(Game.run,code),"重读退回交料前，出师可重选")
 
 
 func _order_choice(table: Control, pick: String) -> Button:

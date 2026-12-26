@@ -770,6 +770,12 @@ func _read_today(run: Dictionary) -> void:
 	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
+	if inspect_pages and int(run.pday) in [27,93]:
+		var before := run.duplicate(true)
+		var lesson := PracticePages.pupil(run)
+		if run.pday==93: check(not lesson.is_empty() and not lesson.plague and "drift_horde" in lesson.seen_events,"出师前先按正常选项避开游荡尸群")
+		_practice(lesson,"%03d-inlay"%run.pday)
+		check(run==before,"师徒试读不提前改当天选择")
 	if inspect_pages and int(run.pday) in [1,97]:
 		_practice(PracticePages.witness(run),"%03d-witness"%run.pday)
 	if not Promises.waiting(run) or Post.promise_block(run)!="": return

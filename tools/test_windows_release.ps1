@@ -72,8 +72,8 @@ function Assert-CompleteInventory([string]$Base) {
 }
 foreach ($record in $records) { Assert-Record $source $record }
 if ($Only -in @('integrity', 'journey')) { Assert-CompleteInventory $source }
-if ($Only -eq 'journey' -and @($records | Where-Object { $_.path -cmatch '^试玩卷/day-\d{3}(-[a-z]+)?\.jyz$' }).Count -ne 48) {
-    throw 'Expected 48 packaged chapter saves from -WithFirstClear.'
+if ($Only -eq 'journey' -and @($records | Where-Object { $_.path -cmatch '^试玩卷/day-\d{3}(-[a-z]+)?\.jyz$' }).Count -ne 50) {
+    throw 'Expected 50 packaged chapter saves from -WithFirstClear.'
 }
 $qaBase = Join-Path $repo 'build/c2-qa'
 Assert-LedgerPlainPath $qaBase
@@ -117,7 +117,7 @@ function Invoke-ProbeProcess([string]$Exe, [string[]]$Arguments, [string]$OutLog
     $process = Start-Process -FilePath $Exe -WorkingDirectory ([IO.Path]::GetDirectoryName($Exe)) -WindowStyle Hidden -ArgumentList $quoted -RedirectStandardOutput $OutLog -RedirectStandardError $ErrorLog -PassThru
     try {
         $null = $process.Handle
-        # The extra journey mode boots Forward+ and imports 48 saves. All other budgets are unchanged.
+        # The extra journey mode boots Forward+ and imports 50 saves. All other budgets are unchanged.
         $timeoutMs = if ($Only -eq 'journey') { 330000 } else { 45000 }
         if (-not $process.WaitForExit($timeoutMs)) {
             & taskkill.exe /PID $process.Id /T /F | Out-Null

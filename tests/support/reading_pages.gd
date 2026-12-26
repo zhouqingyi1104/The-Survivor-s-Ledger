@@ -65,6 +65,9 @@ static func _practice(code: String) -> Dictionary:
 		return prepared
 	if code=="096-order": return preload("res://tests/first_orders.gd").ready(5)
 	var r := Fixture.sample(day)
+	if code in ["027-inlay","093-inlay"]:
+		r.home.talisman_paper=2
+		return preload("res://tests/support/practice_pages.gd").pupil(r)
 	if code in ["001-witness","097-witness"]: return preload("res://tests/support/practice_pages.gd").witness(r)
 	r.home = {"rice":6,"congee":5,"water":14,"firewood":1,"flatbread":4}
 	match code:

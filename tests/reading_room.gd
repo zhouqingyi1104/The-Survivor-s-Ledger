@@ -40,7 +40,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_shelf = Room.pages(_dir)
-	check(_shelf.size()==48,"随卷样本应有 48 个入口")
+	check(_shelf.size()==50,"随卷样本应有 50 个入口")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
 	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_record()
 	_errors()
 	if failures==0: _exercise()
-	check(_done==48,"逐页进入、重读和离开")
+	check(_done==50,"逐页进入、重读和离开")
 	print("[reading_room] %d checks, %d failures" % [checks,failures])
 	get_tree().quit(int(failures>0))
 
@@ -103,11 +103,29 @@ func _practice(r: Dictionary, code: String) -> void:
 		"100-drill": wrong.home.erase("glutinous")
 		"001-fire": wrong.well_used = false
 		"003-cook": wrong.home.erase("firewood")
+		"027-inlay","093-inlay": wrong.home.erase("talisman_paper")
 		"008-meal": wrong.attrs.food = 99
 		"009-well","099-well","096-order": wrong.home = {}
 		"080-review": wrong.wave_report = {}
 		"100-watch": wrong.night.acted = true
 	check(not Room.matches(wrong,code),"不能打开缺了关键选择的局面 "+code)
+	if code in ["027-inlay","093-inlay"]:
+		var lessons := preload("res://tests/support/practice_pages.gd")
+		var craft := Room.Post.Craft
+		var left := r.duplicate(true)
+		var right := r.duplicate(true)
+		var n := 0 if code=="027-inlay" else 3
+		check(craft.history(r).size()==n and craft.ending(r)=="","没提前交工")
+		if not check(lessons.teach(left,"old") and lessons.teach(right,"new"),"两面都能补完"): return
+		check(craft.record(left,n).after!=craft.record(right,n).after and craft.history(r).size()==n,"两面回话不同且原书签未动")
+		if n==3:
+			check(not r.plague and r.pending_event=="","出师试读不让玩家带病赶工")
+			check(craft.ending(left)==craft.pupil(r).endings.old and craft.ending(right)==craft.pupil(r).endings.mixed,"留砚印或留摊印能走出两种出师去处")
+			var missing := r.duplicate(true)
+			missing.hundred_days.erase("lessons")
+			check(not Room.matches(missing,code),"同日空课不是出师题")
+		else:
+			check(craft.record(left,0).mark=="旧街名" and craft.record(right,0).mark=="缺耳猫","两种认门办法")
 	if code=="097-witness":
 		check(Room.chapter(code)==5,"第五筹归到卷尾，不能在动手页直接揭晓")
 		var tip := Room.Practice.Witness
@@ -201,4 +219,4 @@ func _exercise() -> void:
 		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
 		_untouched()
 		_done += 1
-	check(groups==[8,8,5,3,5,3,6,10],"按五幕分开，动手、岔路和卷尾另列 "+str(groups))
+	check(groups==[8,8,5,3,5,3,6,12],"按五幕分开，动手、岔路和卷尾另列 "+str(groups))
