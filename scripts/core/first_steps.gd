@@ -12,6 +12,7 @@ const Watch = preload("res://scripts/core/window_watch.gd")
 const Site = preload("res://scripts/core/worksite.gd")
 const Plan = preload("res://scripts/core/day_plan.gd")
 const Outings = preload("res://scripts/core/outings.gd")
+const FieldCheck = preload("res://scripts/core/field_check.gd")
 const ReturnClock = preload("res://scripts/core/return_clock.gd")
 
 
@@ -297,9 +298,12 @@ static func field_hint(run: Dictionary, target := "", action := "") -> String:
 		return "该收手了。右上方能回家，路上还要一小时。"
 	if ex.point == "pharmacy_ruin" and run.neighbor.get("stage") == "fetch":
 		return _cabinet_hint(run,target,action)
-	for spot in ex.spots:
-		if not spot.get("loot", {}).is_empty():
-			return "翻出的东西还在原地。点「取 1」装进背囊，重了可以放回。"
+	var lots := FieldCheck.places(run)
+	if not lots.is_empty():
+		for row in lots.front().rows:
+			if not row.kept and row.fits<row.n:
+				return "有的货装不下。点「清点」能标路，到跟前点「试装」，放回几件再选要带的。"
+		return "搜出的东西还在原地。「清点」能在图上标路，走到跟前再点「取 1」装进背囊。"
 	if ex.spots.any(func(s): return s.done):
 		return "看一眼背囊和阳气。东西够用就能回，不用搜遍整座屋子。"
 	return "靠近发光的物件，按 %s 查看。遇到机关，先去找两旁的线索。" % InputCfg.first_key_name("interact")

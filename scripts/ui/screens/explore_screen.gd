@@ -21,6 +21,7 @@ const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const FieldGuide = preload("res://scripts/ui/field_guide.gd")
 const FieldCheck = preload("res://scripts/ui/dialogs/field_check.gd")
+const FieldPacking = preload("res://scripts/ui/dialogs/field_packing.gd")
 var _guide_line: Label
 var _guide_minute := -1
 var _guide_target := ""
@@ -428,34 +429,7 @@ func _journey_panel(body: VBoxContainer, id: String) -> void:
 				break
 		var caches: Dictionary = s.get("caches", {})
 		if caches.has(id):
-			var cache: Dictionary = caches[id]
-			var bag: Dictionary = ex.get("bag", {})
-			contents.add_child(UI.label("背囊 %.1f / %.1f 斤" % [Inv.weight(bag), Explore.carry(Game.run)], 17, UI.GOLD))
-			contents.add_child(UI.para("本次翻找留下的物资只保留到离场。可在此取物或放回背囊物资。", 15))
-			contents.add_child(UI.heading("此处物资", 18, UI.GOLD))
-			if cache.is_empty(): contents.add_child(UI.label("这里已经空了。", 15))
-			for raw_id in cache.keys():
-				var item := str(raw_id)
-				var row := UI.hbox(8)
-				row.add_child(UI.icon(item, 27))
-				row.add_child(UI.label("%s ×%d · 每件 %.1f 斤" % [Data.item(item).name, Inv.count(cache, item), float(Data.item(item).get("weight", 0))], 16))
-				row.add_child(UI.spacer())
-				var take := UI.button("取 1", _journey_transfer.bind(id, item, true))
-				take.set_meta("journey_take", item)
-				row.add_child(take)
-				contents.add_child(row)
-			contents.add_child(UI.heading("背囊 · 放回此处", 18, UI.GOLD))
-			if bag.is_empty(): contents.add_child(UI.label("背囊是空的。", 15))
-			for raw_id in bag.keys():
-				var item := str(raw_id)
-				var row := UI.hbox(8)
-				row.add_child(UI.icon(item, 27))
-				row.add_child(UI.label("%s ×%d" % [Data.item(item).name, Inv.count(bag, item)], 16))
-				row.add_child(UI.spacer())
-				var put := UI.button("放回 1", _journey_transfer.bind(id, item, false))
-				put.set_meta("journey_put", item)
-				row.add_child(put)
-				contents.add_child(row)
+			FieldPacking.cache(contents,id)
 		else:
 			contents.add_child(UI.para("这次处理没有留存现场物资。", 15))
 	body.add_child(UI.scroll(contents, mini(380, maxi(160, int(get_viewport().get_visible_rect().size.y) - 300))))
@@ -552,11 +526,6 @@ func _choose_journey(id: String, choice: String) -> void:
 	if message != "": Game.toast.emit(message)
 	if not is_inside_tree() or Game.screen != "explore" or _feature_blocked(): return
 	_open_journey(id)
-
-
-func _journey_transfer(id: String, item: String, take: bool) -> void:
-	var amount: int = Game.act(func(): return Post.site_journey_take(Game.run, id, item, 1) if take else Post.site_journey_put_back(Game.run, id, item, 1))
-	Game.toast.emit(("取走" if take else "放回") + " %s ×%d" % [Data.item(item).name, amount] if amount > 0 else "当前无法转移这件物资。")
 
 
 ## 翻一处（测试也走这里）。
@@ -722,64 +691,9 @@ func _execute_search(idx: int, option_id: String) -> void:
 func _open_loot(idx: int) -> void:
 	var ex: Dictionary = Game.run.get("explore", {})
 	if not is_inside_tree() or Game.screen != "explore" or ex.is_empty() or ex.get("caught", false) or ex.get("curfew_due", false) or Post.is_busy(Game.run) or Post.blocked(Game.run) or idx < 0 or idx >= ex.spots.size(): return
-	var spot: Dictionary = ex.spots[idx]
-	if not spot.done or spot.has("mainline") or spot.has("neighbor") or spot.has("side_case"): return
-	UI.open_modal("explore_loot", "搜寻 · " + str(spot.name), _loot_panel.bind(idx), true, 760)
-
-
-func _loot_panel(body: VBoxContainer, idx: int) -> void:
-	var ex: Dictionary = Game.run.get("explore", {})
-	if ex.is_empty() or ex.get("caught", false) or idx < 0 or idx >= ex.spots.size():
-		body.add_child(UI.label("已离开此处，无法取物。", 17))
-		return
-	var spot: Dictionary = ex.spots[idx]
-	var loot: Dictionary = spot.get("loot", {})
-	var bag: Dictionary = ex.get("bag", {})
-	var left := maxf(0.0, Explore.carry(Game.run) - Inv.weight(bag))
-	var burden := UI.hbox(8)
-	burden.add_child(Marks.icon(&"pack", 32))
-	burden.add_child(UI.label("背囊 %.1f / %.1f 斤 · 还能装 %.1f 斤" % [Inv.weight(bag), Explore.carry(Game.run), left], 19, UI.GOLD))
-	body.add_child(burden)
-	body.add_child(UI.para("取物不消耗时间。未拿走的物资会留在此处，本次返家后无法带回；可将背囊物资放回这里，腾出位置。", 15))
-	var contents := UI.vbox(6)
-	contents.add_child(UI.heading("此处物资", 20, UI.GOLD))
-	if loot.is_empty():
-		contents.add_child(UI.label("这里已经空了。", 16, UI.INK_SOFT))
-	for raw_id in loot.keys():
-		var id := str(raw_id)
-		var item: Dictionary = Data.item(id)
-		var row := UI.hbox(8)
-		row.add_child(UI.icon(id, 31))
-		row.add_child(UI.label("%s ×%d · 每件 %.1f 斤" % [item.name, Inv.count(loot, id), float(item.get("weight", 0))], 17))
-		row.add_child(UI.spacer())
-		row.add_child(UI.button("取 1", func(): _take_loot(idx, id, 1)))
-		row.add_child(UI.button("尽量取", func(): _take_loot(idx, id, Inv.count(loot, id))))
-		contents.add_child(row)
-	contents.add_child(UI.sep())
-	contents.add_child(UI.heading("背囊 · 放回此处", 20, UI.GOLD))
-	if bag.is_empty():
-		contents.add_child(UI.label("背囊是空的。", 16, UI.INK_SOFT))
-	for raw_id in bag.keys():
-		var id := str(raw_id)
-		var item: Dictionary = Data.item(id)
-		var row := UI.hbox(8)
-		row.add_child(UI.icon(id, 31))
-		row.add_child(UI.label("%s ×%d · 每件 %.1f 斤" % [item.name, Inv.count(bag, id), float(item.get("weight", 0))], 17))
-		row.add_child(UI.spacer())
-		row.add_child(UI.button("放回 1", func(): _put_back(idx, id, 1)))
-		row.add_child(UI.button("全部放回", func(): _put_back(idx, id, Inv.count(bag, id))))
-		contents.add_child(row)
-	body.add_child(UI.scroll(contents, mini(400, maxi(180, int(get_viewport().get_visible_rect().size.y) - 320))))
-
-
-func _take_loot(idx: int, id: String, amount: int) -> void:
-	var n := int(Game.act(func(): return Explore.take(Game.run, idx, id, amount)))
-	Game.toast.emit("取走 %s ×%d" % [Data.item(id).name, n] if n > 0 else "背囊空间不足，或此处已没有这件物资。")
-
-
-func _put_back(idx: int, id: String, amount: int) -> void:
-	var n := int(Game.act(func(): return Explore.put_back(Game.run, idx, id, amount)))
-	Game.toast.emit("放回 %s ×%d" % [Data.item(id).name, n] if n > 0 else "此时无法放回物资。")
+	var spot := Explore.open_box(ex,idx)
+	if spot.is_empty(): return
+	UI.open_modal("explore_loot", "搜寻 · " + str(spot.name), FieldPacking.loot_panel.bind(idx), true, 760)
 
 
 func finish() -> void:

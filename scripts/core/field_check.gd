@@ -29,7 +29,7 @@ static func places(run: Dictionary) -> Array:
 	var ex: Dictionary = run.get("explore",{})
 	if ex.is_empty() or ex.get("caught",false) or ex.get("curfew_due",false) or ex.get("only_investigate",false): return []
 	var pid := str(ex.point)
-	var bag: Dictionary = ex.bag
+	var bag: Dictionary = ex.get("bag",{})
 	var capacity := Journey.Atlas.carry(run)
 	var want := ""
 	if Jobs.status(run,pid)=="accepted" and Jobs.JOBS.has(pid):
@@ -54,12 +54,9 @@ static func places(run: Dictionary) -> Array:
 			if stage.id==preferred: lot.rank += 1
 			result.append(lot)
 	for i in ex.spots.size():
-		var spot: Dictionary = ex.spots[i]
-		if not spot.get("done",false) or spot.has("mainline") or spot.has("neighbor") or spot.has("side_case"): continue
+		var spot := Post.Explore.open_box(ex,i)
 		if spot.get("loot",{}).is_empty(): continue
-		# 旧卷的机关查询可能补齐通行记录，不能改到原卷。
-		if spot.name==Post.Expedition.SIGNATURES.get(pid,"") and Post.Expedition.target_locked({"explore":ex.duplicate(true)},i): continue
-		var lot := _lot("spot:%d"%i,str(spot.name),result.size())
+		var lot := _lot("spot:%d"%i,str(spot.get("name","搜寻处")),result.size())
 		_add(lot,spot.loot,false,bag,capacity,want)
 		if not lot.rows.is_empty(): result.append(lot)
 	result.sort_custom(func(a,b): return a.rank>b.rank or (a.rank==b.rank and a.sequence<b.sequence))

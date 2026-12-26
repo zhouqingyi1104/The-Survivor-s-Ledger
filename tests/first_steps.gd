@@ -106,6 +106,12 @@ func _initialize() -> void:
 	InputCfg.restore()
 	run.explore.spots[0] = {"done":true, "loot":{"rice":1}}
 	check(Guide.field_hint(run).contains("取 1"), "翻找与装包分开")
+	run.explore.spots[0].done = false
+	check("清点" not in Guide.field_hint(run),"不提示尚未搜过的地点")
+	run.explore.journey = {"completed":{"s0":"careful"},"caches":{"s0":{"rice":1}}}
+	check("清点" in Guide.field_hint(run) and "取 1" in Guide.field_hint(run),"沿途开出的货也能照提示装袋")
+	run.explore.bag = {"wood":5}
+	check("试装" in Guide.field_hint(run),"背不下再讲怎么换")
 	run.explore.exposure = 80
 	check(Guide.field_hint(run).contains("回家"), "风险高先返程")
 	run.explore = {}

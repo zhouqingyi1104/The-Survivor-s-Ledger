@@ -266,15 +266,23 @@ static func search(run: Dictionary, idx: int, option_id := "", reserved_gain := 
 	return result
 
 
+## 取放、试装和回程清点共用。查询旧卷机关时保护原卷，避免只翻一眼就补写记录。
+static func open_box(ex: Dictionary, idx: int) -> Dictionary:
+	if ex.get("only_investigate",false) or idx<0 or idx>=ex.get("spots",[]).size(): return {}
+	var box: Dictionary = ex.spots[idx]
+	if not box.get("done",false) or box.has("mainline") or box.has("neighbor") or box.has("side_case"): return {}
+	if box.get("name","")==Expedition.SIGNATURES.get(ex.get("point",""),"") and Expedition.target_locked({"explore":ex.duplicate(true)},idx): return {}
+	return box
+
+
 ## 从已搜索的普通点领取物资，返回实际取得的数量。
 ## 老存档没有 loot 时视为空；同一物资多次领取只会转移剩余数量。
 static func take(run: Dictionary, idx: int, item_id: String, amount: int) -> int:
 	var ex: Dictionary = run.get("explore", {})
 	if ex.is_empty() or ex.get("caught", false) or ex.get("curfew_due", false) or run.get("pending_event", "") != "" or idx < 0 or idx >= ex.spots.size() or amount <= 0:
 		return 0
-	var spot: Dictionary = ex.spots[idx]
-	if not spot.get("done", false) or spot.has("mainline") or spot.has("neighbor") or spot.has("side_case"):
-		return 0
+	var spot := open_box(ex,idx)
+	if spot.is_empty() or not run.get("busy",{}).is_empty(): return 0
 	var loot: Dictionary = spot.get("loot", {})
 	var qty := mini(amount, Inv.count(loot, item_id))
 	if qty <= 0:
@@ -292,9 +300,8 @@ static func put_back(run: Dictionary, idx: int, item_id: String, amount: int) ->
 	var ex: Dictionary = run.get("explore", {})
 	if ex.is_empty() or ex.get("caught", false) or ex.get("curfew_due", false) or run.get("pending_event", "") != "" or idx < 0 or idx >= ex.spots.size() or amount <= 0:
 		return 0
-	var spot: Dictionary = ex.spots[idx]
-	if not spot.get("done", false) or spot.has("mainline") or spot.has("neighbor") or spot.has("side_case"):
-		return 0
+	var spot := open_box(ex,idx)
+	if spot.is_empty() or not run.get("busy",{}).is_empty(): return 0
 	var qty := mini(amount, Inv.count(ex.bag, item_id))
 	if qty <= 0:
 		return 0
