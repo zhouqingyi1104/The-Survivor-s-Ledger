@@ -3,7 +3,11 @@ extends "res://tests/quick_start.gd"
 const Fixture = preload("res://tests/chapter_book.gd")
 const SF = preload("res://scripts/core/save_file.gd")
 const Home = preload("res://tests/homecoming.gd")
+const Slips = preload("res://scripts/core/resume_note.gd")
+const Routes = preload("res://tests/story_deadlines.gd")
+const Road = preload("res://tests/return_clock.gd")
 var passed_steps := 0
+var pinned_and_resumed := false
 
 
 func _ready() -> void:
@@ -23,9 +27,11 @@ func _ready() -> void:
 	check(not main._screen.has_node("LedgerBookmark") and not menu_button("续写此录"),"无存档不放书签")
 	await _capture("resume-00-new")
 	await _regular()
+	if failures==0: await _pin()
 	if failures==0: await _danger()
 	if failures==0: await _ending()
 	check(passed_steps==3,"所有封面场景都走完")
+	check(pinned_and_resumed,"从书签接回今日笺")
 	main.queue_free()
 	await frames(5)
 	print("[bookmark_ui] %d checks, %d failures" % [checks,failures])
@@ -105,6 +111,52 @@ func _regular() -> void:
 	main._screen._tick_time(1.0)
 	check(Game.run.t>day.t,"玩家继续后恢复走时")
 	passed_steps += 1
+
+
+func _slip(r: Dictionary, top: String, bottom: String, id: String) -> bool:
+	Game.run = r
+	Game.snapshots = {}
+	Game.speed = 0
+	var before := r.duplicate(true)
+	Game.save_game()
+	if not check(Game.run==before and Game.snapshots.is_empty() and not r.has("resume_note"),"夹在封面不改局面"): return false
+	Game.run = {}
+	if not await _reload("续写此录"): return false
+	var label: Label = main._screen.get_node("LedgerBookmark/BeforeLeaving")
+	if not check(top in label.text and bottom in label.text and label.get_line_count()==2,"纸上两行到头 "+label.text): return false
+	await _capture(id)
+	return true
+
+
+func _pin() -> void:
+	if not await _slip(Fixture.sample(1),"随身手记","井边打水","resume-06-well"): return
+	if not await _slip(Routes.new_page(19,600,"escape_ready"),"16:00","尸劫来历","resume-07-escape"): return
+	var trip := Road.prepare(2,120)
+	Road.Neighbor.state(trip).stage = "waiting"
+	if not check(Road.Neighbor.poll(trip)=="n_request" and Road.reply(trip,"promise"),"受托取药"): return
+	trip.pday = 4
+	trip.t = 3*Road.Post.DAY+570
+	if not check(Road.Post.act_explore(trip,"pharmacy_ruin")=="","查柜前合卷"): return
+	if not await _slip(trip,"送药","16:39","resume-08-shop"): return
+	var r := Routes.Sample._sample(26)
+	var note: Dictionary = Slips.Choices.Today.options(r).filter(func(row):return row.kind=="patrol").front()
+	if not check(Slips.Choices.set_pin(r,26,note.key,true),"在雾巷上画个圈"): return
+	r.log.append("刚收了一茬菜。")
+	if not await _slip(r,note.title,Slips.Choices.describe(r,note).latest,"resume-09-note"): return
+	await click(menu_button("续写此录"))
+	if not check(Game.screen=="post" and Game.speed==0 and Game.run.t==r.t and not Game.run.has("resume_note"),"只按本卷续玩"): return
+	var card: Node = main._screen.find_child("TodayCard",true,false)
+	if not check(card!=null and card.is_visible_in_tree() and "已记 · "+note.title in labels_in(card),"院里还是圈过的那件"): return
+	await _capture("resume-10-yard")
+	var pinned := FileAccess.get_file_as_string(Game.save_path)
+	if not check(Slips.Choices.set_pin(Game.run,26,note.key,false),"取下笺"): return
+	Game.save_game()
+	if not check(not JSON.parse_string(FileAccess.get_file_as_string(Game.save_path)).has("resume_note"),"新写的卷不带过期提示"): return
+	if not check(pinned==FileAccess.get_file_as_string(Game.save_path+SF.BAK),"上一份卷保留原笺"): return
+	_put(Game.save_path,"{")
+	if not await _reload("续写此录 · 从备份"): return
+	if not check(note.title in labels_in(main._screen),"按备份保留的那张笺"): return
+	pinned_and_resumed = true
 
 
 func _danger() -> void:

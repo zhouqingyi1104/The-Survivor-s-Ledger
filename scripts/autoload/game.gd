@@ -19,6 +19,7 @@ const Opening = preload("res://scripts/core/opening.gd")
 const Director = preload("res://scripts/core/director.gd")
 const SaveFile = preload("res://scripts/core/save_file.gd")
 const SavePack = preload("res://scripts/core/save_pack.gd")
+const ResumeNote = preload("res://scripts/core/resume_note.gd")
 const Reading = preload("res://scripts/core/reading_room.gd")
 const PlaytestReport = preload("res://scripts/core/playtest_report.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
@@ -378,7 +379,8 @@ func bookmark() -> Dictionary:
 	if _rewind_pending(): return {"kind":"pending"}
 	var source := _disk_save_source()
 	if not source.ok: return {"kind":"future" if source.get("future",false) else "bad"}
-	return {"kind":"backup" if source.from_backup else "main","run":source.data.run}
+	return {"kind":"backup" if source.from_backup else "main","run":source.data.run,
+		"resume_note":source.data.get("resume_note")}
 
 
 ## 续上一卷。返回 false 表示主档和备份都读不出来（此时不静默新开，交给调用方决定）。
@@ -766,6 +768,8 @@ func save_game() -> void:
 	if run.is_empty() or no_save:
 		return
 	var data := {"run": run, "snapshots": snapshots}
+	var slip := ResumeNote.make(run,meta)
+	if not slip.is_empty(): data["resume_note"] = slip
 	var result := SaveFile.write_from_backup(save_path, data) if _recovering_backup else SaveFile.write(save_path, data)
 	if not result.ok:
 		_warn_save_failed(result)

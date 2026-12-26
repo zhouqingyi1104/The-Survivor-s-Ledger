@@ -8,6 +8,7 @@ const Post = Plan.Post
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const Visit = preload("res://scripts/core/homecoming.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
+const Note = preload("res://scripts/core/resume_note.gd")
 
 
 static func page(source: Dictionary) -> Dictionary:
@@ -36,7 +37,7 @@ static func page(source: Dictionary) -> Dictionary:
 	elif r.phase=="post" and r.has("t"):
 		title += "　"+Post.clock_text(r)
 	var time := TimeBook.summary(r) if r.has("play_time") else ""
-	var reminder := _next(r)
+	var reminder := _next(r,Note.read(r,source.get("resume_note")))
 	return {"title":title, "part":part, "role":role, "time":time, "line":reminder,
 		"day":clampi(count,0,limit), "limit":limit, "backup":source.kind=="backup",
 		"hint":_hint(r),"letter":Post.Album.cover(r)}
@@ -49,7 +50,7 @@ static func _hint(r: Dictionary) -> String:
 	return "暂停续写　按 %s 继续" % InputCfg.first_key_name("speed_pause")
 
 
-static func _next(r: Dictionary) -> String:
+static func _next(r: Dictionary, note := "") -> String:
 	match r.phase:
 		"pre":
 			var shop: String = Data.table("shops").get(str(r.get("loc","")),{}).get("name","家中")
@@ -78,6 +79,7 @@ static func _next(r: Dictionary) -> String:
 		var left := int(busy["end"])-int(r.get("t",0))
 		if left>0: return "%s，还剩 %d 分钟。" % [busy.label.strip_edges().replace("\n"," ").left(14),left]
 	if not r.explore.is_empty():
+		if note!="" and not r.explore.get("caught",false): return note
 		var place: String = Data.table("map_points").get(str(r.explore.get("point","")),{}).get("name","城外")
 		return "还在%s。%s" % [place,"已经惊动尸群，先逃回家。" if r.explore.get("caught",false) else "先翻背囊，算好返程。"]
 	if r.get("sleeping",false): return "已歇下了。时辰继续后，遇事会叫醒你。"
@@ -85,6 +87,7 @@ static func _next(r: Dictionary) -> String:
 	if not night.is_empty() and not night.get("done",false): return "守夜还没完。先看看哪一面最吃紧。"
 	var needs := Plan.danger({"attrs":r.attrs,"plague":r.get("plague",false)})
 	if not needs.is_empty(): return "眼下%s。动身前先看存货，照顾好自己。" % needs
+	if note!="": return note
 	var letter := Story.current_event(r)
 	if not letter.is_empty(): return "%s还等着回信 · %s" % [letter.person,letter.title]
 	for i in range(r.log.size()-1,-1,-1):
