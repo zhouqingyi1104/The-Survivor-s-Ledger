@@ -1,5 +1,6 @@
 extends SceneTree
 ## 从未参与、选左、选右三种经历读第二次邀约。实扣物资、同日互斥、存档回溯均与预演核对。
+const SaveContract = preload("res://tests/support/save_contract.gd")
 const Fixture = preload("res://tests/chapter_book.gd")
 const State = Fixture.State
 const Post = Fixture.Post
@@ -144,7 +145,7 @@ func _days(dates: Dictionary) -> void:
 		r.version = 30
 		r.agenda.items = first
 		var upgraded := _load(r)
-		check(not upgraded.is_empty() and upgraded.version == 38 and not upgraded.hundred_days.has("calls") and not upgraded.hundred_days.has("promises") and Terms.notice(upgraded).is_empty(), "旧档不插入邀约")
+		check(not upgraded.is_empty() and SaveContract.upgraded(upgraded) and not upgraded.hundred_days.has("calls") and not upgraded.hundred_days.has("promises") and Terms.notice(upgraded).is_empty(), "旧档不插入邀约")
 
 
 func _bad_save() -> void:

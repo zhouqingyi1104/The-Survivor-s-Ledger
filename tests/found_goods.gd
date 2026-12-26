@@ -1,5 +1,6 @@
 extends SceneTree
 ## 旧街归物的约束、亲访、跨日续办和存档边界。只设日期，来回都走正式工时。
+const SaveContract = preload("res://tests/support/save_contract.gd")
 const State = preload("res://scripts/core/state.gd")
 const Pre = preload("res://scripts/core/pre.gd")
 const Data = preload("res://scripts/core/data.gd")
@@ -112,7 +113,7 @@ func _calendar() -> void:
 	var run := fixture(96)
 	run.version = 25
 	run = reload_save(run)
-	check(run.version == 38 and not run.hundred_days.has("calls") and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and Found.open_pages(run).size() == 16 and Found.records(run).is_empty(),"v25旧档不漏题也不补谢礼")
+	check(SaveContract.upgraded(run) and not run.hundred_days.has("calls") and not run.hundred_days.has("promises") and not run.hundred_days.has("homecoming") and Found.open_pages(run).size() == 16 and Found.records(run).is_empty(),"v25旧档不漏题也不补谢礼")
 	run.endless = true
 	check(not Found.enabled(run),"无尽")
 	run.erase("hundred_days")

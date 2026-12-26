@@ -1,5 +1,6 @@
 extends SceneTree
 ## 五日轮换、围桌解法、扣料、读档与重复结算。在此固定日期和粮仓，长局另跑。
+const SaveContract = preload("res://tests/support/save_contract.gd")
 const State = preload("res://scripts/core/state.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Pre = preload("res://scripts/core/pre.gd")
@@ -60,7 +61,7 @@ func _calendar() -> void:
 	run.version = 24
 	run.pday = 28
 	var old := reload_save(run)
-	check(old.version == 38 and not old.hundred_days.has("calls") and not old.hundred_days.has("promises") and not old.hundred_days.has("homecoming") and Kitchen.available(old) and Kitchen.history(old).is_empty() and not old.hundred_days.has("claims"),"旧百日卷可从当期参加，不补发前桌和谢礼")
+	check(SaveContract.upgraded(old) and not old.hundred_days.has("calls") and not old.hundred_days.has("promises") and not old.hundred_days.has("homecoming") and Kitchen.available(old) and Kitchen.history(old).is_empty() and not old.hundred_days.has("claims"),"旧百日卷可从当期参加，不补发前桌和谢礼")
 	old.erase("hundred_days")
 	check(not Kitchen.available(old),"旧二十日卷不延长")
 	for day in [0,20,101]:

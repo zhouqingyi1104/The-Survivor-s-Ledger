@@ -97,7 +97,7 @@ func _access() -> void:
 	var r := fixture(29)
 	r.version = 37
 	r = reload_save(r)
-	check(r.version == 38 and Well.open(r) and not r.hundred_days.has("well_turns"), "旧卷随当旬，不发旧水单")
+	check(SaveContract.upgraded(r) and Well.open(r) and not r.hundred_days.has("well_turns"), "旧卷随当旬，不发旧水单")
 	var original := r.duplicate(true)
 	var order := _order(r)
 	check(r == original, "试倒不动局面")

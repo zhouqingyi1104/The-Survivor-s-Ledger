@@ -1,5 +1,6 @@
 extends SceneTree
 ## 逐夜对比轮间调度、实际走时与战报，覆盖中途存档、过期按钮、已破边和引到门口后的亲战。
+const SaveContract = preload("res://tests/support/save_contract.gd")
 const Orders = preload("res://scripts/core/watch_order.gd")
 const Defense = Orders.Defense
 const State = Orders.State
@@ -38,7 +39,7 @@ static func sample(day: int, role := "scholar", policy := "manual", ward := fals
 
 
 func _initialize() -> void:
-	check(State.SAVE_VERSION==38,"调度从 v37 起生效")
+	check(State.SAVE_VERSION==SaveContract.CURRENT,"写档版本须与迁移目标一致")
 	_table()
 	_last_stand()
 	_saved()
@@ -156,7 +157,7 @@ func _saved() -> void:
 	var old := r.duplicate(true)
 	old.version = 36
 	var upgrade := _parse(old)
-	check(upgrade.ok and upgrade.data.run.version==38 and not upgrade.data.run.night.has("order") and not upgrade.data.run.night.acted,"v36 续夜不会多下令")
+	check(upgrade.ok and SaveContract.upgraded(upgrade.data.run) and not upgrade.data.run.night.has("order") and not upgrade.data.run.night.acted,"v36 续夜不会多下令")
 	var target := "wall" if r.guard_spot!="wall" else "window"
 	var offer := Orders.quote(r,"shift",r.guard_spot,target,0)
 	check(Orders.issue(r,offer)=="","先换防")
