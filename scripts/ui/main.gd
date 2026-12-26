@@ -35,9 +35,12 @@ var _play_time := preload("res://scripts/core/play_time.gd").new()
 var _quitting := false
 var _world_started_ms := -1
 var _world_started_frame := -1
+var _cold_draw_until := -1
 const MIXER_RELEASE_MS := 100
 const WORLD_RELEASE_MS := 1600
 const WORLD_STARTUP_FRAMES := 48
+# 很慢的首帧会占满原有保护期。首帧真正上屏后还要留出后续绘制与缓存落盘的窗口。
+const COLD_DRAW_MS := 3200
 
 
 class ToastEntry extends RefCounted:
@@ -195,15 +198,24 @@ func quit_game() -> void:
 	while Time.get_ticks_msec()<until:
 		await tree.process_frame
 		if not is_inside_tree(): return
+		# 切景的同一帧就请求退出时，第一张画面可能刚刚才画完。
+		until = maxi(until,_cold_draw_until)
 	if _world_started_frame>=0: RenderingServer.force_sync()
 	tree.quit()
 
 
 func _release_ms(now: int, frame: int) -> int:
 	if _world_started_frame<0: return MIXER_RELEASE_MS
-	# 连续换景时首批绘制本身就可能耗费数秒。此时仍要让后台材质有完整的收尾时间。
-	if frame-_world_started_frame<WORLD_STARTUP_FRAMES: return WORLD_RELEASE_MS
-	return maxi(MIXER_RELEASE_MS,_world_started_ms+WORLD_RELEASE_MS-now)
+	var budget := maxi(MIXER_RELEASE_MS,_cold_draw_until-now)
+	if frame-_world_started_frame<WORLD_STARTUP_FRAMES: return maxi(budget,WORLD_RELEASE_MS)
+	return maxi(budget,_world_started_ms+WORLD_RELEASE_MS-now)
+
+
+func _first_world_frame(start: int, drawn := -1) -> void:
+	if start!=_world_started_ms: return
+	var now := Time.get_ticks_msec() if drawn<0 else drawn
+	if now-start>=WORLD_RELEASE_MS:
+		_cold_draw_until = now+COLD_DRAW_MS
 
 
 func _show(target: String) -> void:
@@ -229,6 +241,8 @@ func _show(target: String) -> void:
 	if "uses_world" in _screen and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
 		_world_started_frame = Engine.get_frames_drawn()
 		_world_started_ms = Time.get_ticks_msec()
+		if OS.has_feature("windows"):
+			RenderingServer.frame_post_draw.connect(_first_world_frame.bind(_world_started_ms),CONNECT_ONE_SHOT)
 	_play_time.enter(Time.get_ticks_msec())
 	if _modals.is_empty() and not ("uses_world" in _screen):
 		MenuFocus.restore(_screen)

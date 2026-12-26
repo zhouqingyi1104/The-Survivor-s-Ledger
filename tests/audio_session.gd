@@ -53,6 +53,15 @@ func _ready() -> void:
 	verify(main._release_ms(8200,145)==1600,"慢场景尚在首批绘制")
 	verify(main._release_ms(850,200)==900,"快场景只留余下时间")
 	verify(main._release_ms(8200,200)==100,"正常玩过不等场景")
+	main._first_world_frame(20,8100)
+	verify(main._release_ms(8200,200)==100,"上一屏迟到的信号不重置本屏保护期")
+	main._first_world_frame(150,180)
+	verify(main._release_ms(8200,200)==100,"平常换景不延时")
+	main._first_world_frame(150,7400)
+	verify(main._release_ms(7430,124)==3170,"慢首帧从画完再算，不由已过的加载时间抵扣")
+	verify(main._release_ms(8200,202)==2400,"画出七十九帧仍可能只过了八百毫秒")
+	verify(main._release_ms(10600,400)==100,"慢首帧已过去仍然马上关窗")
+	main._cold_draw_until = -1
 	main._world_started_frame = -1
 	main._world_started_ms = -1
 	_requested_ms = Time.get_ticks_msec()
