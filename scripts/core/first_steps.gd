@@ -151,6 +151,18 @@ static func _cook(run: Dictionary) -> Dictionary:
 	return {}
 
 
+## 初到宅院只核对眼下做过的事。开工还不算，回溯也不继承上一页的勾。
+static func courtyard_list(run: Dictionary) -> Dictionary:
+	if run.get("phase")!="post" or int(run.get("pday",0))!=1 or not available(run): return {}
+	if Post.Floors.current(run)!="courtyard" or not run.explore.is_empty() or Post.is_night(run) or Post.in_night(run): return {}
+	if not run.fight.is_empty() or run.sleeping or run.get("neighbor",{}).get("stage","waiting") not in ["waiting","closed"]: return {}
+	var actions: Array = run.get("today",{}).get("actions",[])
+	var clues: int = run.get("window_watch",{}).get("clues",[]).size()
+	var drawn: bool = run.well_used and "water" in actions and run.busy.get("kind")!="water"
+	return {"letter":run.hundred_days.choices.has("well_bucket"),"well":drawn,
+		"cook":"cook" in actions,"clues":clues,"inspected":Watch.stage(run) in ["inspected","committed","resolved"]}
+
+
 static func yard(run: Dictionary) -> Dictionary:
 	if not available(run) or run.phase != "post" or not run.explore.is_empty(): return {}
 	if Post.blocked(run) or Post.in_night(run) or not run.fight.is_empty() or run.sleeping: return {}

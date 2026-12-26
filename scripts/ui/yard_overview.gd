@@ -8,6 +8,7 @@ const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Mainline = preload("res://scripts/core/mainline.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
+const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 
 var _detail := false
 var _garden: Control
@@ -20,6 +21,8 @@ var _story: Label
 var _main: Button
 var _neighbor: Button
 var _minute := -1
+var _slip: Control
+var _return_to_slip: Button
 
 
 func setup(run: Dictionary, warning: Control, visit_garden: Callable, visit_west: Callable) -> void:
@@ -28,6 +31,14 @@ func setup(run: Dictionary, warning: Control, visit_garden: Callable, visit_west
 	add_theme_constant_override("separation", 8)
 	_build_garden(run, visit_garden)
 	add_child(warning)
+	if FirstSteps.showing():
+		var steps := FirstSteps.Guide.courtyard_list(run)
+		if not steps.is_empty():
+			if Game.meta.get("first_day_full",false):
+				_return_to_slip = FirstSteps.tasks_toggle(true)
+			else:
+				_slip = FirstSteps.courtyard_slip(steps)
+				add_child(_slip)
 	_build_quests(run, visit_west)
 	sync(run, false)
 
@@ -100,6 +111,7 @@ func _build_quests(run: Dictionary, visit: Callable) -> void:
 	head.add_child(Hud.title("邻里事务", 18, Hud.GOLD))
 	_neighbor = Hud.button("查看 / 处理", Dialogs.neighbor)
 	head.add_child(_neighbor)
+	if _return_to_slip!=null: head.add_child(_return_to_slip)
 	if Post.Found.enabled(run):
 		var todo := Post.Found.open_pages(run).size()
 		var lost := Hud.button("归物 · %d" % todo if todo > 0 else "归物单", Dialogs.found_goods,
@@ -157,7 +169,8 @@ func _build_quests(run: Dictionary, visit: Callable) -> void:
 
 func sync(run: Dictionary, hidden_for_night: bool) -> void:
 	_garden.visible = not hidden_for_night
-	_quests.visible = not hidden_for_night
+	if _slip!=null: _slip.visible = not hidden_for_night
+	_quests.visible = not hidden_for_night and _slip==null
 	if hidden_for_night or int(run.t) == _minute: return
 	_minute = int(run.t)
 	_update_garden(run)
@@ -170,6 +183,10 @@ func sync(run: Dictionary, hidden_for_night: bool) -> void:
 	_story.text = summary if _detail else summary.get_slice(" · ", 0)+"　·　点「尸劫来历」查看"
 	_story.tooltip_text = summary
 	_story.visible = _detail or Mainline.Lane.status(run.get("mainline",{}), int(run.t)) in ["offer","reply"]
+
+
+func compact_start() -> bool:
+	return _slip!=null and _slip.visible
 
 
 func _update_garden(run: Dictionary) -> void:

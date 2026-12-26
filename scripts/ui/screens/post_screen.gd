@@ -1567,7 +1567,9 @@ func _right_top(run: Dictionary) -> void:
 	journal_subtitle.name = "NpcPendingSubtitle"
 	_live["npc_pending"] = journal_subtitle
 	col.add_child(journal_row)
-	col.add_child(Hud.func_row("神龛求签", "功德 %d" % int(run.merit), "签", func(): perform("shrine", "上香")))
+	var shrine := Hud.func_row("神龛求签", "功德 %d" % int(run.merit), "签", func(): perform("shrine", "上香"))
+	col.add_child(shrine)
+	_live["shrine"] = shrine
 	var inv_row := Hud.func_row("存货", _hotkey_text("inventory"), "囊", Dialogs.inventory)
 	_key_hints["inventory"] = inv_row.get_child(0).get_child(1)
 	col.add_child(inv_row)
@@ -1947,6 +1949,9 @@ func _update_live() -> void:
 	# 18:00 可能只更新时钟，按当前状态显隐，避免等下一次重画才收起。
 	var night := _night_hud(run)
 	(_live.yard_cards as YardOverview).sync(run, night)
+	var simple := (_live.yard_cards as YardOverview).compact_start() and Game.placing==""
+	_live.shrine.visible = not simple
+	_live.inventory_seal.visible = not simple
 	if _live.has("agenda_row"): _live.agenda_row.visible = not night
 	if _live.has("window_entry"):
 		var button: Button = _live.window_entry

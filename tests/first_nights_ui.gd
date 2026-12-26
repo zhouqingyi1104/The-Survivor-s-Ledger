@@ -160,12 +160,39 @@ func _finish_work() -> bool:
 	return check(false,"工序没有走完 "+str(Game.run.busy))
 
 
+func _has_ticks(total: int, clues := 0) -> bool:
+	var hud: Control = main._screen.hud
+	var slip: Control = hud.find_child("FirstDaySlip",true,false)
+	if not check(slip!=null and slip.is_visible_in_tree(),"第一日白天有小抄"): return false
+	var bounds := slip.get_global_rect()
+	if not check(get_viewport().get_visible_rect().encloses(bounds) and not bounds.intersects(hud.find_child("DayAgendaHUDRow",true,false).get_global_rect()),"小抄和差事不挤压"): return false
+	var marks := slip.find_children("FirstDay_*","Label",true,false)
+	if not check(marks.size()==4 and marks.filter(func(m):return m.text.begins_with("✓")).size()==total,"按实际进度画勾 "+str(total)): return false
+	if not check("%d/2"%clues in slip.find_child("FirstDay_inspected",true,false).text,"已查痕迹数"): return false
+	return check(not hud.find_child("QuestHUDCard",true,false).is_visible_in_tree() and not main._screen._live.shrine.is_visible_in_tree(),"收起额外入口")
+
+
+func _switch_tasks() -> bool:
+	if not _has_ticks(0): return false
+	var before := Game.run.duplicate(true)
+	await click(main._screen.hud.find_child("FirstDayToggle",true,false))
+	var hud: Control = main._screen.hud
+	var tasks: Control = hud.find_child("QuestHUDCard",true,false)
+	if not check(tasks.is_visible_in_tree() and main._screen._live.shrine.is_visible_in_tree() and main._screen._live.inventory_seal.is_visible_in_tree(),"可展开邻里、求签与行囊"): return false
+	if not check(get_viewport().get_visible_rect().encloses(tasks.get_global_rect()) and Game.run==before,"看事务不动本卷"): return false
+	await _snap("03-more")
+	await click(hud.find_child("FirstDayReturn",true,false))
+	return check(Game.run==before and Game.speed==0,"回小抄也不动钟") and _has_ticks(0)
+
+
 func _home() -> void:
 	var r := Game.run
+	if not await _switch_tasks(): return
 	if not await _follow("letter"): return
 	await click(button_named("hundred_days","chronicle_choice","shift"))
 	await key(KEY_ESCAPE)
 	if not await _follow("well") or not await at_job("water","well"): return
+	if not _has_ticks(1): return
 	var water := Inv.count(r.home,"water")
 	if not await _finish_work(): return
 	if not check(Inv.count(r.home,"water")==water+Post.water_yield(r),"水缸的回报与打水一致"): return
@@ -177,13 +204,16 @@ func _home() -> void:
 	await frames()
 	await click(_find_button(main._modals.cook,"下锅"))
 	if not check(r.busy.get("kind")=="cook","自己下锅"): return
+	if not _has_ticks(2): return
 	if not await _finish_work(): return
 	if not check(Inv.count(r.home,"congee")==Post.cook_servings(r,"congee"),"够吃的白粥入库"): return
 	for clue in ["paper","sill"]:
 		if not await _follow("window"): return
 		await click(button_named("window_watch","window_action",clue))
 		if not await at_job("window_inspect","broken_window") or not await _finish_work(): return
+		if not _has_ticks(3 if clue=="paper" else 4,1 if clue=="paper" else 2): return
 	if not check(Post.WindowWatch.stage(r)=="inspected" and Post.day_minute(r)<120,"早饭后查完两处"): return
+	await _snap("03-done")
 	completed += 1
 
 
@@ -193,6 +223,8 @@ func _night_one() -> void:
 		if int(r.t)>=Post.DUSK_AT: break
 		if not await _advance_one(): return
 	if not check(int(r.t)==Post.DUSK_AT,"主动等到天黑"): return
+	var slip: Control = main._screen.hud.find_child("FirstDaySlip",true,false)
+	if not check((slip==null or not slip.is_visible_in_tree()) and main._screen._live.shrine.is_visible_in_tree(),"天黑收小抄，恢复全部夜间入口"): return
 	if not await _follow("window"): return
 	await _snap("04-choose")
 	await click(button_named("window_watch","window_action","window"))
@@ -225,6 +257,7 @@ func _sleep_to_morning() -> bool:
 
 
 func _day_two() -> void:
+	if not check(main._screen.hud.find_child("FirstDaySlip",true,false)==null and main._screen.hud.find_child("QuestHUDCard",true,false).is_visible_in_tree(),"次日邻里入口自动回来"): return
 	var r := Game.run
 	for prefix in ["喝 ","吃 "]:
 		var food := _find_button(main._screen._live.quick,prefix)

@@ -57,22 +57,38 @@ func _initialize() -> void:
 	for day in 3: Pre.end_day(run)
 	before = run.duplicate(true)
 	check(Guide.yard(run).id == "letter" and before == run, "街坊先回信")
+	var slip := Guide.courtyard_list(run)
+	check(not slip.letter and not slip.well and not slip.cook and not slip.inspected and slip.clues==0 and run==before,"首日小抄不改局")
+	var urgent := run.duplicate(true)
+	urgent.neighbor.stage="fetch"
+	check(Guide.courtyard_list(urgent).is_empty(),"送药时留出邻里入口")
+	urgent.neighbor.stage="waiting"
+	urgent.today.actions.append("water")
+	check(not Guide.courtyard_list(urgent).well,"没汲到水不画勾")
+	check(Post.draw_water(urgent)=="" and not Guide.courtyard_list(urgent).well,"重试打水也要等到成功")
 	check(Story.decide(run, "well_bucket", "shift") == "" and Guide.yard(run).id == "well", "免费回信后可以汲水")
 	check(Post.draw_water(run) == "" and Guide.yard(run).id == "", "没做完不跳步")
+	check(Guide.courtyard_list(run).letter and not Guide.courtyard_list(run).well,"只回了信，井绳还在摇")
 	Post.advance(run, 15)
 	check(Guide.yard(run).id == "cook" and Post.act_cook(run, "congee") == "", "有粮有水可做饭")
+	check(Guide.courtyard_list(run).well and not Guide.courtyard_list(run).cook,"出锅前不算做好")
 	Post.advance(run, 60)
 	check(run.home.congee == 2 and Guide.yard(run).id == "window", "完工后查窗")
 	for clue in ["paper", "sill"]:
 		check(Post.act_inspect_window(run, clue) == "", "看窗纸查泥印")
+		check(Guide.courtyard_list(run).clues==int(clue=="sill") and not Guide.courtyard_list(run).inspected,"查完才记一处")
 		Post.advance(run, 6)
+	slip = Guide.courtyard_list(run)
+	check(slip.cook and slip.inspected and slip.clues==2,"实际查了两处")
 	check(Guide.yard(run).id == "agenda", "查验完还能做白天的活")
 	var hungry := run.duplicate(true)
 	hungry.home = {}
 	check(Guide.yard(hungry).hint.contains("木料场") and Guide.yard(hungry).hint.contains("废弃米行"), "空手入夜前指出粮柴的具体来源")
 	var parsed := Pack.parse(Pack.to_text(Pack.pack({"run":run}, "test", "local")))
 	check(parsed.ok and Guide.yard(parsed.data.run).id == "agenda", "导入后指引和原来一致")
+	check(Guide.courtyard_list(parsed.data.run)==slip and not Guide.courtyard_list(before).letter,"读回小抄，翻旧页也按当时进度")
 	run.t = Post.DUSK_AT
+	check(Guide.courtyard_list(run).is_empty(),"天黑不挤守夜提示")
 	check(Guide.yard(run).id == "window", "天黑后回到守窗")
 	check(not Guide.misses_watch(run, 179) and Guide.misses_watch(run, 180), "仅在跨过选守位时辰提醒")
 	run.t = Post.CURFEW_AT

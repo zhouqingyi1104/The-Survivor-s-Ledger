@@ -81,6 +81,43 @@ static func _buy(offer: Dictionary) -> void:
 		Game.toast.emit("%s ×%d 已上车。回家卸进仓里，或直接去下一家。" % [Data.item_name(offer.item), offer.count])
 
 
+static func tasks_toggle(full: bool) -> Button:
+	var change := func():
+		if not showing() or Guide.courtyard_list(Game.run).is_empty(): return
+		Game.meta.first_day_full = not full
+		Game.save_meta()
+		Game.changed.emit()
+	var tip := "回到首日四件事。" if full else "展开邻里、调查、旧案和求签。收起新手指引也能恢复。"
+	var b := Hud.button("首日小抄" if full else "展开事务",change,false,tip,13)
+	b.name = "FirstDayToggle" if not full else "FirstDayReturn"
+	return b
+
+
+static func courtyard_slip(steps: Dictionary) -> Control:
+	var panel := UI.vbox(5)
+	var row := UI.hbox(8)
+	row.add_child(Hud.title("初到院里",18,Hud.GOLD))
+	row.add_child(UI.spacer())
+	row.add_child(tasks_toggle(false))
+	panel.add_child(row)
+	var boxes := UI.grid(2,12,4)
+	var items := {"letter":"回桂娘的信","well":"井边打水","cook":"做一顿饭","inspected":"查窗 %d/2"%steps.clues}
+	for id in items:
+		var done: bool = steps[id]
+		var mark := Hud.text(("✓ " if done else "○ ")+items[id],15,Hud.GREEN if done else Hud.TEXT)
+		mark.name = "FirstDay_"+id
+		mark.custom_minimum_size.x = 114
+		boxes.add_child(mark)
+	panel.add_child(boxes)
+	var hint := "不用按顺序，跟着下方手记试试。"
+	if steps.inspected: hint = "天黑后挑守位，21:00 前定。"
+	elif steps.clues==1: hint = "窗纸和泥印，还差一处。"
+	panel.add_child(Hud.text(hint,13,Hud.SUB))
+	var card := Hud.panel(panel)
+	card.name = "FirstDaySlip"
+	return card
+
+
 static func yard(parent: Container, action: Callable) -> Dictionary:
 	if not showing(): return {}
 	var box := UI.vbox(4)
