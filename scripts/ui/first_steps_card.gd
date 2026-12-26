@@ -85,7 +85,10 @@ static func yard(parent: Container, action: Callable) -> Dictionary:
 	if not showing(): return {}
 	var box := UI.vbox(4)
 	var head := UI.hbox(6)
-	head.add_child(Hud.title("初入宅院", 18, Hud.GOLD))
+	var notes := Hud.button("随身手记",preload("res://scripts/ui/dialogs/opening_notes.gd").open,false,
+		"拿自家的柴火、门窗和时辰试算。只在头四日出现，随时可以合上。",14)
+	notes.name = "OpeningNotes"
+	head.add_child(notes)
 	head.add_child(UI.spacer())
 	var b := Hud.primary("", action, false, "", 14)
 	b.name = "FirstStepsAction"
@@ -99,7 +102,7 @@ static func yard(parent: Container, action: Callable) -> Dictionary:
 	var card := Hud.panel(box)
 	card.name = "FirstStepsCard"
 	parent.add_child(card)
-	return {"card": card, "button": b, "line": line, "minute": -1}
+	return {"card": card, "button": b, "notes":notes, "line": line, "minute": -1}
 
 
 static func update(card: Dictionary) -> void:
@@ -112,6 +115,7 @@ static func update(card: Dictionary) -> void:
 	var step := Guide.yard(Game.run)
 	card.card.visible = not step.is_empty() and Game.placing == ""
 	if step.is_empty(): return
+	card.notes.disabled = step.id == ""
 	card.line.text = step.hint
 	if step.id == "" and Game.speed == 0:
 		if Game.run.busy.get("kind") in ["travel",Guide.Post.Patrol.OUT,Guide.Post.Patrol.BACK]:

@@ -16,7 +16,7 @@ const ReturnClock = preload("res://scripts/core/return_clock.gd")
 
 
 static func available(run: Dictionary) -> bool:
-	return Story.enabled(run) and (run.get("phase") == "pre" or (run.get("phase") == "post" and int(run.pday) <= 4))
+	return Story.enabled(run) and not run.get("endless",false) and (run.get("phase") == "pre" or (run.get("phase") == "post" and int(run.pday) <= 4))
 
 
 static func _step(id: String, label: String, hint: String) -> Dictionary:

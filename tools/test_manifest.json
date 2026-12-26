@@ -804,6 +804,24 @@
       "success_regex": "(?m)^\\[street_atlas\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "opening_notes",
+      "entry": "tests/opening_notes.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 130,
+      "success_regex": "(?m)^\\[opening_notes\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "opening_notes_ui",
+      "entry": "tests/opening_notes_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 375,
+      "success_regex": "(?m)^\\[opening_notes_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "first_steps",
       "entry": "tests/first_steps.gd",
       "kind": "script",

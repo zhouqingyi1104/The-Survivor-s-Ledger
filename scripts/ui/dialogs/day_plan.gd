@@ -15,9 +15,17 @@ const TAGS := {"柴":Color("#a0522d"),"水":Color("#3f6f8f"),"粮":Color("#5d7d4
 
 
 static func open() -> void:
+	open_draft([])
+
+
+static func open_draft(keys: Array) -> void:
 	if Game.run.get("phase") != "post": return
 	Post.ensure_agenda(Game.run)
-	UI.open_modal("agenda","今日差事",_fill.bind({"tasks":[]}),true,1024)
+	var draft := keys.duplicate()
+	if not draft.is_empty() and Plan.plan(Game.run,draft).reason != "":
+		Game.toast.emit("眼下做不成这几件了。再挑一次吧。")
+		draft.clear()
+	UI.open_modal("agenda","今日差事",_fill.bind({"tasks":draft}),true,1024)
 
 
 static func _fill(root: VBoxContainer, state: Dictionary) -> void:
