@@ -98,12 +98,19 @@ func _save_gong(r: Dictionary) -> void:
 		if not await _attack(r,i): return
 		if not _fits("night"): return
 		if not check("第三轮护车" in labels(main._modals.night),"轮间还记得护车"): return
+		if not check(("会漏 2 只" in labels(main._modals.night))==(i==1),"本轮护车时才显示缺口"): return
 	var before := WatchOrders.quote(r,"lure","window","gate",3)
 	if not check(before.reason=="" and before.before.surfaces.window.hit==2 and before.after.surfaces.window.hit==0,"引走三只足以救车"): return
 	await _save("cart-04-next")
 	await click(main._modals.night.find_child("OpenWatchOrder",true,false))
-	for pick in ["kind_lure","source_window","amount_3","target_gate"]:
+	for pick in ["kind_lure","source_window","amount_1","target_gate"]:
 		await click(button_named("watch_order","watch_pick",pick))
+	if not _fits("watch_order"): return
+	var note: Label = main._modals.watch_order.find_child("WatchCart",true,false)
+	if not check(note!=null and "漏 2 只，丢货 → 漏 1 只，丢货" in note.text,"少挨撞也可能丢货"): return
+	await click(button_named("watch_order","watch_pick","amount_3"))
+	if not check(note.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(note.get_global_rect()),"车和全院代价同屏"): return
+	if not check("漏 2 只，丢货 → 保住" in note.text and "全院挨撞 2 → 0 次" in note.text,"能救车，院子也没多挨撞"): return
 	await _save("cart-05-lure")
 	await click(main._modals.watch_order.find_child("ConfirmOrder",true,false))
 	if not check(r.night.order==before.order,"实际发令"): return

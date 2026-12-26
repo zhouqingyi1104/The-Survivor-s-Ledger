@@ -4,6 +4,7 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 const Orders = preload("res://scripts/core/watch_order.gd")
 const Defense = Orders.Defense
 const State = Orders.State
+const Cargo = Defense.Routes.Cargo
 
 var _run: Dictionary
 var _commit: Callable
@@ -20,6 +21,7 @@ var _from: VBoxContainer
 var _desc: Label
 var _how: Label
 var _outcome: Label
+var _cart: Label
 var _why: Label
 var _confirm: Button
 
@@ -71,6 +73,10 @@ func setup(run: Dictionary, commit: Callable, initial := "shift") -> void:
 			table.add_child(UI.expand(cell))
 			_rows[side][field] = cell
 	right.add_child(UI.sep())
+	if _run.night.wave.get("cargo",-1)==_run.night.round:
+		_cart = UI.para("",17,UI.GOLD)
+		_cart.name = "WatchCart"
+		right.add_child(_cart)
 	_outcome = UI.para("",19)
 	_outcome.set_meta("watch_total",true)
 	right.add_child(_outcome)
@@ -186,6 +192,7 @@ func _draw_state() -> void:
 			cell.add_theme_color_override("font_color",color)
 	_confirm.disabled = not ok
 	_confirm.text = "确认下令"
+	if _cart!=null: _draw_cart(before,_offer.after if ok else {})
 	if ok:
 		var after: Dictionary = _offer.after
 		var saving := int(before.enter)-int(after.enter)
@@ -207,6 +214,20 @@ func _draw_state() -> void:
 		_outcome.add_theme_color_override("font_color",UI.CINNABAR)
 		_why.text = "可以从破口把来敌引开。接应的一面得完好，院门也得关着。"
 	UI.use_dark(prev)
+
+
+func _draw_cart(before: Dictionary, after: Dictionary) -> void:
+	var box := Cargo.load_of(_run.night.wave)
+	var status := func(pv: Dictionary) -> String:
+		if Cargo.held(pv,box): return "保住"
+		if _open(box.side): return "开门弃货"
+		return "漏 %d 只，丢货" % pv.surfaces[box.side].left
+	var text := "%s · %s　预计%s" % [box.title,Defense.surface_name(box.side),status.call(before)]
+	if not after.is_empty():
+		text += " → %s\n全院挨撞 %d → %d 次"%[status.call(after),before.hit,after.hit]
+	_cart.text = text
+	var kept := Cargo.held(before if after.is_empty() else after,box)
+	_cart.add_theme_color_override("font_color",UI.JADE if kept else UI.CINNABAR)
 
 
 func _accept() -> void:

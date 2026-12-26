@@ -6,6 +6,7 @@ const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Defense = Post.Defense
+const Cargo = Defense.Routes.Cargo
 const Orders = preload("res://scripts/core/watch_order.gd")
 const Ahead = preload("res://scripts/core/day_ahead.gd")
 const WatchTable = preload("res://scripts/ui/widgets/watch_table.gd")
@@ -141,7 +142,9 @@ static func _night_panel(body: VBoxContainer) -> void:
 		var bonus := float(pv.surfaces[sid].get("bonus", 0))
 		if bonus > 0:
 			round_bonuses.append("%s +%.1f" % [Defense.surface_name(sid), bonus])
-	var round_line := UI.para("这一轮的守具加成：%s。" % ("、".join(round_bonuses) if not round_bonuses.is_empty() else "没有"), 14)
+	var bonus_line := "这一轮的守具加成：%s。" % ("、".join(round_bonuses) if not round_bonuses.is_empty() else "没有")
+	var cart_note := _cart_note(night,pv)
+	var round_line := UI.para(bonus_line+cart_note,14,UI.GOLD if cart_note!="" else UI.INK_SOFT)
 	round_line.set_meta("defense_round_bonus", true)
 	body.add_child(round_line)
 	body.add_child(UI.sep())
@@ -224,6 +227,18 @@ static func _night_panel(body: VBoxContainer) -> void:
 	wait.name = "WaitForRound"
 	foot.add_child(wait)
 	body.add_child(foot)
+
+
+static func _cart_note(night: Dictionary, pv: Dictionary) -> String:
+	var box := Cargo.load_of(night.wave)
+	if box.is_empty() or night.wave.cargo>night.round: return ""
+	var what: String = box.title
+	if night.wave.cargo<night.round:
+		var kept := Cargo.held(night.reports[int(night.wave.cargo)],box)
+		return "　%s%s。接灯回礼要等到收夜。"%[what,"过来了" if kept else "丢了，人已到院"]
+	if Cargo.held(pv,box): return "　按眼下守力，%s能过来。"%what
+	if box.side=="gate" and pv.live_gate: return "　院门开着，赶车人会扔下%s。"%what
+	return "　%s会漏 %d 只。想保住%s，这面得全拦下。"%[Defense.surface_name(box.side),pv.surfaces[box.side].left,what]
 
 
 ## 等候只走院内的同一入口，保留约定提醒、演出和暂停。合上面板本身不改变时辰。
