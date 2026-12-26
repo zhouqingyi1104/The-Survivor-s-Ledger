@@ -62,6 +62,11 @@ func test_actual_public_history() -> Dictionary:
 	Crisis.poll(run)
 	choose(run, "emergency")
 	check(Crisis.state(run).completed.size() == 3, "Repaired crisis was not retained")
+	# 第 23 日属于续守。先核对短卷边界，再沿用这份危机履历进入无尽。
+	at(run, 20)
+	check(not Crisis.context(run).can_plan, "Short campaign planned a day 23 warning")
+	run.endless = true
+	check(Crisis.context(run).can_plan, "Continuation did not reopen the next planning slot")
 	publish(run, 23, "well_freeze", false, "ning")
 	# Real paid starts and interruptions evict all previous crisis history without revealing truth.
 	for k in 7:

@@ -38,6 +38,13 @@ static func reserve_opening(run: Dictionary, kind: String, actor: String, warnin
 static func _warning_t(day: int) -> int:
 	return (day - 1) * 1440 + 120
 
+## 未公布的风声最早从今天算。跨日跳转或短卷续入无尽时，不能补发过期预告。
+static func _next_day(run: Dictionary, s: Dictionary) -> int:
+	return maxi(int(s.next_warning_day),int(run.get("pday",0)))
+
+static func _can_reach_impact(run: Dictionary, day: int) -> bool:
+	return bool(run.get("endless",false)) or day+2<=State.story_days(run)
+
 static func _token(run: Dictionary) -> String:
 	var s := state(run)
 	return "crisis:%s:%s:%d" % [str(Past.state(run).id), str(s.active.get("id", "")), int(s.revision)]
@@ -106,11 +113,12 @@ static func poll(run: Dictionary) -> String:
 	if not a.is_empty() and a.stage == "impact" and int(run.t) >= int(a.end_t):
 		_resolved(run, a, "endured")
 		facts.append(_fact(run, "endured", "%s的影响过去了，该做的事和往后的报价都恢复如常；已经谈好的报价照原价。" % CATALOG[a.kind].title))
-	if (a.is_empty() or a.stage == "resolved") and int(run.t) >= _warning_t(int(s.next_warning_day)):
+	# 已经公开的时刻和处置结果沿用旧卷。只筛掉这卷里不会应验的新预告。
+	var day := _next_day(run,s)
+	if (a.is_empty() or a.stage == "resolved") and _can_reach_impact(run,day) and int(run.t) >= _warning_t(day):
 		var reservation: Dictionary = s.get("opening_reservation", {})
 		var proposal: Dictionary = reservation if not reservation.is_empty() else (s.pending if not s.pending.is_empty() else _fallback(run))
 		s.serial = int(s.serial) + 1
-		var day := int(s.next_warning_day)
 		s.active = {"id": "crisis-%d" % int(s.serial), "kind": str(proposal.kind), "actor": str(proposal.actor), "warning_day": day, "impact_t": (day + 1) * 1440 + 720, "end_t": (day + 3) * 1440 + 120, "real": bool(proposal.real), "stage": "warning", "confirmed": "unknown", "investigated": false, "response": "", "protected": false, "outcome": "", "work": {}}
 		s.next_warning_day = day + 7
 		s.pending = {}
@@ -132,6 +140,7 @@ static func view(run: Dictionary) -> Dictionary:
 	out["evidence"] = "" if a.confirmed == "unknown" else str(catalog.real_evidence if a.confirmed == "real" else catalog.false_evidence)
 	out["effect"] = catalog.effect
 	out["remaining_minutes"] = maxi(0, int(a.impact_t if a.stage == "warning" else a.end_t) - int(run.get("t", 0))) if a.stage != "resolved" else 0
+	out["after_ending"] = a.stage=="warning" and not bool(run.get("endless",false)) and int(a.impact_t)>=State.story_days(run)*1440
 	out["work"] = a.work.duplicate(true)
 	out["last_result"] = str(s.last_result)
 	return out
@@ -266,8 +275,8 @@ static func context(run: Dictionary) -> Dictionary:
 	if not s.active.is_empty():
 		active = _public_active(s.active)
 	var day := int(run.get("pday", 0))
-	var slot := int(s.next_warning_day)
-	var can_plan: bool = str(run.get("phase", "")) in ["pre", "post"] and not Past.daily(run) and s.get("opening_reservation", {}).is_empty() and (s.active.is_empty() or s.active.stage == "resolved") and int(run.get("t", 0)) < _warning_t(slot) and slot >= maxi(2, day + 1) and slot <= day + 3
+	var slot := _next_day(run,s)
+	var can_plan: bool = _can_reach_impact(run,slot) and str(run.get("phase", "")) in ["pre", "post"] and not Past.daily(run) and s.get("opening_reservation", {}).is_empty() and (s.active.is_empty() or s.active.stage == "resolved") and int(run.get("t", 0)) < _warning_t(slot) and slot >= maxi(2, day + 1) and slot <= day + 3
 	return {"schema": 1, "next_warning_day": slot, "can_plan": can_plan, "active": active, "history": s.history.duplicate(true)}
 
 static func valid_proposal(proposal, base_day: int) -> bool:

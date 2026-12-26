@@ -56,6 +56,7 @@ func _render(view: Dictionary, minute: int) -> void:
 	_title.text = ("已了结 · " if settled else "风声 · ")+str(view.title)
 	_title.add_theme_color_override("font_color",Hud.GREEN if settled else Hud.GOLD)
 	_entry.text = "看后话" if settled else ("看补救" if view.stage=="impact" else "查验 / 筹备")
+	if view.get("after_ending",false): _entry.text = "查旧信"
 	_entry.tooltip_text = Dialogs.crisis_status(view)+"\n"+str(view.last_result) if settled else "风声与危机 · 查验与筹备"
 	if settled: return
 	_sign.text = view.sign

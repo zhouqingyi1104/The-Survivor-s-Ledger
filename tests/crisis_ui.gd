@@ -126,7 +126,9 @@ func snapshot(name: String, with_modal := true) -> void:
 		var scroll: ScrollContainer = modal().find_child("CrisisDetailsScroll", true, false)
 		check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y, "Crisis detail did not provide usable scrolling")
 	await RenderingServer.frame_post_draw
-	var path := OS.get_environment("TEMP").path_join(name + ".png")
+	var output := OS.get_environment("JY_TEST_SHOTS")
+	if output=="": output = OS.get_environment("TEMP")
+	var path := output.path_join(name + ".png")
 	check(get_viewport().get_texture().get_image().save_png(path) == OK, "Crisis screenshot failed")
 	print("Crisis UI frame: ", path)
 
@@ -264,4 +266,27 @@ func _ready() -> void:
 	check(Inv.count(Game.run.home, "rice") == Inv.count(before, "rice") - 1 and int(Trade.contact(Game.run, "ning").favors) == 0, "Asking for help failed to consume rice and the real favor")
 	await complete_work(30)
 	check(bool(Crisis.view(Game.run).protected), "Completed favor response did not protect the crisis")
+	await _past_end()
 	await finish()
+
+
+func _past_end() -> void:
+	# 旧档已经收到第 22 日才可能应验的预告时，明示收卷时间，仍可查看原定日期。
+	await fresh("well_freeze",true,"ning",false)
+	Game.run.endless = true
+	Game.run.pday = 20
+	Game.run.t = 19*1440+120
+	Crisis.state(Game.run).next_warning_day = 20
+	Post.crisis_refresh(Game.run)
+	Game.run.endless = false
+	var data: Dictionary = Game.run.crisis.duplicate(true)
+	Game.refresh()
+	await frames(6)
+	var card := main._screen.hud.find_child("CrisisHUDCard",true,false) as Control
+	if not check(card!=null and hud_entry().text=="查旧信" and "不必为它备料" in labels_in(card),"收卷后的预告不再催人备料"): return
+	await click(hud_entry())
+	if not check(modal()!=null,"可查旧信"): return
+	check("第 22 日" in labels_in(modal()) and "应验在本卷结束后" in labels_in(modal()),"保留旧日期并说明")
+	check(Game.run.crisis==data,"查看旧信不改记录")
+	await snapshot("ledger-crisis-outside")
+	await close_modals()

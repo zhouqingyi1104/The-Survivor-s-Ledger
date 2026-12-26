@@ -238,9 +238,72 @@ func test_boundaries_guards_and_persistence() -> void:
 		action(before, "ignore")
 	check(Core.context(before).history.size() <= 12, "Crisis history exceeded bound")
 
+func test_last_warning() -> void:
+	for long_run in [false,true]:
+		var run := State.new_run("escort",State.new_meta(),821,"normal",[],[],[],long_run)
+		Pre.start_disaster(run)
+		var last := State.story_days(run)
+		var slot := last-2
+		var s := Core.state(run)
+		s.next_warning_day = slot
+		at(run,slot-1)
+		var proposal := {"kind":"well_freeze","actor":"ning","warning_day":slot,"real":true}
+		check(Core.context(run).can_plan and Core.propose(run,proposal,slot-1),"最后一次能应验的风声可安排")
+		at(run,slot)
+		check(Core.poll(run)!="" and Core.view(run).warning_day==slot,"离收卷两天，照常传来预告")
+		at(run,last,719)
+		check(Core.poll(run)=="" and Core.view(run).remaining_minutes==1,"末日傍晚前还有一分钟")
+		at(run,last,720)
+		check(Core.poll(run)!="" and Core.view(run).stage=="impact" and Core.well_block(run)!="","末日傍晚确实封井")
+		for offset in [1,0]:
+			var late := sample()
+			if long_run: late.hundred_days = {"choices":{}}
+			var day: int = last-offset
+			var state := Core.state(late)
+			state.next_warning_day = day
+			proposal.warning_day = day
+			at(late,day-1)
+			check(not Core.context(late).can_plan and not Core.propose(late,proposal,day-1),"收卷之后才应验，不消耗规划名额")
+			at(late,day)
+			var before := late.duplicate(true)
+			check(Core.poll(late)=="" and late==before and Core.view(late).is_empty(),"临近收卷不再发出过晚的风声")
+			var old := late.duplicate(true)
+			old.endless = true
+			check(Core.poll(old)!="" and Core.view(old).warning_day==day,"无尽照常发布")
+			old.endless = false
+			var prior: Dictionary = old.crisis.duplicate(true)
+			check(Core.poll(old)=="" and Core.view(old).after_ending and old.crisis==prior,"旧档已经公布的日期、来信和代价不改")
+			late.endless = true
+			at(late,last+1,119)
+			check(Core.poll(late)=="" and Core.context(late).next_warning_day==last+1,"跨日续守，没到八时不补发昨天的信")
+			at(late,last+1)
+			check(Core.poll(late)!="" and Core.view(late).warning_day==last+1 and Core.view(late).remaining_minutes==3480,"续守应有两天十小时准备")
+			check(state.next_warning_day==last+8 and not Core.view(late).after_ending,"下一场从实际发布日期推七天")
+	# 真实七日周期，百日收卷前的最后一封应是第 93 日。
+	var calendar := sample()
+	calendar.hundred_days = {"choices":{}}
+	var published := []
+	for day in range(1,101):
+		at(calendar,day)
+		Core.poll(calendar)
+		if Core.view(calendar).get("warning_day",0)==day: published.append(day)
+	check(published==range(2,99,7) and Core.view(calendar).stage=="resolved","普通百日不出现第 102 日才应验的风声 "+str(published))
+	var late_start := sample()
+	at(late_start,12)
+	check(Core.poll(late_start)!="" and Core.view(late_start).warning_day==12,"跳日之后只发今天的风声")
+	for tick in 15:
+		late_start.t += 5
+		check(Core.poll(late_start)=="" and late_start.crisis.serial==1,"重复轮询不追发过期风声")
+	var finale := sample()
+	finale.hundred_days = {"choices":{}}
+	at(finale,100,900)
+	check(Core.poll(finale)=="" and not finale.crisis.serial,"首轮前不再补发历史风声")
+
+
 func _ready() -> void:
 	Game.no_save = true
 	test_hidden_and_proposals()
+	test_last_warning()
 	test_investigation_prepare_truth()
 	test_ignore_impact_and_repair()
 	test_favor_and_interruptions()

@@ -142,6 +142,7 @@ static func crisis_status(view: Dictionary) -> String:
 static func crisis_clock_text(view: Dictionary) -> String:
 	if view.is_empty(): return "暂时没有风声"
 	if str(view.get("stage", "")) == "resolved": return crisis_status(view)
+	if view.get("after_ending",false): return "应验在本卷结束后，不必为它备料。"
 	var target := int(view.get("end_t", 0)) if str(view.get("stage", "")) == "impact" else int(view.get("impact_t", 0))
 	var left := maxi(0, target - int(Game.run.get("t", 0)))
 	var duration := "%d 天 %02d:%02d" % [left / 1440, (left % 1440) / 60, left % 60] if left >= 1440 else "%02d:%02d" % [left / 60, left % 60]
