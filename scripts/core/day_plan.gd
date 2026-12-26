@@ -189,12 +189,12 @@ static func rows(run: Dictionary, goods: Dictionary) -> Array:
 	return out
 
 
-## 约定要留给本人处理。连办只收白天能明确列出代价的行动，不代选做菜、修哪面或出门地点。
+## 约定要留给本人处理。做饭只有亲手选过具体菜名才能排入，不代选修哪面或出门地点。
 static func plan(run: Dictionary, keys: Array) -> Dictionary:
 	var agenda: Dictionary = run.get("agenda",{})
 	if int(agenda.get("day",0)) != int(run.pday): return {"reason":"差事已经换了一批。"}
 	for key in keys:
-		if not key is String or (key not in ["water","garden"] and not key.begins_with("chore/")):
+		if not key is String or (key not in ["water","garden"] and not key.begins_with("chore/") and not key.begins_with("cook/")):
 			return {"reason":"这件事还要亲自拿主意。"}
 		if key in ["water","garden"]:
 			if key in run.today.actions: return {"reason":"今天已经做过了。"}

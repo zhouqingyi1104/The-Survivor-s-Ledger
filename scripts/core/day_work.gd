@@ -23,6 +23,14 @@ static func describe(run: Dictionary, key: String) -> Dictionary:
 		return entry
 	if key != kind + "/" + id or id == "": return {}
 	match kind:
+		"cook":
+			var recipe: Dictionary = Data.table("recipes").get(id,{})
+			if recipe.is_empty(): return {}
+			entry.name = "做"+str(recipe.name)
+			entry.spot = "stove"
+			entry.minutes = Post.ACTIONS.cook[1]
+			entry.energy = Post.ACTIONS.cook[2]
+			entry["servings"] = Post.cook_servings(run,id)
 		"chore":
 			var items: Array = run.get("agenda",{}).get("items",[])
 			if int(run.get("agenda",{}).get("day",-1)) != int(run.pday): return {}
@@ -57,6 +65,7 @@ static func _run(run: Dictionary, item: Dictionary) -> String:
 		"water": return Post.draw_water(run)
 		"garden": return Post.act_garden(run)
 		"rest": return Post.act_rest(run)
+		"cook": return Post.act_cook(run,item.id)
 		"chore": return Post.act_chore(run,item.idx)
 		"repair": return Post.act_repair(run,item.id)
 		"build": return Post.act_build(run,item.id)
@@ -95,9 +104,10 @@ static func _preview_step(trial: Dictionary, key: String, deadline: int) -> Dict
 	var rate: float = Post.RATE.nap_energy if item.kind == "rest" else -Post.RATE.energy
 	State.add_attr(trial,"energy",minutes*rate/60.0)
 	trial.t = trial.busy.end
-	if item.kind == "garden":
+	if item.kind in ["garden","cook"]:
+		# 不预支收成、灶上经验和可能烧焦的饭，也不提前抽取成败。
 		trial.busy = {}
-		trial.today.actions.append("garden")
+		trial.today.actions.append(item.kind)
 	else:
 		Post._check_busy(trial)
 	return item

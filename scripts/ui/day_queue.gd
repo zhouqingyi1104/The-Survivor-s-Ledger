@@ -12,6 +12,7 @@ var _index := 0
 var _working := {}
 var _arriving := false
 var _generation := 0
+var _actions_before := 0
 
 
 func active() -> bool:
@@ -90,6 +91,7 @@ func _arrive(screen: Node, ticket: int) -> void:
 	if why != "":
 		stop(screen,"余下的差事已撤，"+why)
 		return
+	_actions_before = _owner.today.actions.size()
 	var result = Game.act(Work.begin.bind(_owner,item,Post.DUSK_AT))
 	if result != "" or not Post.is_busy(_owner):
 		stop(screen)
@@ -105,6 +107,7 @@ func _finished() -> bool:
 		"water": return _owner.well_used
 		"chore": return Agenda.status(_owner,item.idx) == "done"
 		"garden": return "garden" in _owner.today.actions
+		"cook": return _working.data.recipe==item.id and _owner.today.actions.size()==_actions_before+1 and _owner.today.actions.back()=="cook"
 	return false
 
 

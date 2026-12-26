@@ -669,6 +669,24 @@
       "success_regex": "(?m)^\\[audio_session\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "cook_plan",
+      "entry": "tests/cook_plan.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 140,
+      "success_regex": "(?m)^\\[cook_plan\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "cook_plan_ui",
+      "entry": "tests/cook_plan_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 410,
+      "success_regex": "(?m)^\\[cook_plan_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "day_plan",
       "entry": "tests/day_plan.gd",
       "kind": "script",

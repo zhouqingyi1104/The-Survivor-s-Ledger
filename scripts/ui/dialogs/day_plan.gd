@@ -6,6 +6,7 @@ const Post = preload("res://scripts/core/post.gd")
 const Agenda = preload("res://scripts/core/agenda.gd")
 const Work = preload("res://scripts/core/day_work.gd")
 const Plan = preload("res://scripts/core/day_plan.gd")
+const Cook = preload("res://scripts/ui/dialogs/cook_plan.gd")
 const Preview = preload("res://scripts/core/night_preview.gd")
 const Forecast = preload("res://scripts/ui/dialogs/night_preview.gd")
 const TAGS := {"柴":Color("#a0522d"),"水":Color("#3f6f8f"),"粮":Color("#5d7d4f"),"守":Color("#9b2c2c"),
@@ -71,7 +72,7 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	root.add_child(columns)
 	_show(chosen,state,buttons)
 	root.add_child(UI.sep())
-	root.add_child(UI.label("全单约 %s 小时，明早换单。去做只办一件，连办按排入顺序走。出门、做饭和选用料的活要亲自拿主意。" % Agenda.hours_text(summary.need),15,UI.INK_SOFT))
+	root.add_child(UI.label("全单约 %s 小时，明早换单。去做只办一件，连办按排入顺序走。做饭先点「添一道菜」，自己挑要做的菜。" % Agenda.hours_text(summary.need),15,UI.INK_SOFT))
 
 
 static func _occasion(chance: Dictionary, status: String) -> Control:
@@ -159,6 +160,17 @@ static func _draft_fire(chosen: Control, state: Dictionary, buttons: Dictionary,
 	if go and not go.disabled: go.grab_focus()
 
 
+static func _add_dish(before: Array, keys: Array, chosen: Control, state: Dictionary, buttons: Dictionary) -> void:
+	if not is_instance_valid(chosen) or not chosen.is_inside_tree() or state.tasks!=before:
+		Game.toast.emit("排单已变动，请重新挑菜。")
+		return
+	var err: String = Plan.plan(Game.run,keys).reason
+	if err=="": state.tasks = keys.duplicate()
+	_redraw(chosen,state,buttons,err)
+	var go := chosen.find_child("QueueStart",true,false)
+	if go and not go.disabled: go.grab_focus()
+
+
 static func _redraw(chosen: Control, state: Dictionary, buttons: Dictionary, err: String) -> void:
 	var was_dark := UI.dark
 	UI.use_dark(true)
@@ -181,7 +193,13 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 			var hint: Label = buttons[key].hint
 			hint.text = "按安排能办，前面有差事会补上所需。" if scheduled else buttons[key].why
 			hint.add_theme_color_override("font_color",UI.JADE if scheduled else UI.CINNABAR)
-	chosen.add_child(UI.heading("连办　%d / %d" % [tasks.size(),Work.LIMIT],20,UI.GOLD))
+	var title_row := UI.hbox(10)
+	title_row.add_child(UI.expand(UI.heading("连办　%d / %d" % [tasks.size(),Work.LIMIT],20,UI.GOLD)))
+	if Post.day_minute(Game.run)<Post.DUSK_AT and tasks.size()<Work.LIMIT:
+		var add := _small("添一道菜",Cook.open.bind(tasks,_add_dish.bind(chosen,state,buttons)))
+		add.set_meta("day_cook",true)
+		title_row.add_child(add)
+	chosen.add_child(title_row)
 	if tasks.is_empty():
 		chosen.add_child(UI.para("给白天留个顺序。按「排入」挑活，走到工位才花料。",17))
 		chosen.add_child(UI.sep())
@@ -218,9 +236,11 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 		chosen.add_child(UI.para(cost,16,UI.JADE))
 		var before := Plan.stock(Game.run)
 		var after := Plan.stock(plan.trial)
-		if before.wood!=after.wood and (before.cold or after.cold):
+		if (before.wood!=after.wood or before.coal!=after.coal) and (before.cold or after.cold):
 			var warmth := "够一夜" if not after.cold else ("仅半夜" if after.wood==1 else "不够生火")
-			chosen.add_child(UI.para("柴 %d → %d 捆　·　%s"%[before.wood,after.wood,warmth],16,UI.CINNABAR if after.cold else UI.JADE))
+			var fuel := "柴 %d → %d 捆"%[before.wood,after.wood]
+			if before.coal!=after.coal: fuel += "　炭 %d → %d 筐"%[before.coal,after.coal]
+			chosen.add_child(UI.para(fuel+"　·　"+warmth,16,UI.CINNABAR if after.cold else UI.JADE))
 		chosen.add_child(UI.para("约 %02d:%02d 完工　·　余精力约 %d" % [plan.finish / 60,plan.finish % 60,plan.energy_left],16,UI.GOLD))
 		chosen.add_child(UI.para("未计走路。18:00 前赶不及、改道、遇事或身体告急就撤掉后续。",15))
 	else:
