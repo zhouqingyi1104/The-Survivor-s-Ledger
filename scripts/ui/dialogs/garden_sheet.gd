@@ -31,6 +31,7 @@ static func _fill(body: VBoxContainer) -> void:
 		notice = Post.gardener(run)+"已浇过露天的菜，收菜不用再舀水。"
 	var header := UI.hbox(8)
 	header.add_child(UI.expand(UI.para("家中清水 %d 瓢。%s"%[Inv.count(run.home,"water"),notice],17,UI.GOLD)))
+	preload("res://scripts/ui/dialogs/crop_notes.gd").link(header,run)
 	if Post.Spillway.unlocked(run) and Garden.Floors.current(run)=="courtyard":
 		header.add_child(Spillway.entry(run))
 	body.add_child(header)

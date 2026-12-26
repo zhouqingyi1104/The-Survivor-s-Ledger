@@ -144,13 +144,15 @@ static func _plants(run: Dictionary, p: Dictionary) -> void:
 		if not Post.plot_on_floor(run,plot) or plot.crop=="": continue
 		planted += 1
 		if Post.crop_ripe(plot): ripe += 1
-	p.note = "院里种了 %d 畦，有 %d 畦可收。打理一次才算了愿，播种后记得浇水。"%[planted,ripe]
+	p.note = "院里种了 %d 畦，有 %d 畦可收。看苗摆对木牌、打理或早摘，都能了愿。"%[planted,ripe]
 	var reason := Post.garden_block(run)
 	var detail := reason if reason!="" else "打理要 %d 分钟，耗 %d 精力。%s"%[Post.ACTIONS.garden[1],Post.ACTIONS.garden[2],_warning(run,"garden")]
-	if planted==0 and Data.table("crops").values().any(func(c): return Inv.count(run.home,c.seed)>0):
-		detail += "屋里有种子。"
+	if planted>0:
+		detail = "到地头点「心愿 · 看苗」，不必浇水。"+detail
+	elif Data.table("crops").values().any(func(c): return Inv.count(run.home,c.seed)>0):
+		detail = "屋里有种子。先种一畦，下种后的水能撑一天。"
 	_row(p,"garden","去看菜畦",detail)
-	if ripe==0 and Inv.count(run.home,"water")==0 and not Post.Garden.rain_enough(run):
+	if planted>0 and ripe==0 and Inv.count(run.home,"water")==0 and not Post.Garden.rain_enough(run) and not Post.helped_garden(run):
 		_source(run,p,"water",{})
 
 

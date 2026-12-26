@@ -70,7 +70,20 @@ func _open() -> bool:
 func _go(key: String, spot: String, modal := "", action := "") -> bool:
 	var b := _button("wish","wish_action",key)
 	if not check(b!=null and not b.disabled,"心愿行动可点 "+key): return false
+	# 图标与换行会重排居中的纸页，等坐标稳定再投下一次真实点击。区分没有点中和路上卡住。
+	var box := b.get_global_rect()
+	var stable := 0
+	for step in 12:
+		await get_tree().process_frame
+		var actual := b.get_global_rect()
+		stable = stable+1 if actual==box and actual.has_area() else 0
+		box = actual
+		if stable>=2: break
+	if not check(stable>=2 and b.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(box),"心愿按钮位置稳定且入屏 "+key+" "+str(box)): return false
+	var routed := {"count":0}
+	b.pressed.connect(func(): routed.count+=1)
 	await click(b)
+	if not check(routed.count==1 and not main.has_modal("wish"),"心愿只点一次就收纸出发 "+key+" "+str([box,routed,main._modals.keys(),get_viewport().gui_get_hovered_control()])): return false
 	for i in 720:
 		if (modal!="" and main.has_modal(modal)) or (action!="" and Game.run.busy.get("kind")==action): break
 		await get_tree().physics_frame
