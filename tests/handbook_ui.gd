@@ -149,7 +149,26 @@ func _watch() -> void:
 	await _take("23-lure")
 	await _do(["target_gate"],"watch_pick")
 	await _do(["watch_confirm"])
-	if not check(_lesson().done and _lesson().board.trial.reports.size()==2 and _fit("watch"),"两道都过后显示实战结果"): return
+	if not check(not _lesson().done and _lesson().board.trial.reports.size()==2 and _fit("watch"),"两道都过后还有护车"): return
+	var third = _lesson().board.trial
+	var cart := _lesson().find_child("WatchCart",true,false) as Label
+	if not check(cart!=null and "拆下的排木" in cart.text and "漏 4 只" in cart.text,"糯米能保人但保不住车"): return
+	await _do(["watch_confirm"])
+	if not check("没人进院" in _lesson()._status.text and "4 只" in _lesson()._status.text and not _lesson().done,"守住院子仍可能丢货"): return
+	await _take("23b-cart")
+	await _do(["hint"])
+	if not check("破甲钩" in _lesson()._status.text and third.run.home.glutinous==1,"提示和重试保留练习物资"): return
+	await _do(["item_dog_blood"],"watch_pick")
+	if not check("漏 2 只" in cart.text,"再换一种材料"): return
+	await _do(["item_talisman","target_window"],"watch_pick")
+	if not check("保住" not in cart.text,"镇尸符也要贴对地方"): return
+	await _do(["watch_confirm"])
+	if not check("挤进了 2 只" in _lesson()._status.text and not _lesson().done,"贴错位置先报进院"): return
+	await _do(["target_gate"],"watch_pick")
+	if not check("保住" in cart.text and _fit("watch"),"十只全拦住"): return
+	await _take("23c-kept")
+	await _do(["watch_confirm"])
+	if not check(_lesson().done and third.reports.size()==3 and third.reports[2].surfaces.gate.killed==10 and _fit("watch"),"三道都过后显示实战结果"): return
 	await _take("24-success")
 
 

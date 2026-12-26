@@ -115,6 +115,29 @@ func _watch() -> void:
 				check(trial.attempt(take)!="" and trial.reports.size()==2,"不能重复交卷")
 			else:
 				check(message!="" and trial.stage==1 and trial.run==second,"引得少或引错位置可重来")
+	var third := trial.run.duplicate(true)
+	check(not trial.done() and third.night.wave.cargo==1 and third.pday==33 and third.attrs.energy==1,"门前的排木车")
+	check(trial.first_offer()==Watch.Orders.quote(third,"charm","glutinous","gate",1).order,"从能保人但保不住货的调令起步")
+	check(Watch.Orders.quote(third,"shift","wall","gate",0).reason=="精力不够。","换防够不到")
+	check(Watch.Orders.quote(third,"lure","gate","window",1).reason=="精力不够。","敲梆够不到")
+	for item in ["glutinous","dog_blood","talisman"]:
+		for side in ["window","wall","gate"]:
+			var q := Watch.Orders.quote(trial.run,"charm",item,side,1)
+			var left: int = {"glutinous":4,"dog_blood":2,"talisman":0}[item] if side=="gate" else 8
+			check(q.reason=="" and q.stock==1 and q.after.enter==(0 if side=="gate" else 2),"材料用对面才能保住人")
+			check(q.after.surfaces.gate.left==left and q.after.surfaces.gate.after==91-left*9,"门外人数与门损都算到下轮")
+			var message := trial.attempt(q)
+			if item=="talisman" and side=="gate":
+				check(message=="" and trial.done() and trial.reports.size()==3,"三道题都过")
+				var gate: Dictionary = trial.reports[2].surfaces.gate
+				check(gate.count==10 and gate.killed==10 and trial.reports[2].order==q.order,"战报确实保住十只全拦")
+				check(trial.attempt(q)!="" and trial.reports.size()==3,"不能重复交卷")
+			else:
+				if side=="gate":
+					check("丢下排木" in message and ("%d 只"%left) in message,"门外漏掉的数量决定丢货")
+				else:
+					check("院门只剩 19" in message and "挤进了 2 只" in message,"没守院门会跌破四分之一")
+				check(not trial.done() and trial.stage==2 and trial.reports.size()==2 and trial.run==third,"贴错可以重试，不丢材料")
 	check(other.stage==0 and other.run==untouched and other.reports.is_empty(),"两本手册互不串局")
 
 

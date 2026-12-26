@@ -35,7 +35,7 @@ static func _night_plan(body: VBoxContainer) -> void:
 	omen.name = "NightApproach"
 	var opening := UI.hbox(8)
 	opening.add_child(omen)
-	var rehearse := UI.button("试守三轮",Drill.open,false,"用今晚的灯油、柴和守具，试两次换防或引尸。")
+	var rehearse := UI.button("试守三轮",Drill.open,false,"用今晚的家底，试排换防、敲梆引尸或贴符。")
 	rehearse.name = "TryNightDrill"
 	opening.add_child(rehearse)
 	body.add_child(opening)
