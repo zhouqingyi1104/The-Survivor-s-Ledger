@@ -101,6 +101,10 @@ func play_day(r: Dictionary) -> void:
 	if water_job: _audit_well(r,day)
 
 
+func _irrigation_well_ok(r: Dictionary) -> bool:
+	return not r.well_used and Post.WellTrade.today(r).is_empty()
+
+
 func _read_water(r: Dictionary, day: int) -> void:
 	if day==FIRST:
 		if sluice.ration: bot_refill_below=REFILL
@@ -112,7 +116,7 @@ func _read_water(r: Dictionary, day: int) -> void:
 	if day>=FIRST:
 		check(r.get("spillway",0)==(RESERVE if sluice.channel else 0),"晨间翻页、读档都保留刻度")
 	if r.today.has("irrigated"):
-		check(sluice.channel and day>FIRST and State.sky_today(r)!="rain" and not r.well_used,"只在无雨清晨接水，不占井次")
+		check(sluice.channel and day>FIRST and State.sky_today(r)!="rain" and _irrigation_well_ok(r),"只在无雨清晨接水，槽本身不占井次")
 		var beds: int = r.today.irrigated
 		var wet: Array = r.plots.filter(func(p):return p.crop!="" and int(p.watered_t)==int(r.t) and Post.Garden.outdoors(r,p))
 		check(wet.size()>=beds and beds>0,"只计真正续水的露地")

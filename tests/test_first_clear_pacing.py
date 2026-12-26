@@ -155,6 +155,60 @@ class Pacing(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse(bad)
 
+    def test_trade_groups(self):
+        rows = [dict(role=role, seed=seed, well_plan=well, order_style="single", guide=True,
+                     planned_wishes=True, later_meals=True, meal_plan=True, spillway=True,
+                     selective=False, refill_below=12, cargo_plan="drill", cargo_receipts=[{}] * 6,
+                     trade_fee=fee)
+                for seed, role in enumerate(("scholar", "escort", "herbalist", "watchman"), 5000)
+                for well in ("guard", "garden") for fee in ("firewood", "flatbread")]
+        _mixed_groups(rows, story=True, trade=True)
+        for bad in (rows[:-1], rows + rows[:1], [rows[0] | {"trade_fee": "rice"}] + rows[1:],
+                    [rows[0] | {"trade_fee": "flatbread"}] + rows[1:]):
+            with self.assertRaises(ValueError):
+                _mixed_groups(bad, story=True, trade=True)
+        with self.assertRaises(ValueError):
+            _mixed_groups(rows[::2], story=True)
+
+    def test_water_trade(self):
+        r = sample()
+        r.update(spillway=True, refill_below=12, irrigated=[[24, 1]], home={"water": 8, "garden": 3},
+                 well_plan="garden", receipts=[[9 + i * 10, 2 + i] for i in range(10)],
+                 paid_meals={"radish": 10}, well_mornings=28, well_nights=0)
+        for i, act in enumerate(r["acts"]):
+            act.update(busy_minutes=160, well_orders=2, well_pours=5 + 4*i)
+        r["acts"][0].update(pump=9, water_minutes=135)
+        r["acts"][1].update(spillway_plans=1, irrigations=1, irrigated_beds=1)
+        r["total"].update(well_orders=10, well_pours=65, pump=9, water_minutes=135, spillway_plans=1,
+                          irrigations=1, irrigated_beds=1)
+        before = estimate(r, {})
+        r.update(trade_fee="firewood", deliveries=[
+            dict(day=d, fee="firewood", before=15, water=3, below=16) for d in (24, 54, 55)])
+        r["acts"][1].update(water_plans=1, paid_draws=1, paid_water=3)
+        r["acts"][2].update(paid_draws=2, paid_water=6)
+        r["total"].update(water_plans=1, paid_draws=3, paid_water=9)
+        row = estimate(r, {})
+        self.assertEqual((row["paid_draws"], row["paid_water"], row["water_jobs"]), (3, 9, 9))
+        self.assertEqual(estimate(r, {"water_plans": 0})["total_minutes"], before["total_minutes"])
+        self.assertEqual(row["contributions_minutes"]["water_plans"], 0.5)
+        for wrong in ({"fee": "flatbread"}, {"water": True}, {"water": 6}, {"before": 16},
+                      {"day": 22}, {"day": 54}, {"day": 21}, {"day": 105}, {"below": 6}, {"extra": 1}):
+            with self.assertRaises(ValueError):
+                estimate(r | {"deliveries": [r["deliveries"][0] | wrong, *r["deliveries"][1:]]}, {})
+        for change in ({"trade_fee": None}, {"trade_fee": "wood"}, {"deliveries": []},
+                       {"total": r["total"] | {"paid_water": 10}}, {"total": r["total"] | {"paid_draws": 3.0}}):
+            with self.assertRaises(ValueError):
+                estimate(r | change, {})
+        for marker in ("water_journey", "first_clear_pacing", "story_journey"):
+            with self.assertRaises(ValueError):
+                parse(log(r).replace("[first_clear_pacing]", f"[{marker}]"))
+        del r["trade_fee"]
+        with self.assertRaises(ValueError):
+            estimate(r, {})
+        del r["deliveries"]
+        with self.assertRaises(ValueError):
+            estimate(r, {})
+
     def test_first_order_receipts(self):
         names = ["market", "grocery", "smithy", "pawnshop"]
         rows = []

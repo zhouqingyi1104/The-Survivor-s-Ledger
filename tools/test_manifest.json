@@ -12,6 +12,15 @@
       "success_regex": "(?m)^\\[arrival_notes_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "water_journey",
+      "entry": "tests/water_journey.gd",
+      "kind": "script",
+      "tier": "full",
+      "mode": "headless",
+      "timeout_seconds": 1020,
+      "success_regex": "(?m)^\\[water_journey\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "story_journey",
       "entry": "tests/story_journey.gd",
       "kind": "script",
