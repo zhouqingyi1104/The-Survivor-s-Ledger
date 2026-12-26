@@ -40,7 +40,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_shelf = Room.pages(_dir)
-	check(_shelf.size()==50,"随卷样本应有 50 个入口")
+	check(_shelf.size()==52,"随卷样本应有 52 个入口")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"主档")
 	check(File.write(Game.save_path,{"run":Game.run,"snapshots":Game.snapshots}).ok,"轮换备份")
 	check(File.write(Game.meta_path,Game.meta).ok and File.write_text(Game.memory_path,"原来的前世档案").ok,"底稿和记忆")
@@ -48,7 +48,7 @@ func _ready() -> void:
 	_record()
 	_errors()
 	if failures==0: _exercise()
-	check(_done==50,"逐页进入、重读和离开")
+	check(_done==52,"逐页进入、重读和离开")
 	print("[reading_room] %d checks, %d failures" % [checks,failures])
 	get_tree().quit(int(failures>0))
 
@@ -103,12 +103,42 @@ func _practice(r: Dictionary, code: String) -> void:
 		"100-drill": wrong.home.erase("glutinous")
 		"001-fire": wrong.well_used = false
 		"003-cook": wrong.home.erase("firewood")
+		"013-hound": wrong.home.erase("flatbread")
+		"033-lamps": wrong.home.erase("wood")
 		"027-inlay","093-inlay": wrong.home.erase("talisman_paper")
 		"008-meal": wrong.attrs.food = 99
 		"009-well","099-well","096-order": wrong.home = {}
 		"080-review": wrong.wave_report = {}
 		"100-watch": wrong.night.acted = true
 	check(not Room.matches(wrong,code),"不能打开缺了关键选择的局面 "+code)
+	if code=="013-hound":
+		var dog := Room.Practice.Hound
+		var trial := r.duplicate(true)
+		if not check(dog.feed(trial,13,"flatbread")=="" and trial.home.flatbread==r.home.flatbread-1,"真的喂一张饼"): return
+		check(not Room.matches(trial,code) and not dog.Book.owned(r),"喂过的局面不能当题目，原页未改")
+		var ticket := dog.quote(trial)
+		var trail := dog.Book.Trail.new(0,trial.seed)
+		while not trail.found(ticket.steps):
+			var at := trail.suggest(trail.view(ticket.steps).left)
+			if not check(dog.sniff(trial,ticket,at)=="","依提示寻找"): return
+			ticket=dog.quote(trial)
+		for answer in ["home","road"]:
+			var copy := trial.duplicate(true)
+			check(dog.settle(copy,ticket,answer)=="" and dog.Book.records(copy)[0].choice==answer,"归还铜铃，答 "+answer)
+	if code=="033-lamps":
+		var supply := Room.Practice.Stock
+		var mask := Room.Post.Lights.Path.new(Room.Post.Lights.page(33).rows).solution()
+		var bill := supply.quote(r,33,mask)
+		check(bill.methods.fire.left.firewood==1 and bill.methods.bowl.left.firewood==4,"六捆柴可以两用")
+		var chopped := false
+		for route in supply.options(r,bill):
+			if route.item.id!="chop_wood": continue
+			var trial := r.duplicate(true)
+			if not check(supply.prepare(trial,bill,route)=="" and not Room.matches(trial,code),"已经留图，不能顶替原页"): return
+			if not check(supply.Plan.Work.begin(trial,route.item,Room.Post.DUSK_AT)=="","灯图挑活"): return
+			Room.Post.advance(trial,60)
+			chopped = trial.home.firewood==9 and trial.home.wood==r.home.wood-1 and r.home.firewood==6
+		check(chopped,"实际出三捆柴，不改原页")
 	if code in ["027-inlay","093-inlay"]:
 		var lessons := preload("res://tests/support/practice_pages.gd")
 		var craft := Room.Post.Craft
@@ -219,4 +249,4 @@ func _exercise() -> void:
 		check(is_same(old,Game.run) and is_same(old_book,Game.meta),"原卷与底稿对象未替换")
 		_untouched()
 		_done += 1
-	check(groups==[8,8,5,3,5,3,6,12],"按五幕分开，动手、岔路和卷尾另列 "+str(groups))
+	check(groups==[8,8,5,3,5,3,6,14],"按五幕分开，动手、岔路和卷尾另列 "+str(groups))

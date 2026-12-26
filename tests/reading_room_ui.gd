@@ -6,11 +6,13 @@ const PICKS := {"004-fog":"fog","005-pack":"post","012-altar":"explore","018-boa
 	"021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore",
 	"100-ending":"ending","100-homecoming":"homecoming","001":"post",
 	"001-fire":"post","003-cook":"post","008-meal":"post","009-well":"post",
+	"013-hound":"post","033-lamps":"post",
 	"080-review":"post","096-order":"post","099-well":"post","100-watch":"post",
 	"001-witness":"post","097-witness":"post","100-drill":"post",
 	"027-inlay":"post","093-inlay":"post"}
 const INTRO := {"001-fire":"opening_notes","003-cook":"agenda","008-meal":"meal_schedule",
 	"009-well":"well_turns","080-review":"wave_report","096-order":"first_orders",
+	"013-hound":"hound","033-lamps":"night_lights",
 	"099-well":"well_turns","100-watch":"night","001-witness":"witness_book",
 	"097-witness":"witness_book","100-drill":"night_plan",
 	"027-inlay":"apprentice","093-inlay":"apprentice"}
@@ -110,6 +112,7 @@ func _shelf() -> void:
 			if not check(start!=null and get_viewport().get_visible_rect().encloses(start.get_global_rect()),"可从此页接手 "+code): return
 			check(b.button_pressed and row[2] in labels_in(main._modals.reading_room),"介绍对页 "+code)
 			check(Game.screen=="title" and not Game.reading() and Game.run.is_empty(),"只选页不接管")
+			if code=="033-lamps": await _capture("01-windows")
 		if i==6: await _capture("01-fork")
 		if i==7: await _capture("01-practice")
 	await _capture("01-spoiler")
@@ -192,6 +195,30 @@ func _open_sample(code: String) -> void:
 		await click(panel.find_child("RecallWords",true,false))
 		if not check(reply.is_visible_in_tree() and reply.text==Book.Post.Events.entry(Game.run).memory,"试读可翻上回的话"): return
 	await _capture("page-"+code)
+	if code=="013-hound":
+		var n := int(Game.run.home.flatbread)
+		await click(main._modals.hound.find_child("HoundFood_flatbread",true,false))
+		if not check(Book.Practice.Hound.Book.owned(Game.run) and Game.run.home.flatbread==n-1,"付出一张饼接过绳结"): return
+		var tip: Button = main._modals.hound.find_child("HoundHint1",true,false)
+		if not check(tip!=null and get_viewport().get_visible_rect().encloses(tip.get_global_rect()),"第一条提示可见"): return
+		await click(tip)
+		await _capture("hound-trail")
+		if not await _show_controls(): return
+		await click(button_in(main._modals.reading_controls,"重读这一段"))
+		if not check(main.has_modal("hound") and Game.run.home.flatbread==n and not Book.Practice.Hound.Book.owned(Game.run),"饼没动，狗还在门外"): return
+	if code=="033-lamps":
+		var chart = main._modals.night_lights.find_child("LanternBoard",true,false)
+		if not check(chart!=null,"接灯可动手"): return
+		await click(chart.handles.values().front())
+		if not check(chart.mask!=0,"翻过一面镜"): return
+		await click(button_in(main._modals.night_lights,"备料 · 看余量"))
+		if not check(main.has_modal("lantern_stock"),"灯图可核对用料"): return
+		var job := button_in(main._modals.lantern_stock,"留图去劈柴")
+		if not check(job!=null and not job.disabled,"有材料劈柴"): return
+		await _capture("lamp-wood")
+		if not await _show_controls(): return
+		await click(button_in(main._modals.reading_controls,"重读这一段"))
+		if not check(main.has_modal("night_lights") and main._modals.night_lights.find_child("LanternBoard",true,false).mask==0,"重打开镜面复原"): return
 	if code in ["027-inlay","093-inlay"]:
 		if not await _teach(code): return
 	if code=="100-watch":

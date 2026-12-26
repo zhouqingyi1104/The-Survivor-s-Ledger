@@ -4,7 +4,7 @@ const Book = preload("res://scripts/core/reading_room.gd")
 const Post = Book.Post
 const Watch = Book.Practice.Watch
 const Teacher = Book.Practice.Teacher
-const Codes := ["001-witness","001-fire","003-cook","008-meal","009-well","027-inlay","080-review","093-inlay","096-order","097-witness","099-well","100-drill","100-watch"]
+const Codes := ["001-witness","001-fire","003-cook","008-meal","009-well","013-hound","027-inlay","033-lamps","080-review","093-inlay","096-order","097-witness","099-well","100-drill","100-watch"]
 
 
 static func day(r: Dictionary) -> Dictionary:

@@ -770,6 +770,8 @@ func _read_today(run: Dictionary) -> void:
 	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
+	if inspect_pages and int(run.pday) in [13,33]:
+		_practice(run.duplicate(true),"013-hound" if run.pday==13 else "033-lamps")
 	if inspect_pages and int(run.pday) in [27,93]:
 		var before := run.duplicate(true)
 		var lesson := PracticePages.pupil(run)

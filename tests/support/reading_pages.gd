@@ -71,6 +71,12 @@ static func _practice(code: String) -> Dictionary:
 	if code in ["001-witness","097-witness"]: return preload("res://tests/support/practice_pages.gd").witness(r)
 	r.home = {"rice":6,"congee":5,"water":14,"firewood":1,"flatbread":4}
 	match code:
+		"013-hound":
+			r.home.flatbread=3
+		"033-lamps":
+			r.home.wood=4
+			r.home.firewood=6
+			Post.Agenda.build(r,Post.agenda_offers(r))
 		"001-fire":
 			r.t = 0
 			if Post.draw_water(r)!="": return {}

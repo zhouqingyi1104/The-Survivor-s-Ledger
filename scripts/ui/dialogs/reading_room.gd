@@ -26,6 +26,8 @@ static func practice(code: String) -> void:
 		"003-cook": preload("res://scripts/ui/dialogs/day_plan.gd").open()
 		"008-meal": preload("res://scripts/ui/dialogs/meal_schedule.gd").open()
 		"009-well","099-well": preload("res://scripts/ui/dialogs/well_turns.gd").open()
+		"013-hound": preload("res://scripts/ui/dialogs/hound.gd").open(UI.host.get("_screen"),Game.run)
+		"033-lamps": preload("res://scripts/ui/dialogs/night_lights.gd").open(33)
 		"027-inlay","093-inlay": preload("res://scripts/ui/dialogs/apprentice.gd").open()
 		"096-order": preload("res://scripts/ui/dialogs/first_orders.gd").open("market")
 		"100-watch": preload("res://scripts/ui/dialogs/night_watch.gd").panel()
@@ -94,7 +96,7 @@ func _turn(index: int) -> void:
 	for key in _tabs: _tabs[key].set_pressed_no_signal(key==index)
 	UI.clear(_list)
 	_picks.clear()
-	# 十二张动手书签分作两列，720 高度下仍能一次看全，保留右边的导读。
+	# 十四张动手书签分作两列，720 高度下仍能一次看全，保留右边的导读。
 	var grid := GridContainer.new()
 	var pairs := _pages.filter(func(row):return row.chapter==index).size()>10
 	grid.columns = 2 if pairs else 1
@@ -111,7 +113,7 @@ func _turn(index: int) -> void:
 		var b := _choice(format % [item.code.to_int(),item.title],_select.bind(item),group)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.set_meta("reading_code",item.code)
-		if pairs: b.custom_minimum_size.y = 49
+		if pairs: b.custom_minimum_size.y = 41
 		grid.add_child(UI.expand(b))
 		_picks[item.code] = b
 	if not selected.is_empty(): _select(selected)

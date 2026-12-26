@@ -165,7 +165,7 @@ try {
         $codes = @('001','002','004','004-fog','006','006-map','017','020','004-proof','005-pack','012-way','012-altar','018-boat','021-bank',
             '021','021-market','022-ruin','026','026-night','029-guest','030-fog','040','041','042-ruin','046','054','060',
             '062-ruin','067','080','081','082-ruin','096','096-fog','100','100-ending','100-homecoming',
-            '097-witness','001-fire','001-witness','003-cook','008-meal','009-well','027-inlay','080-review','093-inlay','096-order','099-well','100-drill','100-watch')
+            '097-witness','001-fire','001-witness','003-cook','008-meal','009-well','013-hound','027-inlay','033-lamps','080-review','093-inlay','096-order','099-well','100-drill','100-watch')
         $expectedPages = @($codes | ForEach-Object { "day-$_.jyz" })
         if ($pages.Count -ne $expectedPages.Count) { throw "需要 $($expectedPages.Count) 份试读存档。" }
         $shelf = Join-Path $stage '试玩卷'
