@@ -22,6 +22,7 @@ const SavePack = preload("res://scripts/core/save_pack.gd")
 const ResumeNote = preload("res://scripts/core/resume_note.gd")
 const Reading = preload("res://scripts/core/reading_room.gd")
 const PlaytestReport = preload("res://scripts/core/playtest_report.gd")
+const ClosedBooks = preload("res://scripts/core/closed_books.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 
 const SAVE_PATH := "user://save.json"
@@ -652,6 +653,7 @@ func _settle_life(life: Dictionary, archive: Dictionary, bonus: int) -> Dictiona
 	var gain := Ledger.end_run(life, archive, bonus)
 	if gain.get("settled", false) and life.phase == "ending":
 		archive.endings = int(archive.endings) + 1
+		if not reading(): ClosedBooks.keep(life,archive)
 	return gain
 
 

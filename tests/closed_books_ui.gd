@@ -1,0 +1,92 @@
+extends "res://tests/chapter_book_ui.gd"
+## 两次从卷末真正合卷，读回本机底稿。再开新局后旧卷仍在，翻信不改续卷。
+const Collection = preload("res://tests/closed_books.gd")
+const Volumes = Collection.Books
+const Saves = preload("res://scripts/core/save_file.gd")
+const KEY := "closed_books"
+
+
+func _ready() -> void:
+	Game.no_save = true
+	StoryDirector.set_process(false)
+	var stem := "user://volumes-%d-%d-"%[OS.get_process_id(),Time.get_ticks_usec()]
+	Game.save_path = stem+"save.json"
+	Game.meta_path = stem+"meta.json"
+	Game.memory_path = stem+"Memory.md"
+	Game.meta = State.new_meta()
+	Game.speed = 0
+	main = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await frames(8)
+	Game.no_save = false
+	if check(_by_text(main._screen,"百日旧卷")==null,"没通关过不露结局"): await _through()
+	Game.no_save = true
+	main.queue_free()
+	await frames(4)
+	for file in [Game.save_path,Game.meta_path,Game.memory_path]:
+		for suffix in ["",".bak",".tmp"]:
+			var path: String = file+suffix
+			if FileAccess.file_exists(path):
+				check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path))==OK,"清理本用例文件")
+	print("[closed_books_ui] %d checks, %d failures"%[checks,int(failed)])
+	get_tree().quit(int(failed))
+
+
+func _through() -> void:
+	for i in [1,2]:
+		Game.run = Collection.final_copy(Game.meta,i)
+		Game.go("ending")
+		await frames(12)
+		if not check(Volumes.shelf(Game.meta).size()==i-1,"看到结局还没结算"): return
+		await click(_by_text(main._screen,"合 上"))
+		if not check(Game.screen=="title" and Game.run.is_empty() and not Game.has_save(),"合卷回到标题"): return
+		Game.meta = Volumes.Data.normalize(Saves.read(Game.meta_path).data)
+		var shelf := Volumes.shelf(Game.meta)
+		if not check(shelf.size()==i and shelf[0].life==i,"本机底稿读回卷次"): return
+		if i==1:
+			await click(_by_text(main._screen,"百日旧卷"))
+			if not check(main.has_modal(KEY) and _button("CompareAnother")==null,"只通关一次不展示未选路线"): return
+			if not check("第一百天的开门声" in labels(main._modals[KEY]),"没有指定封面就翻到最后一封"): return
+			await key(KEY_ESCAPE)
+	if not check(Saves.write(Game.save_path,{"run":Fixture.sample(4),"snapshots":{}}).ok,"存好一个续卷"): return
+	Game.go("title")
+	await frames(12)
+	var keep := Game.meta.duplicate(true)
+	var before := FileAccess.get_file_as_string(Game.save_path)
+	var bottom := _by_text(main._screen,"退出")
+	if not check(_by_text(main._screen,"百日旧卷")!=null and _by_text(main._screen,"续写此录")!=null and bottom!=null,"续写和回看并列"): return
+	if not _fits(main._screen): return
+	await _save("volumes-01-title")
+	await click(_by_text(main._screen,"百日旧卷"))
+	if not check(main.has_modal(KEY),"点开结算过的旧卷"): return
+	var modal: Node = main._modals[KEY]
+	var town: Artwork = modal.find_child("OldTown",true,false)
+	if not check(town._panels==Volumes.landscape(keep.closed_books[0]) and town._active==0,"按补过的封面打开第一幕"): return
+	if not check("井下的两声响" in labels(modal) and "两人倒手提桶" in labels(modal) and "拿木料换掉裂鼓" in labels(modal),"两卷同页对读"): return
+	await _save("volumes-02-first")
+	await click(_button("CompareAnother"))
+	if not check("头桶给谁" in labels(modal) and "的回音" in labels(modal),"直接对读第四十九日回音"): return
+	await _save("volumes-03-echo")
+	await click(_button("CompareAnother"))
+	if not check(Volumes.House.rows().ward.answer in labels(modal),"末信写明前屋归宿"): return
+	await _save("volumes-04-house")
+	await click(_button("OlderVolume"))
+	if not check(_button("OlderVolume").disabled and "钥匙留在手中" in labels(modal),"只记曾经交过的钥匙"): return
+	await click(_button("NewerVolume"))
+	if not check(_button("NewerVolume").disabled and "井下的两声响" in labels(modal),"再回封面"): return
+	var pages := Volumes.letters(keep.closed_books[0])
+	for act in 5:
+		await click(_button("OldAct%d"%act))
+		if not _fits(modal): return
+		for j in range(6*act,6*act+6):
+			await click(button_named(KEY,"old_mail",pages[j].id))
+			if not check(pages[j].body in labels(modal) and pages[j].result in labels(modal),"读回原信与所选答复 "+str(j)): return
+			if not check(modal.find_child("OldTown",true,false)._active==act,"所在街口随信变化"): return
+	await key(KEY_ESCAPE)
+	check(not main.has_modal(KEY) and Game.meta==keep and Game.run.is_empty() and FileAccess.get_file_as_string(Game.save_path)==before,"三十封翻完，续卷、底稿和道心原样")
+	await click(_by_text(main._screen,"续写此录"))
+	check(Game.screen=="post" and Game.run.pday==4 and Game.meta==keep,"续卷仍在第四日")
+
+
+func _button(id: String) -> Button:
+	return main._modals[KEY].find_child(id,true,false)

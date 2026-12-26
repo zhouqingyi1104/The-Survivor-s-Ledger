@@ -5,6 +5,7 @@ extends "res://scripts/ui/screens/screen_base.gd"
 const Vignette = preload("res://scripts/world/title_vignette.gd")
 const Bookmark = preload("res://scripts/core/bookmark.gd")
 const Slip = preload("res://scripts/ui/widgets/bookmark.gd")
+const OldShelf = preload("res://scripts/ui/dialogs/closed_books.gd")
 
 const INK_LIGHT := Color("#f1e7cd")
 const INK_DIM := Color("#d0d2bf")
@@ -137,6 +138,8 @@ func build() -> void:
 		"选百日卷或二十日短篇，自定身份、难度、誓约与同院的人。"))
 	menu.add_child(_item("心法 · 道心 %d" % int(meta.daoxin), func(): Game.go("talents")))
 	menu.add_child(_item("残卷 %d / %d" % [meta.clues.size(), Data.table("clues").size()], _show_clues))
+	if not OldShelf.Volumes.shelf(meta).is_empty():
+		menu.add_child(_item("百日旧卷", OldShelf.open, false, "回看近八次百日通关写下的信、开过的街和钥匙的去处。"))
 	menu.add_child(_item("玩法说明", func(): Dialogs.manual()))
 	menu.add_child(_item("存档备份", func(): Dialogs.save_pack()))
 	menu.add_child(_item("导出试玩报告", _export_report))
