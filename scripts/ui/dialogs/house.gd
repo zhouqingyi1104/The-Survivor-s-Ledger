@@ -160,6 +160,7 @@ static func _garden(body: VBoxContainer) -> void:
 static func garden_caption(run: Dictionary) -> String:
 	var act := "浇水收成" if Inv.count(run.home, "water") > 0 else "只收成熟作物"
 	if Post.Garden.rain_enough(run): act = "雨中收菜 · 免水"
+	elif Post.helped_garden(run): act = "井班已浇 · 只收菜"
 	return "%s（%d 分钟 · 精力 %d）" % [act, Post.ACTIONS.garden[1], Post.ACTIONS.garden[2]]
 
 

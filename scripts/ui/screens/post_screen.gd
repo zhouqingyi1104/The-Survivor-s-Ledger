@@ -191,7 +191,7 @@ func sync_world() -> void:
 		if loaded and world._floor == "courtyard":
 			var job: Dictionary = Game.run.busy
 			var spot := ""
-			if Post.drawing_water(job):
+			if Post.drawing_water(job) or job.get("kind") == "well_turn":
 				spot = "well"
 			elif job.get("kind") == "window_inspect":
 				spot = "broken_window"
@@ -1083,7 +1083,12 @@ func actions_for(id: String) -> Array:
 		"garden":
 			return [[Dialogs.House.garden_caption(run), _act(func(): return Post.act_garden(Game.run)), Post.garden_block(run)], ["播种 / 查看菜畦…", Dialogs.garden, ""]]
 		"well":
-			return [["打水（15 分钟）· 得 %d 瓢" % Post.water_yield(run), _act(func(): return Post.draw_water(Game.run)), Post.water_block(run)]]
+			var water := [["打水（15 分钟）· 得 %d 瓢" % Post.water_yield(run), _act(func(): return Post.draw_water(Game.run)), Post.water_block(run)]]
+			var page := Post.Well.current(run)
+			if not page.is_empty():
+				var label := "井边分水 · " + (str(page.title) if Post.Well.open(run) else "看水簿")
+				water.append([label, preload("res://scripts/ui/dialogs/well_turns.gd").open, Post.can_act(run,0)])
+			return water
 		"bed":
 			return _bed_actions(false)
 		"shrine":

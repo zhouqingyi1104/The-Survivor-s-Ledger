@@ -43,6 +43,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v35：去路包袱只记已从屋中取出的材料。旧档保持原库存，不代留。
 ## v36：补信册按本卷实答记录开页。旧卷不代拼，回过的信可以随时取来补。
 ## v37：亲自调度记下本轮换防或引尸。旧卷保留原来守位与行动次数，不代下令。
+## v38：井班水单仅在玩家亲手解出并交付后入册。旧卷从当旬接手，不补发过去的帮工或守力。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

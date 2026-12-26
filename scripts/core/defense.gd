@@ -9,6 +9,7 @@ extends RefCounted
 
 const Data = preload("res://scripts/core/data.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
+const Well = preload("res://scripts/core/well_turns.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
@@ -278,6 +279,10 @@ static func surface_power(run: Dictionary, sid: String, wave := {}) -> Dictionar
 		devices += bonus
 		lines.append(["针对敌情", bonus])
 	var extra := 0.0
+	var helpers := Well.guard_power(run, sid, int(active_wave.get("day", 0)))
+	if helpers > 0:
+		extra += helpers
+		lines.append(["井班", helpers])
 	if State.has_facility(run, "watchtower"):
 		var tower := int(Data.table("facilities").watchtower.effect.defense)
 		extra += tower

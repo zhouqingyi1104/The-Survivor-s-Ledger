@@ -142,7 +142,7 @@ func _storage() -> void:
 	var legacy := r.duplicate(true)
 	legacy.version = 35
 	var updated := imported(legacy)
-	check(updated.ok and updated.data.run.version==37 and Album.entries(updated.data.run)==entries and Album.pages(updated.data.run).is_empty(),"旧档可看从前的回信，不追发补好的信")
+	check(updated.ok and updated.data.run.version==38 and Album.entries(updated.data.run)==entries and Album.pages(updated.data.run).is_empty(),"旧档可看从前的回信，不追发补好的信")
 	check(Post.bind_letter(r,a.id,a.reply,5,solve(Album.board(a)))=="","第一页")
 	var pending := r.duplicate(true)
 	Post.advance(r,45)

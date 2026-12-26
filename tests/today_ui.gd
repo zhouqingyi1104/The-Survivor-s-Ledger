@@ -4,6 +4,7 @@ const Fixture = preload("res://tests/today.gd")
 const Notes = Fixture.Today
 const Choices = Fixture.Choices
 const MODALS := {
+	"well":"well_turns",
 	"night":"night_preview","meal":"meals","light":"night_lights","letter":"hundred_days",
 	"atlas":"atlas","goods":"lost_book","patrol":"fog_book","case":"street_cases",
 	"stock":"inventory","agenda":"agenda","story":"mainline","debt":"social_trade"
@@ -63,6 +64,11 @@ func _open(kind: String) -> void:
 	var r := Game.run
 	var before := [r.t,r.home.duplicate(true),r.attrs.duplicate(true),r.hundred_days.duplicate(true)]
 	await click(_button("TodayAction"))
+	if kind == "well":
+		for frame in 720:
+			if main.has_modal("well_turns"): break
+			await get_tree().physics_frame
+		await frames()
 	if not check(main.has_modal(MODALS[kind]),"到达 "+kind+" 的窗口，实际 "+str(main._modals.keys())): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and r.busy.is_empty() and before==[r.t,r.home,r.attrs,r.hundred_days],"只翻阅不花时辰、材料和精力 "+kind)
@@ -95,7 +101,7 @@ func _play() -> void:
 		await _open(item.kind)
 		if failed: return
 		await click(_button("AnotherNote"))
-	for item in ["letter","night","meal","light","goods","patrol","case"]:
+	for item in ["letter","night","meal","light","goods","patrol","case","well"]:
 		if not check(item in seen,"第二幕可用 "+item): return
 	await _pick_note(list)
 	if failed: return

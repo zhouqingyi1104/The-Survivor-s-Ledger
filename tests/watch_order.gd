@@ -38,7 +38,7 @@ static func sample(day: int, role := "scholar", policy := "manual", ward := fals
 
 
 func _initialize() -> void:
-	check(State.SAVE_VERSION==37,"调度从 v37 起生效")
+	check(State.SAVE_VERSION==38,"调度从 v37 起生效")
 	_table()
 	_last_stand()
 	_saved()
@@ -142,7 +142,7 @@ func _saved() -> void:
 	var old := r.duplicate(true)
 	old.version = 36
 	var upgrade := _parse(old)
-	check(upgrade.ok and upgrade.data.run.version==37 and not upgrade.data.run.night.has("order") and not upgrade.data.run.night.acted,"v36 续夜不会多下令")
+	check(upgrade.ok and upgrade.data.run.version==38 and not upgrade.data.run.night.has("order") and not upgrade.data.run.night.acted,"v36 续夜不会多下令")
 	var target := "wall" if r.guard_spot!="wall" else "window"
 	var offer := Orders.quote(r,"shift",r.guard_spot,target,0)
 	check(Orders.issue(r,offer)=="","先换防")

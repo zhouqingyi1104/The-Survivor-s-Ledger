@@ -7,6 +7,7 @@ const Table = Today.Kitchen.Table
 const Data = Today.Book.Data
 const MARK := "chosen_note"
 const PLACES := {
+	"well":"宅院 · 井边分水",
 	"night":"院门 · 纸上推演", "light":"守夜 · 转镜接灯", "agenda":"宅院 · 排差事",
 	"stock":"宅院 · 存货", "site":"宅院 · 重修", "debt":"邻里 · 还账",
 	"story":"首卷 · 查来历", "case":"街坊同行", "atlas":"临川街图",
@@ -72,6 +73,9 @@ static func _field(page: Dictionary, place: String) -> void:
 static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 	var page := {"place":PLACES[note.kind],"cost":"翻看不花时辰","clock":"","warning":"","minutes":0,"energy":0,"latest":""}
 	match note.kind:
+		"well":
+			_trip(page,run,Post.Well.MINUTES,Post.Well.ENERGY,"分水")
+			page.clock = "到井边最晚 %s 开工。交两颗白菜、两根萝卜或一张饼。"%page.latest
 		"goods":
 			var row := Today.Found.page(note.id)
 			_trip(page,run,Today.Found.travel_minutes(run,row),Today.Found.ENERGY,"问遍证人")

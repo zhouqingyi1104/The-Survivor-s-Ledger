@@ -10,6 +10,9 @@ const Lanes = preload("res://scripts/ui/dialogs/fog_patrol.gd")
 
 static func open(kind: String, id: String) -> void:
 	match kind:
+		"well":
+			var screen: Node = preload("res://scripts/ui/ui_kit.gd").host.get("_screen")
+			if screen != null and screen.has_method("perform"): screen.perform("well","井边分水")
 		"letter": Dialogs.chronicle()
 		"night": Preview.open()
 		"light": Lamps.open(int(id))

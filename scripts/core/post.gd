@@ -22,6 +22,7 @@ const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
 const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
+const Well = preload("res://scripts/core/well_turns.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Stove = preload("res://scripts/core/stove.gd")
@@ -80,6 +81,7 @@ const SLEEP_RATE := 150.0
 
 ## 行动：[名称, 分钟, 精力消耗]
 const ACTIONS := {
+	"well_turn": ["井边分水", Well.MINUTES, Well.ENERGY],
 	"window_inspect": ["查验破窗", 6, 1],
 	"cook": ["做饭", 60, 6], "garden": ["打理菜畦", 45, 8], "build": ["营造", 90, 10], "repair": ["修缮", 60, 8],
 	"fix_furniture": ["重修家具", 90, 8],
@@ -890,6 +892,8 @@ static func begin_day(run: Dictionary) -> void:
 	for line in Defense.forecast(run):
 		State.note(run, line)
 	trade_refresh(run)
+	if Well.garden_today(run):
+		Well.morning(run, water_yield(run), Crisis.well_block(run))
 	Agenda.build(run, agenda_offers(run))
 
 
@@ -1300,6 +1304,8 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 
 
 static func _cancel_work(run: Dictionary) -> void:
+	if run.busy.get("kind") == "well_turn":
+		Well.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "shared_meal":
 		Kitchen.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "street_run":
@@ -1375,6 +1381,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			Atlas.finish(run, data)
 		"shared_meal":
 			Kitchen.finish(run, data)
+		"well_turn":
+			Well.finish(run, data)
 		"cycle_inquiry":
 			var result := Cycle.complete(run, data)
 			if result != "": Director.note_choice(run, "轮回调查 · 工作完成", result)
@@ -1657,27 +1665,34 @@ static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
 		and not Garden.in_rain(run, plot)
 
 
+static func helped_garden(run: Dictionary) -> bool:
+	return Well.soaked(run, (int(run.pday) - 1) * DAY)
+
+
 static func garden_block(run: Dictionary) -> String:
 	var err := can_act(run, int(ACTIONS.garden[2]))
 	if err != "":
 		return err
 	var planted := false
 	var rain := Garden.rain_enough(run)
+	var helped := helped_garden(run)
 	for plot in run.plots:
 		if not plot_on_floor(run, plot) or plot.crop == "": continue
 		planted = true
-		if crop_ripe(plot) or (not rain and Inv.count(run.home, "water") > 0): return ""
+		if crop_ripe(plot) or (not rain and not helped and Inv.count(run.home, "water") > 0): return ""
 	if not planted:
 		return "菜畦里什么也没种。"
 	if rain:
 		return "雨已经浇透了菜畦，等菜熟了再来收。"
+	if helped:
+		return "井班已照看过菜畦，等菜熟了再来收。"
 	return "没有成熟作物，家里也没有清水。先去井边打水。"
 
 
 static func act_garden(run: Dictionary) -> String:
 	var err := garden_block(run)
 	if err != "": return err
-	var watered := not Garden.rain_enough(run) and Inv.count(run.home, "water") > 0
+	var watered := not Garden.rain_enough(run) and not helped_garden(run) and Inv.count(run.home, "water") > 0
 	if watered: Inv.add(run.home, "water", -1)
 	_start(run, "garden", {"floor": Floors.current(run), "watered": watered})
 	return ""
@@ -2048,6 +2063,7 @@ static func water_block(run: Dictionary) -> String:
 	err = Crisis.well_block(run)
 	if err != "": return err
 	if run.well_used:
+		if "well_help" in run.today.actions: return "井班今早已代打过水。"
 		return "今天已经打过水了。"
 	return ""
 

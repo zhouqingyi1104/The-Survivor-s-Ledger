@@ -65,8 +65,11 @@ func _initialize() -> void:
 					"night": check(Today.Book.Night.target(r)==int(each.id),"预兆的天数跟推演一致")
 					"letter": check(Today.Book.Story.current_event(r).id==each.id,"发出过的信")
 					"meal": check(now+Today.Kitchen.Table.cook_minutes(1)<=Post.DUSK_AT,"够做一道")
+					"well":
+						check(Today.WellJob.block(r)=="" and each.id==Post.Well.current(r).id,"能去井边")
+						check(page.energy==4 and page.minutes==30 and page.latest=="17:30","水单时限")
 					"atlas": check(Today.Atlas.phase(r,each.id) in ["route","offer","survey"],"已经读信")
-	for label in ["letter","atlas","case","meal","light","night","goods","patrol"]:
+	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well"]:
 		check(categories.has(label),"能遇见 "+label)
 	var r := _sample(26)
 	r.mainline.stage = "contact"

@@ -16,6 +16,7 @@ const Patrol = Book.Patrol
 const Light = Book.Light
 const Site = preload("res://scripts/core/worksite.gd")
 const Cases = Book.Cases
+const WellJob = preload("res://scripts/core/well_job.gd")
 const PRIORITY := 90
 
 
@@ -182,6 +183,7 @@ static func options(run: Dictionary) -> Array:
 		_cases(run,notes)
 		_streets(run,notes,minute)
 		_visits(run,notes)
+		_well(run,notes)
 		_relief(run,notes)
 		_promises(run,notes)
 		if Ahead.meal_possible(run):
@@ -191,6 +193,17 @@ static func options(run: Dictionary) -> Array:
 				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
 	notes.sort_custom(func(a,b): return a.score>b.score)
 	return notes
+
+
+static func _well(run: Dictionary, notes: Array) -> void:
+	if WellJob.block(run) != "" or Post.Well.affordable(run) == "": return
+	var page := Post.Well.current(run)
+	var day := int(run.pday)
+	var last := Post.Well.closes(day)
+	var score := 85 if last == day else (82 if (day-Post.Well.FIRST)%Post.Well.SPAN == 0 else 43)
+	var route := "浇菜或守夜" if WellJob.route_block(run,"garden","") == "" else "守夜"
+	notes.append(_note("well",page.id,score,"井边分水 · "+page.title,
+		"第 %d 日收工。帮%s分公水，备一份口粮请人%s。"%[last,page.by,route],"去井边"))
 
 
 static func _promises(run: Dictionary, notes: Array) -> void:
