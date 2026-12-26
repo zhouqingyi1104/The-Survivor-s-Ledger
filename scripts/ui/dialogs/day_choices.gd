@@ -100,6 +100,7 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 
 static func _tag(kind: String) -> String:
 	match kind:
+		"witness": return "查案"
 		"goods","patrol": return "出行"
 		"case","atlas": return "同行" if kind=="case" else "街图"
 		"story": return "首卷"

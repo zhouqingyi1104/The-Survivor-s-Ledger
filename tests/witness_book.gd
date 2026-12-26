@@ -17,6 +17,7 @@ func _initialize() -> void:
 	Data.ensure()
 	_boards()
 	if not failures: _open()
+	if not failures: _leads()
 	if not failures: _outcomes()
 	if not failures: _storage()
 	print("WITNESS %d cases %d permutations"%[boards,seen])
@@ -101,7 +102,10 @@ func _open() -> void:
 	Fixtures.Pre.start_disaster(r)
 	check(not W.ready(r,1) and "桂娘" in W.waiting(r),"等第一封信")
 	var morning := r.duplicate(true)
+	check(W.lead(r,"well_bucket").is_empty(),"尚未回信，不揭来历")
 	if not check(W.Story.decide(r,"well_bucket","shift")=="","真实回信"): return
+	check(W.lead(r).is_empty() and W.lead(r,"well_bucket").title=="井底的钱串","入门期只在回信后指路")
+	check(W.lead(r,"roll_call").is_empty() and W.lead(r,"wrong_character").is_empty(),"不泄露后面的信")
 	var old_note := W.page(r,1)
 	if not check(old_note.reply=="shift" and "木桶" in old_note.sounds,"倒手提桶一线"): return
 	r.hundred_days.choices.well_bucket = "winch"
@@ -117,6 +121,27 @@ func _open() -> void:
 	var flags := started()
 	flags.endless = true
 	check(not W.enabled(flags),"无尽不提百日案")
+
+
+func _leads() -> void:
+	var late := Fixtures.sample(100)
+	for i in 6:
+		var clue := W.lead(late)
+		var page: Dictionary = W.source().pages[maxi(i,1)-1]
+		if not check(clue.get("slot","")==str(i) and clue.get("title","")==page.title and clue.get("letter","")==page.letter,"卷末逐筹补看 "+str(i)): return
+		if not _sign(late,i,"open" if i==0 else "mark"): return
+	check(W.lead(late).is_empty() and W.lead(late,W._letter(5).id).is_empty(),"落案后无旧提示")
+	for i in range(2,6):
+		var letter := W._letter(i)
+		var day := Fixtures.sample(letter.day)
+		check(W.lead(day,letter.id).get("letter","")==W._letter(1).id,"迟来先补首筹")
+		for old in i:
+			if not _sign(day,old,"open" if old==0 else "name"): return
+		var next := W.lead(day,letter.id)
+		check(next==W.lead(day) and next.get("slot","")==str(i) and next.get("letter","")==letter.id,"今日和此信指向同一筹")
+		check(W.lead(day,W._letter(i-1).id).is_empty(),"前封信不冒领后文")
+		day.hundred_days.choices.erase(letter.id)
+		check(W.lead(day).is_empty() and W.lead(day,letter.id).is_empty(),"撤回此信则不露下文")
 
 
 func _outcomes() -> void:

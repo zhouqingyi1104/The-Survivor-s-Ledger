@@ -5,6 +5,7 @@ const Data = preload("res://scripts/core/data.gd")
 const Story = preload("res://scripts/core/chronicle_story.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Cases = preload("res://scripts/core/side_cases.gd")
+const Witness = preload("res://scripts/ui/dialogs/witness_book.gd")
 
 static func open() -> void:
 	if not Story.enabled(Game.run):
@@ -22,7 +23,14 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 	caption_row.add_child(UI.label("%s　·　%s" % [chapter.days, chapter.title], 20, UI.GOLD))
 	if preload("res://scripts/core/chapter_book.gd").current(run) >= 0:
 		caption_row.add_child(UI.spacer())
-		caption_row.add_child(preload("res://scripts/ui/dialogs/witness_book.gd").entry(run))
+		var leaf := Witness.entry(run)
+		if not pages.is_empty() and (sent or event.is_empty()):
+			var lead := Witness.Case.lead(run,pages.back().id)
+			if not lead.is_empty():
+				leaf.text += " · "+str(lead.title)
+				leaf.tooltip_text = lead.tip
+				leaf.add_theme_color_override("font_color",UI.GOLD)
+		caption_row.add_child(leaf)
 		var scroll := UI.button("临川长卷",Dialogs.chapter_book)
 		scroll.set_meta("chapter_book","letters")
 		caption_row.add_child(scroll)

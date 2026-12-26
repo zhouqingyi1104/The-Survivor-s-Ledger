@@ -4,6 +4,7 @@ const Fixture = preload("res://tests/today.gd")
 const Notes = Fixture.Today
 const Choices = Fixture.Choices
 const MODALS := {
+	"witness":"witness_book",
 	"well":"well_turns",
 	"night":"night_preview","meal":"meals","light":"night_lights","letter":"hundred_days",
 	"atlas":"atlas","goods":"lost_book","patrol":"fog_book","case":"street_cases",
@@ -86,6 +87,15 @@ func _play() -> void:
 	if failed: return
 	await click(_button("AnotherNote"))
 	await _open("story")
+	if failed: return
+	await click(_button("AllToday"))
+	await click(button_named("day_choices","choice_key","witness/0"))
+	if not check("井底的钱串" in labels(main._modals.day_choices) and "卷末" in labels(main._modals.day_choices),"入门之后补查回信线索"): return
+	await _save("01-ink")
+	await click(main._modals.day_choices.find_child("PinChoice",true,false))
+	if not _fits("witness"): return
+	await _save("01-pinned")
+	await _open("witness")
 	if failed: return
 	await _start(26)
 	Game.run.hundred_days.choices.erase("blank_name")

@@ -63,6 +63,29 @@ static func ready(run: Dictionary, i: int) -> bool:
 	return enabled(run) and i>=0 and i<=record(run).size() and _reply(run.hundred_days.choices,int(run.pday),i)!=""
 
 
+## 只报已经回过信、能接着查的第一条。落后的卷从最早没验的竹筹查起。
+## 回音页只在相关回信后提示。今日笺借用来信日历，头四天留给入门指引。
+static func lead(run: Dictionary, receipt := "") -> Dictionary:
+	if not enabled(run) or run.phase!="post" or not run.hundred_days.get("choices") is Dictionary: return {}
+	var at := record(run).size()
+	var next := maxi(1,at)
+	var day := int(run.pday)
+	var pages: Array = source().pages
+	if next>pages.size() or _reply(run.hundred_days.choices,day,next)=="": return {}
+	for i in range(next,pages.size()+1):
+		var event := _letter(i)
+		var due := maxi(5,int(event.day))
+		if receipt!="":
+			if receipt!=event.id: continue
+		elif day not in [due,due+1,State.CHRONICLE_DAYS]:
+			continue
+		if _reply(run.hundred_days.choices,day,i)=="": continue
+		var first: Dictionary = pages[next-1]
+		var tip := "葬钱已被人领走。先看生死簿上错勾的那一笔。" if at==0 else "%s的口供有了着落。对一对声响，再选留人名还是物证。"%first.witness
+		return {"slot":str(at),"title":first.title,"tip":tip,"letter":first.letter}
+	return {}
+
+
 static func waiting(run: Dictionary) -> String:
 	if not enabled(run): return ""
 	var i := record(run).size()

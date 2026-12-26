@@ -14,6 +14,7 @@ static func open(kind: String, id: String) -> void:
 			var screen: Node = preload("res://scripts/ui/ui_kit.gd").host.get("_screen")
 			if screen != null and screen.has_method("perform"): screen.perform("well","井边分水")
 		"letter": Dialogs.chronicle()
+		"witness": preload("res://scripts/ui/dialogs/witness_book.gd").open()
 		"night": Preview.open()
 		"light": Lamps.open(int(id))
 		"case": Cases.open(id)

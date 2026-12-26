@@ -76,6 +76,7 @@ func _well() -> void:
 	await click(button_named("hundred_days","chronicle_choice","shift"))
 	var head: Button = main._modals.hundred_days.find_child("WitnessEntry",true,false)
 	if not check(head!=null and "验第 1 筹" in head.text,"真实选择后验第一筹"): return
+	if not check("井底的钱串" in head.text and "桂娘" in head.tooltip_text and _fits(main._modals.hundred_days),"回音页能顺着钱串查到桂娘"): return
 	await _save("writ-03-link")
 	await click(head)
 	if not _complete(): return

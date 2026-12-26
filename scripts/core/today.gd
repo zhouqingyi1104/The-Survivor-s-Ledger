@@ -17,6 +17,7 @@ const Light = Book.Light
 const Site = preload("res://scripts/core/worksite.gd")
 const Cases = Book.Cases
 const WellJob = preload("res://scripts/core/well_job.gd")
+const Witness = preload("res://scripts/core/witness_book.gd")
 const PRIORITY := 90
 
 
@@ -185,6 +186,9 @@ static func options(run: Dictionary) -> Array:
 	if not event.is_empty():
 		notes.append(_note("letter",event.id,87 if event.day==run.pday else 54,event.title,
 			"%s送来一封信。怎么回，往后街坊都会记得。"%event.person,"读信"))
+	var lead := Witness.lead(run)
+	if not lead.is_empty():
+		notes.append(_note("witness",lead.slot,32,lead.title,lead.tip,"查葬钱"))
 	if minute<Post.DUSK_AT:
 		var chance := Plan.Agenda.Terms.notice(run)
 		if not chance.is_empty() and chance.picked=="" and minute<=chance.deadline \

@@ -69,7 +69,7 @@ func _initialize() -> void:
 						check(Today.WellJob.block(r)=="" and each.id==Post.Well.current(r).id,"能去井边")
 						check(page.energy==4 and page.minutes==30 and page.latest=="17:30","水单时限")
 					"atlas": check(Today.Atlas.phase(r,each.id) in ["route","offer","survey"],"已经读信")
-	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well"]:
+	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well","witness"]:
 		check(categories.has(label),"能遇见 "+label)
 	var r := _sample(26)
 	r.mainline.stage = "contact"
@@ -102,9 +102,36 @@ func _initialize() -> void:
 	check(not _has(Today.options(r),"meal"),"坏了的灶不催摆席")
 	_omens()
 	_choose()
+	_clues()
 	print("今朝笺 100 日分时查询耗时 %d ms"%[(Time.get_ticks_usec()-began)/1000])
 	print("[today] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _clues() -> void:
+	var r := _sample(5)
+	var rows := Today.options(r)
+	var note := Choices.find(r,5,"witness/0")
+	if not note.has("title"):
+		check(false,"第五日能补看生死簿")
+		return
+	var details := Choices.describe(r,note)
+	check(note.title=="井底的钱串" and "葬钱" in note.text and note.score<Today.PRIORITY,"只提示最早的线索")
+	check(details.minutes==0 and "残页" in details.cost and "卷末" in details.clock,"不虚构消耗和期限")
+	check(Choices.set_pin(r,5,note.key,true) and Choices.pinned(r,rows)>=0,"能夹在院里")
+	r.attrs.water = 5
+	var thirsty := Today.options(r)
+	check(thirsty[Choices.select(r,thirsty,"",0)].kind=="stock","查案让位给饮水")
+	r.attrs.water = 100
+	var old := Today.Witness.page(r,0)
+	check(Today.Witness.sign(r,old,range(old.sounds.size()),"open")=="","开卷成功")
+	check(Choices.find(r,5,note.key).is_empty() and Choices.pinned(r,Today.options(r))==-1,"上一页标记失效")
+	check(Choices.find(r,5,"witness/1").title=="井底的钱串","接着查第一筹")
+	var proof := Today.Witness.page(r,1)
+	check(Today.Witness.sign(r,proof,range(proof.sounds.size()),"mark")=="" and not _has(Today.options(r),"witness"),"不抢先露第二筹")
+	for day in [7,17,28,31,50,73,74,75,98,99,100]:
+		var item := _sample(day)
+		check(_has(Today.options(item),"witness")==(day in [50,74,98,100]),"只在回信后两日内或收卷日提醒 "+str(day))
 
 
 func _choose() -> void:
