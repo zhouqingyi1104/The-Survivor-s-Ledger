@@ -28,7 +28,6 @@ const Trade = preload("res://scripts/core/social_trade.gd")
 const Crisis = preload("res://scripts/core/crisis.gd")
 const Npc = preload("res://scripts/core/npc_autonomy.gd")
 const NpcDialogue = preload("res://scripts/core/npc_dialogue.gd")
-const Mainline = preload("res://scripts/core/mainline.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
 const Opening = preload("res://scripts/core/opening.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
@@ -252,7 +251,7 @@ func _identity_story() -> void:
 
 
 func mainline() -> void:
-	Inquiry.open_mainline()
+	preload("res://scripts/ui/dialogs/road_plan.gd").open()
 
 
 ## 只读公开意图；HUD计数不能把未看过的角色对话提前冻结。

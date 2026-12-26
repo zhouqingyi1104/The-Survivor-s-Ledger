@@ -336,6 +336,24 @@
       "success_regex": "(?m)^\\[branch_journey\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "road_plan",
+      "entry": "tests/road_plan.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[road_plan\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "road_plan_ui",
+      "entry": "tests/road_plan_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[road_plan_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "road_time",
       "entry": "tests/road_time.gd",
       "kind": "script",

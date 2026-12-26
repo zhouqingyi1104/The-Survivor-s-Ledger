@@ -1,127 +1,14 @@
 extends RefCounted
-## 三条调查线：尸劫来历（主线）、风声与危机、轮回调查。
-##
-## 从 dialogs.gd 搬出来（工程债第 1 条第四批）。三个入口仍是 Dialogs.mainline() / Dialogs.crisis() /
-## Dialogs.cycle_inquiry()，那几个函数只是转发；面板内容与搬之前逐字一致，控件树导出对照过。
-##
-## 三块放同一个文件，是因为它们本来就是一串：主线的面板里有「身份与前世」和「外出地点」两个跳转，
-## 危机的面板与主线共用同一套时刻写法（第几日几点），轮回调查则是前世那一页的第三个入口。
-##
-## 两处要留意：
-##   - `_crisis_when` / `crisis_status` / `crisis_clock_text` 里的时刻与状态文字，原本用 dialogs.gd 的
-##     `_trade_clock`；那个小工具现在挪进 kit.gd，两边共用（kit.gd 里叫 clock_text）。
-##   - 宅院 HUD（post_screen.gd）直接调 Dialogs.crisis_status / Dialogs.crisis_clock_text，
-##     所以 Dialogs 上留了两个一行转发，调用点没改。
-## 还有两处跨面板跳转仍指向没搬家的入口：`Dialogs.identity_paths`（身份与前世）、
-## `Dialogs.explore_pick`（外出地点）。
+## 风声与危机、轮回调查。首卷行动与调查记录由 road_plan.gd 单独展示。
+## 宅院 HUD 与此处共用危机状态和应验时刻，入口都在 Dialogs。
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Post = preload("res://scripts/core/post.gd")
-const Explore = preload("res://scripts/core/explore.gd")
 const Crisis = preload("res://scripts/core/crisis.gd")
 const Trade = preload("res://scripts/core/social_trade.gd")
-const Mainline = preload("res://scripts/core/mainline.gd")
 const Past = preload("res://scripts/core/past_lives.gd")
 const Cycle = preload("res://scripts/core/cycle_inquiry.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
-
-
-# ---------- 尸劫来历（主线） ----------
-
-static func open_mainline() -> void:
-	Game.act(func(): return Post.trade_refresh(Game.run))
-	UI.open_modal("mainline", "尸劫来历 · 调查与出路", _mainline, true, 860)
-
-
-static func _mainline(body: VBoxContainer) -> void:
-	var run := Game.run
-	var view := Mainline.view(run)
-	var content := UI.vbox(10)
-	content.add_child(UI.label(str(view.get("title", "尸劫来历")), 22, UI.GOLD))
-	content.add_child(UI.para("当前目标：" + str(view.get("goal", "暂守宅院")), 19))
-	content.add_child(UI.para(str(view.get("summary", "")), 17))
-	preload("res://scripts/ui/dialogs/road_bundle.gd").link(content)
-	var letter := Mainline.Lane.prompt(Mainline.state(run), int(run.t))
-	if letter != "":
-		var lane := UI.vbox(5)
-		lane.add_child(UI.para(letter, 17, UI.INK))
-		for row in Mainline.lane_options(run):
-			lane.add_child(UI.para(str(row.hint), 16))
-			var reason := str(row.block)
-			var choice := UI.button(str(row.label), _mainline_do.bind(str(row.id), str(view.token)), reason != "", reason)
-			choice.set_meta("mainline_action", row.id)
-			lane.add_child(choice)
-			if reason != "": lane.add_child(UI.para(reason, 15, UI.CINNABAR))
-		content.add_child(UI.panel(lane))
-	var identity_entry := UI.button("身份与前世 · 查看专属解法", Dialogs.identity_paths)
-	identity_entry.set_meta("identity_entry", "mainline")
-	content.add_child(identity_entry)
-	var map_entry := UI.button("外出地点 · 查看路线与封锁", _mainline_map)
-	map_entry.set_meta("mainline_map", true)
-	content.add_child(map_entry)
-	for deadline in view.get("deadlines", []):
-		content.add_child(UI.para("期限：" + str(deadline), 17, UI.CINNABAR))
-	for cost in view.get("costs", []):
-		content.add_child(UI.para("行动与代价：" + str(cost), 16))
-	var evidence: Dictionary = view.get("evidence", {})
-	content.add_child(UI.para("已带回的证据：义庄运尸簿%s · 七灯及后山图%s\n前世的残卷能读，但证据得这一世亲自去拿回来。" % [" ✓" if bool(evidence.get("mortuary", false)) else " 未取回", " ✓" if bool(evidence.get("temple", false)) else " 未取回"], 16, UI.JADE))
-	var routes := {"": "还没定", "hold": "坚守宅院", "escape": "备好撤离", "ritual": "备好破阵"}
-	content.add_child(UI.para("这一世的出路：" + str(routes.get(str(view.get("route", "")), "还没定")), 17, UI.GOLD))
-	var interventions: Dictionary = view.get("interventions", {})
-	content.add_child(UI.para("已做成的事：断运%s；封阵%s。\n完工后才改变尸潮；已经开打的那一夜不变。" % ["（" + _crisis_when(int(interventions.disrupt_t)) + "）" if int(interventions.get("disrupt_t", -1)) >= 0 else " 未做", "（" + _crisis_when(int(interventions.ritual_t)) + "）" if int(interventions.get("ritual_t", -1)) >= 0 else " 未做"], 16))
-	var target := str(view.get("target", ""))
-	var objective: Dictionary = view.get("objective", {})
-	if target != "":
-		content.add_child(UI.label("调查地点：" + str(view.get("target_name", target)), 19, UI.GOLD))
-		if not objective.is_empty():
-			content.add_child(UI.para("要查的：%s\n%s" % [str(objective.get("name", "")), str(objective.get("hint", ""))], 17))
-		var block := Post.can_act(run, 10)
-		if block == "": block = Explore.point_block(run, target)
-		if block == "" and Post.day_minute(run) + 60 >= Post.CURFEW_AT: block = "天快黑了，无法完成出门路程。"
-		if block != "": content.add_child(UI.para(block, 15, UI.CINNABAR))
-		var depart := UI.button("出门去" + str(view.get("target_name", target)), _mainline_depart.bind(target), block != "", block)
-		depart.set_meta("mainline_depart", target)
-		content.add_child(depart)
-	var work: Dictionary = view.get("work", {})
-	if not work.is_empty(): content.add_child(UI.para("正在做：%s · %s 做完。" % [str(run.get("busy", {}).get("label", "调查")), _crisis_when(int(work.get("end_t", 0)))], 17, UI.GOLD))
-	if str(view.get("last_result", "")) != "": content.add_child(UI.para("最近结果：" + str(view.last_result), 17, UI.JADE))
-	for option in Mainline.options(run):
-		var card := UI.vbox(4)
-		card.add_child(UI.para(str(option.hint), 16))
-		var block := str(option.block)
-		if block != "": card.add_child(UI.para(block, 15, UI.CINNABAR))
-		var button := UI.button(str(option.text), _mainline_do.bind(str(option.id), str(view.get("token", ""))), block != "", block)
-		button.set_meta("mainline_action", str(option.id))
-		card.add_child(button)
-		content.add_child(UI.panel(card))
-	content.add_child(UI.sep())
-	content.add_child(UI.label("调查记录", 19, UI.GOLD))
-	var history: Array = view.get("history", [])
-	if history.is_empty(): content.add_child(UI.para("还没有调查记录。", 16))
-	for k in range(history.size() - 1, -1, -1):
-		var entry: Dictionary = history[k]
-		content.add_child(UI.para("第 %d 日 %s · %s" % [int(entry.get("day", 0)), Kit.clock_text(int(entry.get("t", 0))), str(entry.get("result", ""))], 15))
-	var scroll := UI.scroll(content, mini(470, maxi(210, int(UI.host.get_viewport().get_visible_rect().size.y) - 210)))
-	scroll.name = "MainlineDetailsScroll"
-	body.add_child(scroll)
-
-
-static func _mainline_do(action: String, token: String) -> void:
-	var result = Game.act(func(): return Post.mainline_action(Game.run, action, token))
-	if typeof(result) == TYPE_STRING and result == "" and (Post.is_busy(Game.run) or Game.run.get("phase", "") != "post"):
-		for key in ["mainline", "journal"]: UI.close_modal(key)
-
-
-static func _mainline_depart(target: String) -> void:
-	UI.close_modal("mainline")
-	UI.close_modal("journal")
-	Kit.act(func(): return Post.act_explore(Game.run, target))
-
-
-static func _mainline_map() -> void:
-	UI.close_modal("mainline")
-	UI.close_modal("journal")
-	Dialogs.explore_pick()
 
 
 # ---------- 风声与危机 ----------

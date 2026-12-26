@@ -19,10 +19,10 @@ static func link(parent: VBoxContainer) -> void:
 	parent.add_child(b)
 
 
-static func open() -> void:
+static func open(choice := "") -> void:
 	var methods := Line.bundle_methods(Game.run)
 	if methods.is_empty(): return
-	var method := Bag.chosen(Game.run)
+	var method := choice if choice in methods else Bag.chosen(Game.run)
 	if method not in methods: method = methods.front()
 	UI.open_modal(KEY,"去路未定 · 先留一只包袱",_fill.bind({"method":method}),true,882)
 
@@ -47,8 +47,8 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	var page := Bag.view(run,selected)
 	var block := Post.road_block(run,selected)
 	var work: Array = Line.ACTIONS[selected]
-	var route := "还须上青云观，在阵眼另用 90 分钟。" if "ritual" in selected else "走后山道的时间另算。"
-	body.add_child(UI.para("第 12 日起才可定这条路。正式筹备需 %d 分钟、精力 %d。%s" % [work[1],work[2],route],16,UI.INK_SOFT))
+	var route := preload("res://scripts/core/road_plan.gd").method_line(selected)
+	body.add_child(UI.para("第 12 日起能筹备，需 %d 分钟、精力 %d。%s" % [work[1],work[2],route],16,UI.INK_SOFT))
 	body.add_child(UI.sep())
 	var list := UI.vbox(7)
 	var header := UI.hbox(8)
