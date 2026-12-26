@@ -24,6 +24,8 @@ const SURFACES := ["gate", "window", "wall"]
 ## 每轮之间隔多久（分钟）；尸潮在 22:00（当天第 960 分钟）开始
 const WAVE_AT := 960
 const ROUND_GAP := 40
+## 敲梆只能引动紧挨缺口的一小股。整轮总数、夜象和守力倍率都不变。
+const LURE_MAX := 3
 ## 退潮之后的几次夜防。数量是未乘难度与夜象的基础值。
 const CHRONICLE_WAVES := {
 	26: [19, ["dark"]], 33: [25, ["pincer"]], 40: [32, ["armored"]],
@@ -388,9 +390,27 @@ static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
 	return out
 
 
+## 换防直接改变亲守处。敲梆只挪眼前一轮的来敌，随后各面照原来的人数结算。
+static func ordered_split(run: Dictionary, wave: Dictionary, idx: int) -> Dictionary:
+	var counts := round_split(wave,idx)
+	var night: Dictionary = run.get("night",{})
+	var order = night.get("order")
+	if not order is Dictionary or str(order.get("kind"))!="lure" or order.get("round")!=idx or order.get("day")!=wave.get("day"):
+		return counts
+	if not order.get("source") is String or not order.get("target") is String or typeof(order.get("amount")) not in [TYPE_INT,TYPE_FLOAT]:
+		return counts
+	var source: String = order.source
+	var target: String = order.target
+	var amount := int(order.amount)
+	if source!=target and counts.has(source) and counts.has(target) and amount>=1 and amount<=mini(LURE_MAX,counts[source]):
+		counts[source] -= amount
+		counts[target] += amount
+	return counts
+
+
 ## 某一轮的逐面预测（给夜战面板用）。extra 是这一轮已经被迎战砍掉的数。
 static func preview_round(run: Dictionary, wave: Dictionary, idx: int, extra := {}) -> Dictionary:
-	var counts := round_split(wave, idx)
+	var counts := ordered_split(run,wave,idx)
 	var cut: Dictionary = run.get("night", {}).get("sortie", {})
 	var cost := _cost(wave)
 	var leak := leak_damage(int(run.pday), run)
@@ -454,7 +474,8 @@ static func next_round(run: Dictionary) -> Dictionary:
 	if run.night.is_empty() or bool(run.night.done):
 		return {}
 	var idx := int(run.night.round)
-	var rep := resolve_round(run, idx)
+	# 跨轮留存的战报与读档采用同一数值表示，避免零点守力在 0.0 与 0 之间变化。
+	var rep: Dictionary = Data.normalize(resolve_round(run, idx))
 	run.night.reports.append(rep)
 	run.night.round = idx + 1
 	if int(run.night.round) >= int(run.night.rounds):
@@ -473,6 +494,9 @@ static func resolve_round(run: Dictionary, idx: int) -> Dictionary:
 		"sortie": run.night.get("sortie_result",{}),
 	}
 	run.night.erase("sortie_result")
+	if run.night.has("order"):
+		rep["order"] = run.night.order
+		run.night.erase("order")
 	for sid in SURFACES:
 		var side: Dictionary = pv.surfaces[sid]
 		var part := part_of(run, sid)

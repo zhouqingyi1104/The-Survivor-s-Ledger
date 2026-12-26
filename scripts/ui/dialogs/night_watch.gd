@@ -6,6 +6,8 @@ const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Defense = Post.Defense
+const Orders = preload("res://scripts/core/watch_order.gd")
+const WatchTable = preload("res://scripts/ui/widgets/watch_table.gd")
 
 
 # ---------- 守夜方针（21:00） ----------
@@ -97,9 +99,19 @@ static func _night_panel(body: VBoxContainer) -> void:
 	var wave: Dictionary = night.wave
 	var idx := int(night.round)
 	var pv := Defense.preview_round(run, wave, idx)
-	body.add_child(UI.para("第 %d / %d 轮。这一轮要来 %d 只。离下一轮还有 %d 分钟——只够做一件事。" % [
+	var intro := UI.hbox(8)
+	body.add_child(intro)
+	var can_act := Post.night_block(run,0)==""
+	var action_note := "只够做一件事。" if can_act else "这一轮已出手。"
+	if night.has("order"): action_note = Orders.label(night.order)+"。"
+	intro.add_child(UI.expand(UI.para("第 %d / %d 轮。这一轮要来 %d 只。离下一轮还有 %d 分钟。%s" % [
 		idx + 1, int(night.rounds), int(pv.surfaces.gate.count) + int(pv.surfaces.window.count) + int(pv.surfaces.wall.count),
-		maxi(0, Defense.round_minute(idx) - Post.day_minute(run))], 17))
+		maxi(0, Defense.round_minute(idx) - Post.day_minute(run)),action_note], 17)))
+	if run.night_policy=="manual":
+		var reason := Orders.available(run)
+		var open := UI.button("换防 · 敲梆",_open_order,reason!="",reason)
+		open.name = "OpenWatchOrder"
+		intro.add_child(open)
 	var door_open := bool(run.door_open)
 	var gate_note := "院门开着，门口要亲自应付，进院多少另算。" if door_open else "撞后耐久不足四分之一，就可能被挤进来。"
 	var door_line := UI.para("%s  这轮预计撞击 %d 只，进院 %d 只。" % [gate_note,pv.hit,pv.enter],15,UI.CINNABAR if door_open or pv.enter>0 else UI.INK_SOFT)
@@ -178,6 +190,38 @@ static func _night_panel(body: VBoxContainer) -> void:
 	body.add_child(foot)
 
 
+static func _open_order() -> void:
+	var err := Orders.available(Game.run)
+	if err!="":
+		Game.toast.emit(err)
+		return
+	UI.open_modal("watch_order","轮间调度",_order_table.bind(Game.run),true,860)
+
+
+static func _order_table(body: VBoxContainer, run: Dictionary) -> void:
+	if not is_same(Game.run,run) or Orders.available(run)!="":
+		UI.close_modal("watch_order")
+		return
+	var table := WatchTable.new()
+	body.add_child(table)
+	table.setup(run,_issue.bind(run))
+
+
+static func _issue(offer: Dictionary, run: Dictionary) -> void:
+	if not UI.host.has_modal("watch_order") or not UI.host.has_modal("night"): return
+	if Game.screen!="post" or not is_same(Game.run,run):
+		UI.close_modal("watch_order")
+		UI.close_modal("night")
+		Game.toast.emit("卷已换过，请重新布防。")
+		return
+	var res = Game.act(func(): return Orders.issue(run,offer))
+	if typeof(res)!=TYPE_STRING or res!="": return
+	UI.close_modal("watch_order")
+	UI.close_modal("night")
+	if offer.order.kind=="lure": Sfx.play("bangzi",-6.0)
+	Game.toast.emit("第 %d 轮前，%s。"%[int(offer.order.round)+1,Orders.label(offer.order)])
+
+
 static func _night_do(cb: Callable, tip: String) -> void:
 	if tip != "":
 		Game.toast.emit(tip)
@@ -231,7 +275,10 @@ static func _wave_report(body: VBoxContainer) -> void:
 	var fought := 0
 	var gate_kills := 0
 	var outside := 0
+	var decisions := []
 	for rep in w.get("rounds", []):
+		if rep.has("order"):
+			decisions.append("第 %d 轮　%s"%[int(rep.round)+1,Orders.label(rep.order)])
 		var actual := Defense.Tally.round_totals(rep)
 		sortie += int(actual.sortie)
 		fought += int(actual.live)
@@ -246,6 +293,8 @@ static func _wave_report(body: VBoxContainer) -> void:
 			g.add_child(UI.label("-%d" % cur if cur > 0 else "—", 15, UI.CINNABAR if cur > 0 else UI.INK_FAINT))
 		g.add_child(UI.label(str(actual.enter), 15, UI.CINNABAR if int(actual.enter)>0 else UI.INK_SOFT))
 	body.add_child(g)
+	if not decisions.is_empty():
+		body.add_child(UI.para("　　".join(decisions),16,UI.GOLD))
 	body.add_child(UI.para("撞击只算撞上门窗院墙的。进院只算越过防线的，撞过再进院会两边都记。",15,UI.INK_SOFT))
 	if sortie>0: body.add_child(UI.para("轮间迎击斩了 %d 只，已记进整夜战绩。"%sortie,15,UI.JADE))
 	if fought>0: body.add_child(UI.para("开门亲自接战 %d 只，斩了 %d 只，已经一并记入。"%[fought,gate_kills],15))
