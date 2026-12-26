@@ -185,6 +185,7 @@ static func options(run: Dictionary) -> Array:
 		_visits(run,notes)
 		_well(run,notes)
 		_relief(run,notes)
+		_orders(run,notes)
 		_promises(run,notes)
 		if Ahead.meal_possible(run):
 			var current := Kitchen.current(run)
@@ -230,3 +231,14 @@ static func _relief(run: Dictionary, notes: Array) -> void:
 	if Post.relief_block(run,Cart.quote(run,shop,"basket"))!="": return
 	var next := "接着送到%s，省三份菜。"%Cart.name_of(shop) if Cart.helper(run)!="" else "先挑一家帮忙，送三回就能开张。"
 	notes.append(_note("relief",shop,67,"公灶 · 菜车接力","菜车还剩 %d 趟。%s"%[Cart.tickets(run),next],"看菜车"))
+
+
+static func _orders(run: Dictionary, notes: Array) -> void:
+	if Cart.book(run).size()<Cart.TRIPS: return
+	var offer := Post.FirstOrders.suggestion(run,Post.cold_of(run)>0)
+	if offer.is_empty(): return
+	var last := int(run.pday)==State.CHRONICLE_DAYS
+	var score := 88 if last else (79 if Cart.history(run,offer.shop).back().day==run.pday else 41)
+	var sign: String = Cart.venue(run,offer.shop).sign
+	notes.append(_note("order",offer.shop,score,sign+" · 开张头单",
+		"每家一次。单做或等另一家搭伙，合做用掉两家头单。"+("今天 18:00 收单。" if last else "可留到百日。"),"看头单"))

@@ -43,6 +43,7 @@ const Kitchen = preload("res://scripts/core/street_kitchen.gd")
 const Promises = Kitchen.Promises
 const Found = preload("res://scripts/core/found_goods.gd")
 const Relief = Found.Relief
+const FirstOrders = preload("res://scripts/core/first_orders.gd")
 const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
@@ -1048,12 +1049,22 @@ static func answer_promise(run: Dictionary, index: int, way: int, confirmed: Dic
 	return ""
 
 
-static func relief_block(run: Dictionary, offer: Dictionary) -> String:
+static func relief_block(run: Dictionary, offer: Dictionary, visitor := "菜车") -> String:
+	if offer.is_empty(): return "铺面还没约定。"
 	if offer.reason!="": return offer.reason
 	var err := can_act(run,0)
 	if err!="": return err
 	if Floors.current(run)!="courtyard": return "先回自家院里。"
-	if not run.fight.is_empty() or in_night(run) or day_minute(run)>=DUSK_AT: return "菜车只在 18:00 前来。"
+	if not run.fight.is_empty() or in_night(run) or day_minute(run)>=DUSK_AT: return visitor+"只在 18:00 前来。"
+	return ""
+
+
+static func first_order(run: Dictionary, shop: String, partner: String, confirmed: Dictionary) -> String:
+	var offer := FirstOrders.quote(run,shop,partner)
+	var err := relief_block(run,offer,"铺里的人")
+	if err!="": return err
+	if offer!=confirmed: return "头单有变，再看看铺面和家底。"
+	FirstOrders.fulfill(run,offer)
 	return ""
 
 

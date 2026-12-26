@@ -20,6 +20,33 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_first_order_receipts(self):
+        names = ["market", "grocery", "smithy", "pawnshop"]
+        rows = []
+        for style, width in (("skip", 0), ("single", 1), ("pair", 2)):
+            receipts = [] if not width else [
+                {"day": 76 + 5 * (i + width), "stalls": dict.fromkeys(names[i:i+width], "pot")}
+                for i in range(0, 4, width)]
+            run = sample()
+            run.update(order_style=style, order_receipts=receipts, epilogue=dict(
+                visits=5, stalls=4, chars=300, keeper="school", echoes=0, seen=0, orders_read=len(receipts)))
+            for part in (run["acts"][4], run["total"]):
+                part.update(relief=12, reopened=4, first_orders=len(receipts))
+            rows.append(run)
+        lines = [log(row).split("[first_clear_pacing]")[0] for row in rows]
+        marker = "[orders_journey] 100 checks, 0 failures"
+        text = "".join(lines) + marker
+        self.assertEqual(parse(text), rows)
+        self.assertEqual([estimate(r, {})["contributions_minutes"]["first_orders"] for r in rows], [0, 2.4, 1.2])
+        for bad in (log(rows[0]), lines[0]+text, "".join(lines[1:])+marker, text.replace("5001", "5002", 1),
+                    text.replace('"market": "pot"', '"grocery": "pot"'), text.replace('"day": 81', '"day": 50'),
+                    text.replace('"day": 96', '"day": 95'), text.replace('"day": 86', '"day": 62'),
+                    text.replace('"orders_read": 2', '"orders_read": 4'), text.replace('"pot"', '"bread"'),
+                    text.replace('"stalls": 4', '"stalls": 3'), text.replace('"first_orders": 4', '"first_orders": 3'),
+                    text.replace('orders_journey', 'well_journey'), text.replace('"order_style": "skip", ', '')):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
     def test_meal_habits(self):
         rows = []
         for later in (False, True):

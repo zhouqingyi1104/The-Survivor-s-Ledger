@@ -12,6 +12,15 @@
       "success_regex": "(?m)^\\[arrival_notes_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "orders_journey",
+      "entry": "tests/orders_journey.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 420,
+      "success_regex": "(?m)^\\[orders_journey\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "meal_journey",
       "entry": "tests/meal_journey.gd",
       "kind": "script",
@@ -496,6 +505,24 @@
       "mode": "window",
       "timeout_seconds": 260,
       "success_regex": "(?m)^\\[yard_overview_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "first_orders",
+      "entry": "tests/first_orders.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 140,
+      "success_regex": "(?m)^\\[first_orders\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "first_orders_ui",
+      "entry": "tests/first_orders_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[first_orders_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
       "id": "market_relief",

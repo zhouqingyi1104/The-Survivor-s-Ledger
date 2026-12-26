@@ -51,10 +51,15 @@ static func _majority(trips: Array, planned := "") -> String:
 	return "basket" if baskets >= 2 else "pot"
 
 
-static func venue(run: Dictionary, shop: String) -> Dictionary:
-	if not rows().has(shop): return {}
+static func method_of(run: Dictionary, shop: String) -> String:
+	if not rows().has(shop): return ""
 	var logbook := history(run, shop)
-	return rows()[shop][_majority(logbook)] if logbook.size() == TRIPS else {}
+	return _majority(logbook) if logbook.size() == TRIPS else ""
+
+
+static func venue(run: Dictionary, shop: String) -> Dictionary:
+	var method := method_of(run,shop)
+	return rows()[shop][method] if method!="" else {}
 
 
 static func reopened(run: Dictionary) -> Array:

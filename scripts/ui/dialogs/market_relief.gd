@@ -3,6 +3,7 @@ extends RefCounted
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Cart = Post.Relief
+const Orders = preload("res://scripts/ui/dialogs/first_orders.gd")
 const Inv = Cart.Inv
 const Data = Cart.Data
 
@@ -42,6 +43,8 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	var line := "第 41 日起，每五天攒一趟。每天 18:00 前可发一车，余下的留到百日。每家收满三车开张，送过两回的那一味定招牌。"
 	if done == 4: line = "四扇门板都卸下来了。过桥走一趟，听听铺子里的后话。"
 	elif Game.screen != "post": line = "菜车歇在了院门口。沿着送过菜的几条街，看看大家后来做了什么。"
+	if Game.screen=="post" and not Post.FirstOrders.available(run).is_empty():
+		line = "开张后每家可接一次头单，能留到百日。合做用掉两家头单。送菜、交料都在 18:00 前。"
 	body.add_child(UI.para(line, 17))
 	var tabs := UI.hbox(9)
 	body.add_child(tabs)
@@ -51,6 +54,8 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	for id in Cart.rows():
 		var trip := Cart.history(run, id)
 		var caption := Cart.name_of(id)+"　"+("已开" if trip.size() == Cart.TRIPS else "%d / 3"%trip.size())
+		if trip.size()==Cart.TRIPS and Game.screen=="post" and Post.FirstOrders.record(run,id).is_empty():
+			caption = Cart.name_of(id)+"　头单"
 		if id == helper: caption += "　省菜"
 		var b := UI.button(caption, _select.bind(state, display, id, UI.dark))
 		b.set_meta("cart_shop", id)
@@ -192,5 +197,6 @@ static func visit(body: VBoxContainer, shop: String) -> void:
 		body.add_child(UI.para("第 %d 日 · %s　%s"%[trip.day, Cart.METHODS[trip.method], row.scenes[i]], 16))
 	if trips.size() == Cart.TRIPS:
 		body.add_child(UI.para("开张那天，捎回"+Data.describe_items(venue.gift)+"。", 16, UI.JADE))
+		Orders.link(body,shop)
 	elif Game.screen == "old_street":
 		body.add_child(UI.para("从公灶再送 %d 趟，这里就能开张。"%(Cart.TRIPS-trips.size()), 16, UI.JADE))

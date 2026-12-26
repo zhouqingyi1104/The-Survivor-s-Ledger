@@ -8,6 +8,7 @@ const Data = Today.Book.Data
 const MARK := "chosen_note"
 const PLACES := {
 	"well":"宅院 · 井边分水",
+	"order":"公灶 · 开张头单",
 	"night":"院门 · 纸上推演", "light":"守夜 · 转镜接灯", "agenda":"宅院 · 排差事",
 	"stock":"宅院 · 存货", "site":"宅院 · 重修", "debt":"邻里 · 还账",
 	"story":"首卷 · 查来历", "case":"街坊同行", "atlas":"临川街图",
@@ -98,6 +99,12 @@ static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 		"story":
 			if note.id in ["mortuary","temple","ritual_ready"]:
 				_field(page,"mortuary" if note.id=="mortuary" else "taoist_temple")
+		"order":
+			var offer := Post.FirstOrders.suggestion(run,Post.cold_of(run)>0)
+			if not offer.is_empty() and note.id==offer.shop:
+				var method: String = "单做" if offer.partner=="" else "和"+Today.Cart.venue(run,offer.partner).sign+"搭伙"
+				page.cost = "%s用 %s"%[method,Data.describe_items(offer.spent)]
+				page.clock = "18:00 前在院里交料，带回"+Data.describe_items(offer.gift)+"。"
 		"relief":
 			var offer := Today.Cart.quote(run,note.id,"basket")
 			if offer.reason=="": page.cost = "送整筐用 "+Data.describe_items(offer.spent)
