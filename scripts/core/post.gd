@@ -317,10 +317,7 @@ static func _tick(run: Dictionary, hours: float) -> void:
 	if in_night(run) and Defense.all_broken(run):
 		State.hurt(run, RATE.overrun_hp * hours, "overrun")
 		State.add_attr(run, "mood", -1.0 * hours)
-	# 作物：一天之内浇过水才长
-	for plot in run.plots:
-		if plot.crop != "" and not plot_dry(run, plot):
-			plot.days = float(plot.days) + hours / 24.0
+	Garden.grow(run,hours*60.0)
 
 
 static func _table_meal(run: Dictionary, minute: int) -> void:
@@ -1709,13 +1706,11 @@ static func plant(run: Dictionary, plot_idx: int, crop_id: String) -> String:
 
 
 static func crop_ripe(plot: Dictionary) -> bool:
-	return plot.crop != "" and float(plot.days) >= float(Data.table("crops")[plot.crop].days)
+	return plot.crop != "" and Garden.minutes_left(plot)==0
 
 
 static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
-	# 兼容晴雨生效前存下的半日进度。屋里、地窖的盆栽仍由人照看。
-	return plot.crop != "" and int(run.t) - int(plot.watered_t) > DAY \
-		and not Garden.in_rain(run, plot)
+	return plot.crop != "" and Garden.wet_minutes(run,plot)==0
 
 
 static func helped_garden(run: Dictionary) -> bool:

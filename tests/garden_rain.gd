@@ -5,6 +5,7 @@ const Garden = Post.Garden
 
 
 func _initialize() -> void:
+	_minutes()
 	_calendar()
 	_roofs()
 	_reap()
@@ -25,6 +26,36 @@ static func rain_day(day := 53, kind := "chive") -> Dictionary:
 		{"uid":32,"id":"water_vat","x":-4.0,"z":-5.75,"rot":0}]
 	Post.begin_day(r)
 	return r
+
+
+func _minutes() -> void:
+	for kind in ["chive","cabbage","radish","lingzhi"]:
+		for wet in [0,1,4,5,8,10,12]:
+			var start := rain_day(45,kind)
+			start.t += 182
+			var plot: Dictionary = start.plots[0]
+			plot.watered_t = start.t-Post.DAY+wet
+			plot.days = float(Post.Data.table("crops")[kind].days)-5.0/Post.DAY
+			check(Garden.minutes_left(plot)==5 and Garden.wet_minutes(start,plot)==wet,"起始还差五分钟")
+			var value := -1.0
+			for steps in [[10],[4,6],[3,2,5],[1,1,1,1,1,1,1,1,1,1]]:
+				var r := start.duplicate(true)
+				for n in steps: check(Post.advance(r,n)=="","走满这段时间")
+				var now: Dictionary = r.plots[0]
+				if value<0: value = now.days
+				check(now.days==value and absf((now.days-plot.days)*Post.DAY-mini(10,wet))<0.000001,"分段等候与一次走完长势相同 "+str([kind,wet,steps]))
+				check(Post.crop_ripe(now)==(wet>=5) and Garden.minutes_left(now)==maxi(0,5-wet),"按实有水分成熟")
+				check(Post.plot_dry(r,now)==(wet<=10),"水分恰好用尽即停长")
+	var old := rain_day(53)
+	old.plots[0].watered_t = 1
+	old.plots[0].days = 1.0+0.25/Post.DAY
+	Post._tick(old,1.0)
+	check(absf((old.plots[0].days-1.0)*Post.DAY-60.25)<0.000001,"旧卷淋雨，保留零头")
+	var before: Dictionary = old.plots[0].duplicate()
+	old.plots[0].days = 3.0-0.25/Post.DAY
+	check(not Post.crop_ripe(old.plots[0]) and Garden.minutes_left(old.plots[0])==1,"不足一分钟时不提前收")
+	old.plots[0].days = 3.0-1e-12
+	check(Post.crop_ripe(old.plots[0]) and before.watered_t==old.plots[0].watered_t,"舍掉累加误差，不补造浇水")
 
 
 func _calendar() -> void:

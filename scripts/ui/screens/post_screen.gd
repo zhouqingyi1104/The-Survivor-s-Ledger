@@ -1435,7 +1435,7 @@ func _update_tags() -> void:
 			elif Post.plot_dry(run, plot):
 				_show_tag("plot%d" % k, pos, "%s 缺水" % c.name, float(plot.days) / float(c.days), Hud.CYAN)
 			else:
-				var left := (float(c.days) - float(plot.days)) * 1440.0
+				var left := Post.Garden.minutes_left(plot)
 				_show_tag("plot%d" % k, pos, "%s %s" % [c.name, Hud.duration(left)], float(plot.days) / float(c.days))
 			used["plot%d" % k] = true
 		var head := player.global_position + Vector3(0, 2.3, 0)

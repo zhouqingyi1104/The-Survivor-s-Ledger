@@ -205,5 +205,5 @@ func _update_garden(run: Dictionary) -> void:
 		var thirsty := Post.plot_dry(run, plot)
 		(row[1] as Label).text = "✓" if ready else ("◌" if thirsty else "●")
 		(row[1] as Label).add_theme_color_override("font_color", Hud.GOLD if ready else (Hud.CYAN if thirsty else Hud.GREEN))
-		(row[2] as Label).text = "可收获" if ready else ("缺水停长" if thirsty else Hud.duration((float(crops[plot.crop].days) - float(plot.days))*1440.0))
+		(row[2] as Label).text = "可收获" if ready else ("缺水停长" if thirsty else Hud.duration(Post.Garden.minutes_left(plot)))
 		(row[2] as Label).add_theme_color_override("font_color", Hud.GOLD if ready else (Hud.CYAN if thirsty else Hud.SUB))

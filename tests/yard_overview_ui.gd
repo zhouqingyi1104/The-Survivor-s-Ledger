@@ -90,6 +90,17 @@ func _details() -> void:
 	if not check(scroll!=null and scroll.get_v_scroll_bar().max_value>scroll.size.y and _piece("YardOverview").size.y>h,"花盆再多也能滚动"): return
 	if not check("缺水停长" in labels(scroll) and "可收获" in labels(scroll),"详细菜况"): return
 	await _save("yard-overview-05")
+	r.plots[0].days = 3.0-1.25/Post.DAY
+	Game.refresh()
+	await frames()
+	scroll = _piece("PlotDetails")
+	if not check(scroll!=null and "00:02" in labels(scroll),"局面刷新后重读长势"): return
+	if not check(Post.advance(r,1)=="","实际走过一分钟"): return
+	await frames()
+	check("00:01" in labels(scroll) and not "可收获" in labels(scroll),"详表保留最后一分钟 "+labels(scroll))
+	if not check(Post.advance(r,1)=="","再过一分钟成熟"): return
+	await frames()
+	check("可收获" in labels(scroll),"满时才可收")
 	r.t = 45*Post.DAY + Post.DUSK_AT
 	await frames()
 	if not check(not _piece("GardenHUDCard").is_visible_in_tree() and not _piece("QuestHUDCard").is_visible_in_tree(),"入夜让出空地"): return

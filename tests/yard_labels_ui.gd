@@ -18,10 +18,12 @@ func _ready() -> void:
 	Game.go("post")
 	await frames(12)
 	await _crops()
-	main.queue_free()
-	await frames(5)
 	print("[yard_labels_ui] %d checks, %d failures"%[checks,int(failed)])
-	get_tree().quit(int(failed))
+	if failed:
+		main.queue_free()
+		await frames(5)
+		get_tree().quit(1)
+	else: main.quit_game()
 
 
 func _save(tag: String) -> void:
@@ -58,6 +60,10 @@ func _crops() -> void:
 	for id in ["plot0","plot1"]:
 		if not check(screen._tags.has(id) and screen._tags[id].panel.visible and "韭菜" in screen._tags[id].label.text,"两处韭菜均可读"): return
 	await _save("01-two")
+	r.plots[1].days = 3.0-0.25/Post.DAY
+	await frames(4)
+	if not check("00:01" in screen._tags.plot1.label.text and not Post.crop_ripe(r.plots[1]),"还差几秒也不显示零分钟或提前收菜"): return
+	r.plots[1].days = 0.4
 	screen.player.global_position = HomeWorld.PLOT_POS[0]+Vector3(0,0,0.6)
 	r.plots[1].watered_t = int(r.t)-Post.DAY-5
 	r.busy = {"label":"浇水","kind":"water","start":int(r.t)-10,"end":int(r.t)+10,"data":{}}
