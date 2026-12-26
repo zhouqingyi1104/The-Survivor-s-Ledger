@@ -23,6 +23,7 @@ const SavePack = preload("res://scripts/core/save_pack.gd")
 const ResumeNote = preload("res://scripts/core/resume_note.gd")
 const Reading = preload("res://scripts/core/reading_room.gd")
 const PlaytestReport = preload("res://scripts/core/playtest_report.gd")
+const TimeCard = preload("res://scripts/core/time_card.gd")
 const ClosedBooks = preload("res://scripts/core/closed_books.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 
@@ -1045,6 +1046,26 @@ func export_playtest(feedback: Dictionary = {}) -> Dictionary:
 	if not bool(created.ok):
 		return {"ok": false, "dir": "", "files": [], "note": str(created.note)}
 	return _export_playtest_to(str(created.dir), feedback)
+
+
+func time_card() -> Dictionary:
+	if reading() or _rewind_pending(): return {}
+	return TimeCard.snapshot(run,meta,ProjectSettings.get_setting("playtest_build/source_commit", ""))
+
+
+## 与完整反馈相互独立。只写刚才核对过的一份用时，不打开主存档和底稿文件。
+func export_time_card(owner: Dictionary, shown: Dictionary, first: bool) -> Dictionary:
+	var fresh := time_card()
+	if not is_same(owner,run) or fresh.is_empty() or fresh!=shown:
+		return {"ok":false,"note":"本卷或计时有变，请重新翻开用时页。"}
+	var text := TimeCard.content(fresh,first)
+	if text=="": return {"ok":false,"note":"这份进度还不能标为首次通关。"}
+	var created := _create_report_dir(_stamp_text())
+	if not created.ok: return created
+	var path: String = created.dir.path_join(TimeCard.FILENAME)
+	var error := _write_text(path,text)
+	if error!=OK: return {"ok":false,"note":"用时单写入失败（错误 %d）。"%error}
+	return {"ok":true,"path":ProjectSettings.globalize_path(path)}
 
 
 ## 每次导出独占新目录，同秒重复点击也不会覆盖或混入前一份报告。

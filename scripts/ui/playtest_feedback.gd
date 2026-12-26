@@ -31,7 +31,7 @@ static func open() -> void:
 
 
 static func _build(body: VBoxContainer, draft: Draft) -> void:
-	body.add_child(UI.para("评分和三道问题都可留空。合上后可在本页续写。导出时回答写入本机报告，你可以查看后自行分享。", 16))
+	body.add_child(UI.para("评分和三问都可留空，合上后可在本页续写。完整报告会附回答和本机已有的存档资料。只存到本机，分享前请先查看。", 16))
 	var content := UI.vbox(8)
 	var error := UI.para(Report.feedback_error(draft.answers), 15, UI.CINNABAR)
 	error.set_meta("feedback_error", true)
@@ -80,11 +80,13 @@ static func _build(body: VBoxContainer, draft: Draft) -> void:
 	body.add_child(UI.scroll(content, height))
 	body.add_child(error)
 	var row := UI.hbox(10)
+	preload("res://scripts/ui/dialogs/time_card.gd").entry(row)
 	row.add_child(UI.spacer())
 	var cancel := UI.button("放弃草稿", _cancel.bind(draft))
 	cancel.set_meta("feedback_cancel", true)
 	row.add_child(cancel)
 	var submit := UI.seal_button("导出到本机", _submit.bind(draft))
+	if Game.run.get("hundred_days") is Dictionary: submit.text="导出完整报告"
 	submit.set_meta("feedback_submit", true)
 	draft.submit_ref = weakref(submit)
 	row.add_child(submit)

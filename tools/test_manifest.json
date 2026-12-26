@@ -1704,6 +1704,24 @@
       "success_regex": "(?m)^\\[ending_report\\]\\ [1-9][0-9]*\\ 项检查，失败\\ 0\\ 处\\r?$"
     },
     {
+      "id": "time_card",
+      "entry": "tests/time_card.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[time_card\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "time_card_ui",
+      "entry": "tests/time_card_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 245,
+      "success_regex": "(?m)^\\[time_card_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "playtest_report",
       "entry": "tests/playtest_report.gd",
       "kind": "script",

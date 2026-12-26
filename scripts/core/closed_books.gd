@@ -35,19 +35,24 @@ static func _supplements(row: Dictionary) -> bool:
 	return dog.pages.back().choice!=""
 
 
+static func complete_choices(choices) -> bool:
+	if not choices is Dictionary or choices.size()!=Data.table("hundred_days").events.size(): return false
+	for event in Data.table("hundred_days").events:
+		var choice = choices.get(event.id)
+		if not choice is String or Story.option_for(event,choice).is_empty(): return false
+	return true
+
+
 static func valid(row) -> bool:
 	if not row is Dictionary or not _whole(row.get("version"),1,4) or not _supplements(row): return false
 	if not _whole(row.get("life"),1,1000000): return false
 	if not row.get("role") is String or row.role not in Data.table("roles"): return false
 	if not row.get("route") is String or row.route not in Book.ROUTE: return false
 	if not row.get("keeper") is String or (row.keeper!="" and row.keeper not in House.rows()): return false
-	if not row.get("choices") is Dictionary or row.choices.size()!=Data.table("hundred_days").events.size(): return false
+	if not complete_choices(row.get("choices")): return false
 	if row.has("witness") and (not Witness.valid_records(row.witness,row.choices,Book.State.CHRONICLE_DAYS) or row.witness.is_empty()): return false
 	if row.has("lessons") and not Craft.valid_lessons(row.lessons,row.role,Book.State.CHRONICLE_DAYS): return false
 	if not row.get("cover") is String or (row.cover!="" and row.cover not in row.choices): return false
-	for event in Data.table("hundred_days").events:
-		var choice = row.choices.get(event.id)
-		if not choice is String or Story.option_for(event,choice).is_empty(): return false
 	if not row.get("streets") is Array or row.streets.size()!=Book.chapters().size(): return false
 	for i in row.streets.size():
 		var lane = row.streets[i]
