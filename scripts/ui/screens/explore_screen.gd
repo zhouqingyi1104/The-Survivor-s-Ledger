@@ -20,6 +20,7 @@ const Marks = preload("res://scripts/ui/travel_marks.gd")
 const ClockDial = preload("res://scripts/ui/widgets/clock_dial.gd")
 const FirstSteps = preload("res://scripts/ui/first_steps_card.gd")
 const FieldGuide = preload("res://scripts/ui/field_guide.gd")
+const FieldCheck = preload("res://scripts/ui/dialogs/field_check.gd")
 var _guide_line: Label
 var _guide_minute := -1
 var _guide_target := ""
@@ -802,7 +803,10 @@ func _bag_panel(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	if run.get("explore", {}).is_empty(): return
 	var bag: Dictionary = run.explore.bag
-	body.add_child(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(bag), int(Explore.carry(run))], 18))
+	var head := UI.hbox(8)
+	body.add_child(head)
+	head.add_child(UI.expand(UI.label("背囊 %.1f / %d 斤" % [Inv.weight(bag), int(Explore.carry(run))], 18)))
+	FieldCheck.add_entry(head,self,run,Post.field_item_block(run))
 	var errand_note := Post.StreetErrands.field_note(run)
 	if errand_note != "": body.add_child(UI.para(errand_note, 16, UI.GOLD))
 	var stats := "饱腹 %d　饮水 %d　气血 %d/%d　心神 %d　精力 %d" % [
@@ -912,7 +916,10 @@ func build_hud() -> void:
 	if ex.get("only_investigate", false):
 		v.add_child(UI.wrap_line("专程查访 · 这里暂时翻不出物资，要查的地方照样能查。", 15, UI.GOLD, 300))
 	else:
-		v.add_child(UI.label("搜寻 %d / %d 处" % [searched, ordinary], 15, UI.INK_SOFT))
+		var search_line := UI.hbox(8)
+		v.add_child(search_line)
+		search_line.add_child(UI.expand(UI.label("搜寻 %d / %d 处" % [searched, ordinary], 15, UI.INK_SOFT)))
+		FieldCheck.add_entry(search_line,self,run,bag_block)
 	if site_target != "": v.add_child(UI.label("特色行动：" + site_target, 15, UI.GOLD))
 	v.add_child(UI.wrap_line("带着：" + (Data.describe_items(ex.bag) if not ex.bag.is_empty() else "空手"), 15, UI.INK_SOFT, 300))
 	if Neighbor.state(run).get("stage","") != "closed":

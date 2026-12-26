@@ -38,7 +38,9 @@ static func field_note(run: Dictionary) -> String:
 	var pid := str(ex.get("point", ""))
 	if status(run, pid) != "accepted": return ""
 	var job: Dictionary = JOBS[pid]
-	return "%s托带%s ×1 · 背囊有 %d，回院可交件或自留。" % [job.person, Data.item_name(job.item), Inv.count(ex.bag, job.item)]
+	var n := Inv.count(ex.bag,job.item)
+	var end := "，回院可交件或自留。" if n>0 else "，现在回去只能空手回话。"
+	return "%s托带%s ×1 · 背囊有 %d" % [job.person, Data.item_name(job.item), n]+end
 
 
 static func pack_return(run: Dictionary, ex: Dictionary) -> void:
