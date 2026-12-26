@@ -222,9 +222,10 @@ func _identity_paths(body: VBoxContainer) -> void:
 	if intel != "":
 		var intel_details := UI.vbox(5)
 		intel_details.name = "IdentityIntel"
-		intel_details.add_child(UI.label("更路情报 · 往后几夜的尸潮", 19, UI.GOLD))
-		intel_details.add_child(UI.para(intel, 16))
-		for line in Post.identity_intel(run): intel_details.add_child(UI.para(str(line), 16, UI.JADE))
+		var entries := Post.identity_intel(run)
+		intel_details.add_child(UI.label("更路情报 · 今世更簿", 19, UI.GOLD))
+		intel_details.add_child(UI.para("这一卷的更簿已经对完了。" if entries.is_empty() else intel, 16))
+		for line in entries: intel_details.add_child(UI.para(str(line), 16, UI.JADE))
 		content.add_child(intel_details)
 	content.add_child(UI.sep())
 	content.add_child(UI.label("今世身份选择记录", 19, UI.GOLD))

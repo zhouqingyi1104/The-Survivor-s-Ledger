@@ -1219,13 +1219,35 @@ static func cycle_action(run: Dictionary, case_id: String, action: String, token
 	return result
 
 
+## 更簿只列尚未打完的夜晚。首卷记下的是运尸与残潮的三夜，过了首卷才按选定去路往后排。
 static func identity_intel(run: Dictionary) -> Array:
-	if not Identity.has(run, "wave_intel"): return []
+	if run.get("phase")!="post" or run.get("role")!="watchman": return []
+	var view := run.duplicate(true)
+	if not Identity.has(view,"wave_intel"): return []
+	var today := int(view.pday)
+	var days := [11,17,20]
+	if today>State.STORY_DAYS:
+		if view.get("endless",false):
+			var every := int(Data.table("waves").endless.every)
+			days = range(today,today+3*every+1)
+		elif view.get("hundred_days") is Dictionary:
+			days = Defense.CHRONICLE_WAVES.keys()
+			days.sort()
+		else: return []
 	var lines := []
-	for day in [11, 17, 20]:
-		var wave := Defense.wave_for_run(run, day)
+	for day in days:
+		if day<today: continue
+		var begun: bool = Defense.Schedule.locked(view,day)
+		if begun and not in_night(view): continue
+		var wave := Defense.wave_for_run(view,day)
 		if wave.is_empty(): continue
-		lines.append("第 %d 夜：%d 只，%s。%s" % [day, Defense._count(wave), Defense.mod_names(wave), "今夜已经开打，照原样打完" if int(run.get("wave_day", 0)) == day else "断运或封阵做成后会重新算"])
+		var mods := Defense.mod_names(wave)
+		var text := "第 %d 夜　%d 只　%s"%[day,Defense._count(wave),mods if mods!="" else "寻常"]
+		if begun: text += "　·　已开打"
+		var signal_line := Defense.approach(wave)
+		if signal_line!="": text += "\n"+signal_line
+		lines.append(text)
+		if lines.size()==3: break
 	return lines
 
 

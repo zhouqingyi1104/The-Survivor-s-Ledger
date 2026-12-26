@@ -127,7 +127,7 @@ static func _identity_section(value, compact := false) -> String:
 	var identity := Past.identity_snapshot(value)
 	if identity.is_empty(): return ""
 	var names := {"scholar_collate": "书生校勘符诀", "scholar_diagram": "书生推演纸阵", "escort_intercept": "趟子手强截运尸", "escort_convoy": "趟子手勘旧路早行", "herbalist_lure": "学徒药饵引尸", "herbalist_ink": "学徒研制药墨", "watchman_lane": "更夫轻装探路", "watchman_intel": "更夫辨认残潮"}
-	var skills := {"scribe_talisman": "校勘制符工法", "paper_ritual": "纸阵封阵筹备", "early_convoy": "第17日起旧路早行", "efficient_plague": "节料配避瘟散", "medicinal_talisman": "药墨制符", "light_escape": "轻装撤离筹备", "wave_intel": "第11/17/20夜尸数与特性情报"}
+	var skills := {"scribe_talisman": "校勘制符工法", "paper_ritual": "纸阵封阵筹备", "early_convoy": "第17日起旧路早行", "efficient_plague": "节料配避瘟散", "medicinal_talisman": "药墨制符", "light_escape": "轻装撤离筹备", "wave_intel": "第11/17/20夜及首卷后最近三场的敌情"}
 	var out := "\n### 旧世身份专属解法\n\n以下只记录旧世本人的选择和完成工法。旧世经验只解锁新世备选，不等于今世已学习、已取证或已施工；NPC仍须本人实际觉醒才知道旧事。\n\n"
 	if identity.chosen == "": out += "- 合卷时身份工作尚未完工，专属能力尚未生效。\n" if not identity.work.is_empty() else "- 合卷时尚未选择身份解法。\n"
 	elif int(identity.completed_t) < 0: out += "- 已选择%s，但合卷时没有完工，专属能力尚未生效。\n" % names[identity.chosen]

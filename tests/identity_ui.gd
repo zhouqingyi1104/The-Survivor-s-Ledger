@@ -171,7 +171,9 @@ func snapshot(name: String, target: Node = null) -> void:
 		check(scroll != null and scroll.get_v_scroll_bar().max_value > scroll.size.y, "Identity details do not scroll")
 	DisplayServer.window_move_to_foreground()
 	RenderingServer.force_draw()
-	var path := OS.get_environment("TEMP").path_join("ledger-identity-" + name + ".png")
+	var shots := OS.get_environment("JY_TEST_SHOTS")
+	if shots=="": shots = OS.get_environment("TEMP")
+	var path := shots.path_join("ledger-identity-" + name + ".png")
 	check(get_viewport().get_texture().get_image().save_png(path) == OK, "Identity screenshot failed")
 	print("Identity UI frame: ", path)
 
@@ -248,6 +250,20 @@ func test_legacy(role: String) -> void:
 		var scroll: ScrollContainer = modal().find_child("IdentityDetailsScroll", true, false)
 		scroll.ensure_control_visible(modal().find_child("IdentityIntel", true, false))
 		await snapshot("intel")
+		await close_modals()
+		Game.run.hundred_days = {"choices":{},"first_route":"hold"}
+		Game.run.pday = 86
+		Game.run.t = 85*1440+240
+		Game.go("post")
+		await frames(10)
+		await open_identity(true)
+		var late: Node = modal().find_child("IdentityIntel",true,false)
+		var future := labels_in(late)
+		check("第 87 夜" in future and "第 94 夜" in future and "第 100 夜" in future and "第 11 夜" not in future,"首卷后看接下来的三场")
+		check("长街合围" in future and "第三轮" in future,"更簿标明来路")
+		scroll = modal().find_child("IdentityDetailsScroll",true,false)
+		scroll.ensure_control_visible(late)
+		await snapshot("late")
 	await fresh(role, true)
 	var before := Game.run.duplicate(true)
 	old_callback.call()

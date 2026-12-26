@@ -15,7 +15,7 @@ const ACTIONS := {
 	"herbalist_lure": {"role": "herbalist", "name": "辨药导走尸群", "cost": {"plague_powder": 1, "mugwort": 3}, "minutes": 60, "energy": 6, "hp": 0, "cap": "efficient_plague", "legacy": "", "effect": "开启青云观，学会省艾草的药方。"},
 	"herbalist_ink": {"role": "herbalist", "name": "调配救邻药墨", "cost": {"mugwort": 2, "water": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "medicinal_talisman", "legacy": "gave_medicine", "effect": "能去青云观了，学会药墨镇尸符；不学省艾草的方子，也不导尸减潮，证据还得亲自去取。"},
 	"watchman_lane": {"role": "watchman", "name": "勘明轻装更道", "cost": {"lamp_oil": 1}, "minutes": 60, "energy": 6, "hp": 0, "cap": "light_escape", "legacy": "", "effect": "能去青云观了，学会轻装撤离：省木料铁钉，但准备和撤离都更久；尸潮不减。"},
-	"watchman_intel": {"role": "watchman", "name": "核对前世运尸更簿", "cost": {"talisman_paper": 1, "water": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "wave_intel", "legacy": "returned_evidence", "effect": "能去青云观了，能摸清往后几夜尸潮的实底；不学轻装更道，也不断运。"},
+	"watchman_intel": {"role": "watchman", "name": "核对前世运尸更簿", "cost": {"talisman_paper": 1, "water": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "wave_intel", "legacy": "returned_evidence", "effect": "可去青云观。更簿记第 11、17、20 夜，过了首卷再往后看三场。不学轻装更道，也不断运。"},
 }
 const ORDER := ["scholar_collate", "scholar_diagram", "escort_intercept", "escort_convoy", "herbalist_lure", "herbalist_ink", "watchman_lane", "watchman_intel"]
 const CRAFTS := {"scribe_talisman": "scribe_talisman", "efficient_plague": "efficient_plague", "medicinal_talisman": "medicinal_talisman"}
@@ -225,7 +225,7 @@ static func view(run: Dictionary) -> Dictionary:
 			if _legacy(run, str(entry.tag)): inherited.append(entry.duplicate())
 	return {"title": "身份专属解法", "role_name": str(Data.table("roles").get(role, {}).get("name", role)), "summary": summary,
 		"token": _token(run), "options": options(run), "history": s.history.duplicate(true), "inheritance": inherited, "work": s.work.duplicate(true),
-		"intel": "已经摸清更路的消息：往后几夜来多少、什么样，写在下面；已经开打的那夜不变。" if has(run, "wave_intel") else ""}
+		"intel": "只列还没守完的夜晚。开打前按今世的安排重算，开打后照当夜的数目。" if has(run, "wave_intel") else ""}
 
 static func context(run: Dictionary) -> Dictionary:
 	var s := state(run)

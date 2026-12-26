@@ -160,6 +160,58 @@ func test_wave_and_intel() -> void:
 	check(intel.size() == 3 and str(intel[0]).contains(str(Defense._count(Defense.wave_for_run(watch, 11)))), "Unlocked intelligence disagrees with actual wave")
 	check(not Identity.has(watch, "light_escape"), "Watchman gained both exclusive routes")
 
+func test_future_intel() -> void:
+	var run := mortuary("watchman","returned_evidence")
+	select(run,"watchman_intel")
+	at(run,12)
+	var seen := Post.identity_intel(run)
+	check(seen.size()==2 and seen[0].begins_with("第 17 夜") and seen[1].begins_with("第 20 夜"),"旧更簿不重算打完的第十一夜")
+	at(run,20)
+	check(Post.identity_intel(run).size()==1,"首卷不在选择去路前预发后续敌情")
+	at(run,21)
+	check(Post.identity_intel(run).is_empty(),"短卷没有第二十一日的敌情")
+	run.hundred_days = {"choices":{},"first_route":"hold"}
+	for way in ["hold","escape","ritual"]:
+		run.hundred_days.first_route = way
+		for day in range(21,101):
+			at(run,day)
+			var before := run.duplicate(true)
+			var details := Post.identity_intel(run)
+			check(before==run,"看更簿不扰动局面")
+			var upcoming := []
+			for d in range(day,101):
+				var wave := Defense.wave_for_run(run,d)
+				if wave.is_empty(): continue
+				var i := upcoming.size()
+				upcoming.append(d)
+				if not check(i<details.size(),"缺少应守的夜晚"): break
+				check(details[i].begins_with("第 %d 夜　%d 只"%[d,Defense._count(wave)]),"按去路和时辰核人数")
+				check(Defense.mod_names(wave) in details[i],"按当夜特性")
+				var peak := Defense.approach(wave)
+				if peak!="": check(peak in details[i],"更簿和实战的来路一致")
+				if upcoming.size()==3: break
+			check(upcoming.size()==details.size(),"不过度报信")
+	at(run,100,Defense.WAVE_AT)
+	run.wave_due = true
+	run.buffs.append("ward")
+	Post.resolve_wave(run)
+	var fixed := Post.identity_intel(run)
+	check(fixed.size()==1 and "已开打" in fixed[0],"今夜开打按守夜账")
+	run.hundred_days.first_route = "hold"
+	check(fixed==Post.identity_intel(run),"开打后人数不漂移")
+	for i in 2: Post.nod_round(run)
+	check(run.phase=="post" and Post.identity_intel(run).is_empty(),"百日打完不报旧夜")
+	run.night = {}
+	run.endless = true
+	at(run,101)
+	var late := Post.identity_intel(run)
+	check(late.size()==3 and late[0].begins_with("第 101 夜") and late[2].begins_with("第 107 夜"),"继续求生看真实日历")
+	run.flags.daily = "2026-12-26"
+	check(Post.identity_intel(run).is_empty(),"每日挑战不能靠前世偷看")
+	run.flags.erase("daily")
+	run.phase = "ending"
+	check(Post.identity_intel(run).is_empty(),"收卷不报未来")
+
 func test_late_intervention() -> void:
 	for role in ["escort","herbalist"]:
 		var id := "escort_intercept" if role=="escort" else "herbalist_lure"
@@ -267,6 +319,7 @@ func _ready() -> void:
 	test_recipes_and_costs()
 	if failures: get_tree().quit(1); return
 	test_wave_and_intel()
+	test_future_intel()
 	test_late_intervention()
 	if failures: get_tree().quit(1); return
 	test_new_routes()
