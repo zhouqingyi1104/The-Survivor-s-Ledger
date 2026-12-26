@@ -7,6 +7,7 @@ const Data = Book.Data
 const House = preload("res://scripts/core/homecoming.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
+const Witness = preload("res://scripts/core/witness_book.gd")
 const LIMIT := 8
 const KEY := "closed_books"
 
@@ -16,12 +17,13 @@ static func _whole(value, least: int, most: int) -> bool:
 
 
 static func valid(row) -> bool:
-	if not row is Dictionary or row.size()!=9 or not _whole(row.get("version"),1,1): return false
+	if not row is Dictionary or not _whole(row.get("version"),1,2) or row.size()!=8+row.version: return false
 	if not _whole(row.get("life"),1,1000000): return false
 	if not row.get("role") is String or row.role not in Data.table("roles"): return false
 	if not row.get("route") is String or row.route not in Book.ROUTE: return false
 	if not row.get("keeper") is String or (row.keeper!="" and row.keeper not in House.rows()): return false
 	if not row.get("choices") is Dictionary or row.choices.size()!=Data.table("hundred_days").events.size(): return false
+	if row.version==2 and (not Witness.valid_records(row.get("witness"),row.choices,Book.State.CHRONICLE_DAYS) or row.witness.is_empty()): return false
 	if not row.get("cover") is String or (row.cover!="" and row.cover not in row.choices): return false
 	for event in Data.table("hundred_days").events:
 		var choice = row.choices.get(event.id)
@@ -66,6 +68,9 @@ static func keep(run: Dictionary, meta: Dictionary) -> bool:
 		"keeper":House.keeper(run),"streets":lanes,"choices":run.hundred_days.choices.duplicate(),
 		"cover":Album.cover(run).get("id","") if Album.valid_saved(run) else "","play_time":null}
 	if TimeBook.valid(run.get("play_time")): row.play_time = run.play_time.duplicate(true)
+	if Witness.valid_saved(run) and not Witness.record(run).is_empty():
+		row.version = 2
+		row.witness = Witness.record(run).duplicate(true)
 	if not valid(row): return false
 	rows.push_front(row)
 	meta[KEY] = rows.slice(0,LIMIT)

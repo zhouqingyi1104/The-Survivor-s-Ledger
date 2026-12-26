@@ -75,7 +75,13 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 	_letter(note,desk,row,here)
 	var foot := UI.hbox(10)
 	body.add_child(foot)
-	foot.add_child(UI.expand(UI.para("只存本机近八次百日通关。窗灯记回信，街灯记送货。签是当年的封面，异是回法或回音有别。",15)))
+	var tip := "本机近八次通关。签是封面，异是回法或回音有别。"
+	if not row.has("witness"): tip += "窗灯记回信，街灯记送货。"
+	foot.add_child(UI.expand(UI.para(tip,15)))
+	if row.has("witness"):
+		var story := UI.button("葬钱案 · 判词" if row.witness.size()==6 else "葬钱案 · 旧证",_evidence.bind(row))
+		story.name = "BoundCase"
+		foot.add_child(story)
 	if desk.old>=0:
 		var changed: Array = desk.changes
 		var ref: int = desk.rows[desk.old].life
@@ -108,7 +114,37 @@ static func _letter(note: VBoxContainer, desk: Dictionary, row: Dictionary, page
 		note.add_child(UI.para(House.rows()[row.keeper].answer,17,UI.CINNABAR))
 	if desk.at in desk.changes:
 		note.add_child(UI.sep())
-		_reply(note,desk.previous[desk.at],"第 %d 世"%desk.rows[desk.old].life,UI.GOLD)
+		var prior: Dictionary = desk.previous[desk.at]
+		var when := "第 %d 世"%desk.rows[desk.old].life
+		if prior.label==page.label:
+			var difference: String = prior.echo if prior.echo!="" else "当时没有这段回音。"
+			note.add_child(UI.para(when+"也这样回信。"+difference,17,UI.GOLD))
+		else: _reply(note,prior,when,UI.GOLD)
+
+
+static func _evidence(row: Dictionary) -> void:
+	if not UI.has_modal(KEY): return
+	UI.open_modal("old_witness","第 %d 世　·　葬钱案"%row.life,_read.bind(row),true,794)
+
+
+static func _read(body: VBoxContainer, row: Dictionary) -> void:
+	var verdict := Volumes.Witness.close(row.witness)
+	if not verdict.is_empty():
+		body.add_child(UI.heading("判词　·　"+verdict.title,21,UI.CINNABAR))
+		body.add_child(UI.para(verdict.text,18,UI.INK))
+		body.add_child(UI.sep())
+	var entries := UI.vbox(8)
+	var catalog := Volumes.Witness.source()
+	entries.add_child(UI.para(catalog.voices[row.role],17,UI.GOLD))
+	for i in row.witness.size():
+		var o: Dictionary = catalog.opening if i==0 else catalog.pages[i-1]
+		var heading: String = o.title
+		if i>0:
+			heading += "　·　"+(o.witness+"落款" if row.witness[i].proof=="name" else "只留"+o.object)
+		entries.add_child(UI.heading(heading,20))
+		entries.add_child(UI.para(o.answer,17))
+		if i>0: entries.add_child(UI.para(o[row.witness[i].proof],17,UI.JADE))
+	body.add_child(UI.scroll(entries,319))
 
 
 static func _reply(note: VBoxContainer, page: Dictionary, when: String, color: Color) -> void:

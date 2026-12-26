@@ -7,7 +7,7 @@ const Archive = preload("res://scripts/core/life_memory_file.gd")
 static func final_copy(meta: Dictionary, n: int) -> Dictionary:
 	var r := ended(["hold","escape","ritual"][n%3],["table","names","ferry"][n%3],n%2==0)
 	Past.begin(r,meta)
-	r.play_time = {"periods":[1000,6200000,5400000,7100000,8200000,9100000],"partial":false}
+	r.play_time = {"periods":[30000,130000,182000,410000,300000,241000],"partial":false}
 	if n%2==0:
 		r.hundred_days.choices.well_bucket = "shift"
 		r.hundred_days.letter_album = {"pages":[{"id":"well_bucket","reply":"shift","day":12}],"cover":"well_bucket"}

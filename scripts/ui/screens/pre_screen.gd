@@ -183,6 +183,10 @@ func build_hud() -> void:
 	if not world.walking:
 		FirstSteps.city(hud, _follow_guide)
 	var top := UI.hbox(6)
+	if run.has("hundred_days") and not run.get("endless",false):
+		var leaf := preload("res://scripts/ui/dialogs/witness_book.gd").entry(run,true)
+		leaf.disabled = world.walking
+		top.add_child(leaf)
 	var opening_entry := UI.button("今世开局", Dialogs.opening_info)
 	opening_entry.set_meta("opening_entry", "pre")
 	top.add_child(Marks.on_button(opening_entry, &"opening"))

@@ -28,6 +28,9 @@ func build() -> void:
 		walk.name = "VisitAfterwards"
 		walk.tooltip_text = "归市尾声。看看旧识，把前屋托给一个人，也可以暂时不选。随时能回到这里。"
 		head.add_child(walk)
+		var leaf := preload("res://scripts/ui/dialogs/witness_book.gd").entry(run,true)
+		if run.hundred_days.get("witness",[]).size()==6: leaf.text = "看判词"
+		head.add_child(leaf)
 	head.add_child(UI.spacer())
 	var figures := UI.vbox(2)
 	figures.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -5,7 +5,7 @@ const TABLES := ["items", "shops", "facilities", "roles", "talents", "recipes", 
 	"devices", "map_points", "waves", "weather", "omens", "wishes", "events", "clues",
 	"furniture", "difficulty", "challenge", "companions", "chores", "hundred_days", "side_cases", "street_atlas", "shared_meals", "found_goods",
 	"night_lights", "fog_lanes", "homecoming", "seasonal_work", "market_relief", "old_promises", "morning_calls", "well_turns",
-	"first_orders"]
+	"first_orders", "witness_book"]
 
 static var _tables: Dictionary = {}
 

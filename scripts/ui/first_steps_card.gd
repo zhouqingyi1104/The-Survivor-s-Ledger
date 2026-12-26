@@ -37,6 +37,9 @@ static func city(hud: Control, travel: Callable) -> void:
 	head.add_child(UI.spacer())
 	head.add_child(UI.button("收起指引", toggle, false, "在劫余录的「今世」页能重新显示。"))
 	box.add_child(head)
+	if run.day==1 and run.loc=="home" and run.hour==Pre.State.OPEN_HOUR and not run.hundred_days.has("witness"):
+		box.add_child(UI.wrap_line("你醒在尸劫前三日。右上角的生死簿写着你的死期，葬钱却已经叫人领了。",17,UI.CINNABAR,278))
+		box.add_child(UI.sep())
 	box.add_child(UI.wrap_line(step.hint, 17, UI.INK, 278))
 	box.add_child(UI.sep())
 	var grid := UI.grid(2, 6, 3)

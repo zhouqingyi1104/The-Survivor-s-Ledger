@@ -56,6 +56,7 @@ func _through() -> void:
 	var bottom := _by_text(main._screen,"退出")
 	if not check(_by_text(main._screen,"百日旧卷")!=null and _by_text(main._screen,"续写此录")!=null and bottom!=null,"续写和回看并列"): return
 	if not _fits(main._screen): return
+	if OS.get_environment("JY_TEST_SHOTS")!="": await get_tree().create_timer(1.3).timeout
 	await _save("volumes-01-title")
 	await click(_by_text(main._screen,"百日旧卷"))
 	if not check(main.has_modal(KEY),"点开结算过的旧卷"): return

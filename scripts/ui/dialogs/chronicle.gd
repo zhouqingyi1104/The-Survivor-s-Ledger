@@ -22,6 +22,7 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 	caption_row.add_child(UI.label("%s　·　%s" % [chapter.days, chapter.title], 20, UI.GOLD))
 	if preload("res://scripts/core/chapter_book.gd").current(run) >= 0:
 		caption_row.add_child(UI.spacer())
+		caption_row.add_child(preload("res://scripts/ui/dialogs/witness_book.gd").entry(run))
 		var scroll := UI.button("临川长卷",Dialogs.chapter_book)
 		scroll.set_meta("chapter_book","letters")
 		caption_row.add_child(scroll)
