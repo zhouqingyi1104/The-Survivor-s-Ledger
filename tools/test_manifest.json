@@ -1560,6 +1560,24 @@
       "success_regex": "(?m)^\\[field_time_ui\\] checks=[1-9][0-9]* completed=(?P<count>[1-9][0-9]*)/(?P=count) failures=0\\r?$"
     },
     {
+      "id": "event_outlook",
+      "entry": "tests/event_outlook.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 95,
+      "success_regex": "(?m)^\\[event_outlook\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "event_outlook_ui",
+      "entry": "tests/event_outlook_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[event_outlook_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "event_goods",
       "entry": "tests/event_goods.gd",
       "kind": "script",

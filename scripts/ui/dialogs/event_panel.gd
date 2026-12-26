@@ -8,6 +8,7 @@ extends RefCounted
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Events = preload("res://scripts/core/events.gd")
+const Outlook = Events.Outlook
 const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Director = preload("res://scripts/core/director.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
@@ -59,11 +60,22 @@ static func _build(body: VBoxContainer, opening: String, drafts: Dictionary) -> 
 		var bill = Goods.ticket(run,c,drafts,k)
 		var b := UI.button(text, _answer.bind(run,run.pending_event,k,bill), not ok, block)
 		if e.has("appointment"): b.name = "VisitorReply%d"%k
-		elif bill!=null: b.name = "EventReply%d"%k
+		elif _ordinary(run,e): b.name = "EventReply%d"%k
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		body.add_child(b)
 		if bill!=null: Goods.attach(body,run,c,k,drafts,bill)
-		if c.get("hint", "") != "":
+		if _ordinary(run,e):
+			var odds:=Outlook.chances(run,c)
+			var hint:=Outlook.detail(run,c,odds)
+			if hint!="":
+				var line:=UI.para(hint,15,UI.INK_SOFT)
+				line.name="EventHint%d"%k
+				body.add_child(line)
+			if ok and odds.death>0.0:
+				var warning:=UI.para(Outlook.danger(odds),16,UI.CINNABAR)
+				warning.name="EventDanger%d"%k
+				body.add_child(warning)
+		elif c.get("hint", "") != "":
 			body.add_child(UI.para(c.hint, 15, UI.INK_SOFT))
 		if str(run.pending_event).begins_with("world:"):
 			body.add_child(UI.para(Director.effect_hint(c), 15, UI.INK_SOFT))
@@ -98,8 +110,22 @@ static func _reserve(run: Dictionary) -> void:
 	Kit.act(Neighbor.prepare_pry.bind(run))
 
 
-static func _answer(run: Dictionary, id: String, k: int, bill = null) -> void:
-	if not is_same(run,Game.run) or id!=Game.run.pending_event or not UI.has_modal("event") or UI.has_modal(Goods.KEY): return
+static func _ordinary(run: Dictionary, e: Dictionary) -> bool:
+	return e.get("story","")=="" and not str(run.pending_event).begins_with("world:")
+
+
+static func _answer(run: Dictionary, id: String, k: int, bill = null, accepted := {}) -> void:
+	if not is_same(run,Game.run) or id!=Game.run.pending_event or not UI.has_modal("event"): return
+	if UI.has_modal(Goods.KEY) or UI.has_modal("confirm"): return
+	var event:=Events.entry(run)
+	if k<0 or k>=event.get("choices",[]).size(): return
+	if _ordinary(run,event):
+		var c: Dictionary=event.choices[k]
+		if not Events.choice_ok(run,c): return
+		var odds:=Outlook.chances(run,c)
+		if odds.death>0.0 and accepted!=odds:
+			Dialogs.confirm("还要冒这个险吗","%s\n%s"%[c.text,Outlook.danger(odds)],"仍然这样做",_answer.bind(run,id,k,bill,odds))
+			return
 	Kit.act(func(): return Events.choose(run,k,bill))
 
 

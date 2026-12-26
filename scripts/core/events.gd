@@ -8,6 +8,7 @@ const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Consumables = preload("res://scripts/core/consumables.gd")
 const Goods = preload("res://scripts/core/event_goods.gd")
+const Outlook = preload("res://scripts/core/event_outlook.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -18,7 +19,7 @@ const Calls = preload("res://scripts/core/morning_calls.gd")
 static func entry(run: Dictionary) -> Dictionary:
 	if str(run.pending_event).begins_with("world:"): return Director.entry(run)
 	if str(run.pending_event).begins_with(Calls.PREFIX): return Calls.entry(run)
-	return Data.table("events").get(run.pending_event, {})
+	return Outlook.entry(run,Data.table("events").get(run.pending_event, {}))
 
 const SEEDS := ["seed_cabbage", "seed_radish", "seed_chive"]
 
@@ -118,11 +119,16 @@ static func choose(run: Dictionary, idx: int, ticket = null) -> String:
 				run.silver -= n
 			_:
 				Inv.add(run.home, k, -n)
+	var hp:=State.attr(run,"hp")
+	var sick: bool=run.plague
 	var result := _apply(run, choice.get("fx", {}))
 	if result == "":
 		result = choice.get("result", "")
 	if choice.has("dose"):
 		result += Consumables.apply_paid(run,Data.item(choice.dose))
+	if id in ["night_knock","drift_horde"] and State.attr(run,"hp")<hp:
+		result+="　气血 %d → %d。"%[hp,State.attr(run,"hp")]
+		if run.plague and not sick: result+="染上了尸瘟。"
 	if e.get("story","")=="morning":
 		Calls.record(run,e.appointment,choice)
 	if not id in run.seen_events:
@@ -158,8 +164,8 @@ static func _apply(run: Dictionary, fx: Dictionary) -> String:
 	if fx.has("raid"):
 		run.raid_tonight = true
 	if fx.has("plague"):
-		var p := 1.0 if not State.is_role(run, "herbalist") else 0.5
-		if Rng.chance(run, p):
+		var p := Outlook.exposure(run)
+		if Rng.chance(run, p) or p>=1.0:
 			run.plague = true
 		elif not run.plague:
 			text = "差点染上尸瘟，凭着药铺里学的法子压了下去。"
