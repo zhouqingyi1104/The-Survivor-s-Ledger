@@ -22,10 +22,12 @@ func _ready() -> void:
 	if not failed: await _boundary()
 	if not failed: await _finish()
 	if not failed: await _short_game()
-	main.queue_free()
-	await frames(4)
 	print("[chapter_book_ui] %d checks, %d failures" % [checks,int(failed)])
-	get_tree().quit(int(failed))
+	if failed:
+		main.queue_free()
+		await frames(4)
+		get_tree().quit(1)
+	else: main.quit_game()
 
 
 func _save(tag: String) -> void:
@@ -89,6 +91,11 @@ func _during() -> void:
 func _morning(day: int, pending: bool) -> void:
 	Game.run = Fixture.populated(day)
 	var run := Game.run
+	if day==100:
+		var extras := Fixture.market_day()
+		if not check(not extras.is_empty(),"三幕菜车原件"): return
+		run.hundred_days.relief = Post.Relief.book(extras).duplicate(true)
+		run.hundred_days.first_orders = Post.FirstOrders.book(extras).duplicate(true)
 	if pending: run.hundred_days.choices.erase("hundredth_register")
 	run.t = day*Post.DAY
 	run.attrs.hp = 90
@@ -144,8 +151,19 @@ func _finish() -> void:
 	for i in 5:
 		await click(button_named("chapter_book","chapter_tab",str(i)))
 		if not check(labels(main._modals.chapter_book).contains(Book.page(Game.run,i).effect),"该幕对应实际分班"): return
-		if i == 1: await _save("06-stories")
+		if i == 1:
+			await _save("06-stories")
+			if not await _browse(i,"公灶","06-meals"): return
+		if i == 2:
+			var all := button_named("chapter_book","chapter_filter","全部")
+			check(all!=null and all.button_pressed and button_named("chapter_book","chapter_filter","头单")==null,"换幕回到全部，不预告往后的分类")
 		if i == 4: await _save("07-market")
+	if not await _browse(4,"头单","07-bills"): return
+	var order := Post.FirstOrders.tale(Post.FirstOrders.book(Game.run).front())
+	if not check(order.later in labels(main._modals.chapter_book),"结局读到头单后话"): return
+	if not await _browse(4,"菜车","07-cart"): return
+	await click(button_named("chapter_book","chapter_filter","全部"))
+	check(order.later in labels(main._modals.chapter_book),"恢复全部后能重读")
 	await key(KEY_ESCAPE)
 	for pair in [["goods_archive","lost_book"],["meal_archive","meal_history"],["street_history","atlas_history"],["ending_review","ending_report"]]:
 		await click(_by_meta(pair[0]))
@@ -153,6 +171,26 @@ func _finish() -> void:
 		if pair[0] == "ending_review": await _save("08-review")
 		await key(KEY_ESCAPE)
 	check(Game.meta == meta and Game.run == before,"看完不先结算")
+
+
+func _browse(which: int, topic: String, shot_name: String) -> bool:
+	var part := Book.page(Game.run,which)
+	var book: Control = main._modals.chapter_book
+	if not _fits(book): return false
+	var btn := button_named("chapter_book","chapter_filter",topic)
+	if not check(btn!=null and btn.text=="%s %d"%[topic,part.counts[topic]],"分类显示确切页数 "+topic): return false
+	var roll: ScrollContainer = book.find_child("ChapterEvents%d"%which,true,false)
+	roll.scroll_vertical = 500
+	await frames()
+	await click(btn)
+	if not check(btn.button_pressed and roll.scroll_vertical==0 and _fits(book),"只换左侧旧页，自页首看起 "+topic): return false
+	for n in part.notes:
+		if not check((n.title in labels(roll))==(n.category==topic),"按原件筛选 "+n.title): return false
+	await _save(shot_name)
+	Game.refresh()
+	await frames()
+	var again := button_named("chapter_book","chapter_filter",topic)
+	return check(again!=null and again.button_pressed and _fits(book),"刷新仍在本类 "+topic)
 
 
 func _short_game() -> void:

@@ -1,5 +1,5 @@
 extends RefCounted
-## 一卷五幕。原件仍保存在各自的信、街图、同行、公灶和归物记录中。
+## 一卷五幕。只读各项原始记录，水单、菜车与开张头单按办妥的日子入卷。
 ## 按来信、报失或委托初次登场的日子编排。补办时在正文标明实际完成日。
 const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
@@ -15,6 +15,9 @@ const Night = preload("res://scripts/core/night_preview.gd")
 const Light = preload("res://scripts/core/night_lights.gd")
 const Promises = Post.Promises
 const Calls = preload("res://scripts/core/morning_calls.gd")
+const Well = Post.Well
+const Cart = Post.Relief
+const Orders = Post.FirstOrders
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
@@ -116,6 +119,36 @@ static func _people(run: Dictionary, which: int, notes: Array) -> void:
 		notes.append(_note(row.day,"归物",row.title,"第 %d 日交还 %d 件。%s" % [rec.day,rec.order.size(),row.resolution],gift))
 
 
+## 井班可以跨幕接，菜车可以攒。只记交付过的那一天，不按最早可办日期倒填。
+static func _supplies(run: Dictionary, which: int, notes: Array) -> void:
+	var water := Well.book(run)
+	for row in Data.table("well_turns"):
+		var rec: Dictionary = water.get(row.id,{})
+		if rec.is_empty() or index(rec.day)!=which or rec.day>run.pday: continue
+		var paid := Data.describe_items({rec.food:Well.FOOD[rec.food]})
+		notes.append(_note(rec.day,"分水",row.by+"　·　"+row.title,row["after_"+rec.choice],
+			"谢饭　%s。%s"%[paid,Well.bargain(rec)]))
+	for shop in Cart.rows():
+		var trips := Cart.history(run,shop)
+		var row: Dictionary = Cart.rows()[shop]
+		for i in trips.size():
+			var trip: Dictionary = trips[i]
+			if index(trip.day)!=which or trip.day>run.pday: continue
+			var action := "%s　·　%s　第 %d 车"%[Cart.name_of(shop),Cart.METHODS[trip.method],i+1]
+			var after := ""
+			if i+1==Cart.TRIPS:
+				var stall := Cart.venue(run,shop)
+				after = "%s开张，捎回%s。%s"%[stall.sign,Data.describe_items(stall.gift),stall.ending]
+			notes.append(_note(trip.day,"菜车",action,row.scenes[i],after))
+	for line in Orders.book(run):
+		if index(line.day)!=which or line.day>run.pday: continue
+		var tale := Orders.tale(line)
+		var bill := "出了%s，捎回%s。"%[Data.describe_items(tale.spent),Data.describe_items(tale.gift)]
+		var after: String = tale.after
+		if run.phase=="ending": after += "　百日之后，"+tale.later
+		notes.append(_note(line.day,"头单",tale.title+"　·　"+Orders.title(line.stalls),tale.ask+bill,after))
+
+
 static func page(run: Dictionary, which: int) -> Dictionary:
 	if which < 0 or which > current(run): return {}
 	var chapter: Dictionary = chapters()[which]
@@ -125,6 +158,7 @@ static func page(run: Dictionary, which: int) -> Dictionary:
 	_letter_pages(run,which,notes)
 	_routes(run,id,notes)
 	_people(run,which,notes)
+	_supplies(run,which,notes)
 	notes.sort_custom(func(a,b): return a.day > b.day)
 	var count := {}
 	for note in notes: count[note.category] = int(count.get(note.category,0))+1

@@ -53,9 +53,17 @@ func _relief(run: Dictionary) -> bool:
 
 func _afterwards(run: Dictionary) -> void:
 	super._afterwards(run)
+	var pages := []
+	var trips := 0
+	for which in 5:
+		var archive := preload("res://scripts/core/chapter_book.gd").page(run,which)
+		pages.append_array(archive.notes.filter(func(n): return n.category=="头单"))
+		trips += int(archive.counts.get("菜车",0))
+	check(pages.size()==receipts.size() and trips==Post.Relief.book(run).size(),"单做和合做均一单一页，菜车按发车次数计")
 	var count := 0
 	for line in Orders.book(run):
 		var story := Orders.tale(line)
+		check(pages.any(func(n): return n.day==line.day and Orders.title(line.stalls) in n.title and story.later in n.after),"结局每张头单都有对应招牌与后话")
 		check(story.title in bills and line in receipts and not story.later.is_empty(),"留到百日再听")
 		epilogue.chars += story.later.length()
 		count += 1

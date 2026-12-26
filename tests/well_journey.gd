@@ -47,6 +47,13 @@ func play_day(r: Dictionary) -> void:
 	if failures == 0 and day in [20,40,60,80,100]:
 		var copy := _reload(r.duplicate(true))
 		check(Well.book(r)==Well.book(copy),"合卷、换幕仍能读水簿")
+		var archive = preload("res://scripts/core/chapter_book.gd")
+		var filed := []
+		for which in range(archive.current(copy)+1):
+			filed.append_array(archive.page(copy,which).notes.filter(func(n): return n.category=="分水"))
+		check(filed.size()==receipts.size(),"水单如数入卷，不按空缺旬次补记")
+		for rec in Well.book(copy).values():
+			check(filed.any(func(n): return n.day==rec.day and Well.bargain(rec) in n.after),"按实际分水日与守夜、代浇约定入卷")
 
 
 func choose_policy(r: Dictionary) -> void:

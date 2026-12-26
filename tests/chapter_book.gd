@@ -69,8 +69,66 @@ static func populated(day := 100) -> Dictionary:
 	return run
 
 
+## 第三幕末发车、第四幕再送，第五幕才开张。给长卷窗口和规则测试共用同一份成交记录。
+static func market_day() -> Dictionary:
+	var run := sample(60)
+	run.home.merge({"radish":48,"cabbage":40,"water":60,"firewood":18},true)
+	for day in [60,61,96]:
+		run.pday = day
+		run.t = (day-1)*Post.DAY+180
+		var method := "pot" if day==61 else "basket"
+		if Post.send_relief(run,"market",method,Post.Relief.quote(run,"market",method))!="": return {}
+	var first := Post.FirstOrders.quote(run,"market")
+	if Post.first_order(run,"market","",first)!="": return {}
+	return run
+
+
+func _orders() -> void:
+	var run := market_day()
+	check(not run.is_empty(),"三次发车开张，送出第一单")
+	if run.is_empty(): return
+	var record: Dictionary = Post.FirstOrders.book(run).front()
+	var tale := Post.FirstOrders.tale(record)
+	var snapshot := run.duplicate(true)
+	var pages := []
+	for i in 5:
+		var part := Book.page(run,i)
+		check(part.counts.get("菜车",0)==int(i>=2) and part.counts.get("头单",0)==int(i==4),"按真实日期分幕，没按领票日期补账")
+		pages.append_array(part.notes.filter(func(n): return n.category=="菜车"))
+	var sign_name: String = Post.Relief.venue(run,"market").sign
+	check(pages.size()==3 and pages[0].day==60 and pages[1].day==61 and pages[2].day==96 and "支锅煮汤" in pages[1].title,"保留三车手艺与日子")
+	check(pages.size()==3 and pages[0].after=="" and pages[1].after=="" and sign_name in pages[2].after,"第三车才挂招牌")
+	var current_page := Book.page(run,4)
+	check(current_page.notes.any(func(n): return n.category=="头单" and tale.title in n.title and sign_name in n.title and tale.after in n.after),"可重看接单与收据")
+	check(tale.later not in str(current_page) and snapshot==run,"长卷不提前告诉百日后话，不改局")
+	var parsed := Pack.parse(Pack.to_text(Pack.pack({"run":run},"头单","试验")))
+	check(parsed.ok and Book.page(parsed.data.run,4)==current_page,"跨幕交易重开后仍能翻阅")
+	run.phase = "ending"
+	check(tale.later in str(Book.page(run,4)),"到结局才续写头单后话")
+
+
+func _well() -> void:
+	var water := sample(21)
+	water.home.cabbage = 8
+	var well := Post.Well.current(water)
+	var board := Post.Well.Pours.new(well)
+	var job = preload("res://scripts/core/well_job.gd")
+	for i in 12:
+		var next := board.hint("garden")
+		if next.kind!="pour": break
+		check(board.pour(next.from,next.to),"解井班水题")
+	var rec: Dictionary = job.offer(water,board,"garden","","cabbage")
+	check(job.start(water,rec)=="" and not Book.page(water,1).counts.has("分水"),"分水未办完不提前记账")
+	Post.advance(water,Post.Well.MINUTES)
+	var page := Book.page(water,1)
+	check(not Book.page(water,0).counts.has("分水") and page.counts.get("分水")==1,"第十九日的水单在第二十一日补办")
+	check(page.notes.any(func(n):return n.category=="分水" and n.day==21 and well.after_garden in n.text and Post.Well.bargain(rec) in n.after),"浇菜结果和实际到班日期入卷")
+
+
 func _initialize() -> void:
 	Data.ensure()
+	_orders()
+	_well()
 	var early := sample(1,false)
 	check(Book.page(early,0).notes.is_empty() and Book.page(early,1) == {} and Book.page(early,-1) == {},"不抢答未读来信或露出未到幕")
 	check(Book.errands(early,0)[0][0] == "letter" and Book.errands(early,1).is_empty(),"第一幕从来信起")
