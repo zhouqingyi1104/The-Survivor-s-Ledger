@@ -790,6 +790,10 @@ func choose_policy(run: Dictionary) -> void:
 		_save_chapter(run,"day-026-night")
 	var row := Lights.page(day)
 	if not row.is_empty() and (not selective or day not in [33,56,80,94]): _welcome(run,row)
+	_commit_watch(run)
+
+
+func _commit_watch(run: Dictionary) -> void:
 	super.choose_policy(run)
 
 

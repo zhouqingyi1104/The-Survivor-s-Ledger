@@ -39,6 +39,54 @@ class Pacing(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(log(sample()).replace("[first_clear_pacing]", "[mixed_journey]"))
 
+    def test_story_groups(self):
+        rows = [dict(role=role, seed=seed, well_plan=well, order_style="single", guide=True,
+                     planned_wishes=True, later_meals=True, meal_plan=True, spillway=True,
+                     selective=False, refill_below=12, cargo_plan="drill", cargo_receipts=[{}] * 6)
+                for seed, role in enumerate(("scholar", "escort", "herbalist", "watchman"), 5000)
+                for well in ("guard", "garden")]
+        _mixed_groups(rows, story=True)
+        for bad in (rows[:-1], rows + [rows[0]], [rows[0] | {"order_style": "pair"}] + rows[1:],
+                    [rows[0] | {"cargo_plan": "order"}] + rows[1:]):
+            with self.assertRaises(ValueError):
+                _mixed_groups(bad, story=True)
+        with self.assertRaises(ValueError):
+            parse(log(sample()).replace("[first_clear_pacing]", "[story_journey]"))
+
+    def test_witness_and_drill(self):
+        run = sample()
+        run.update(cargo_plan="drill", verdict="两下相认", signatures=[
+            [0, "open", "opening", 3], [1, "name", "shift", 3], [29, "name", "sign", 4],
+            [49, "mark", "clinic", 5], [73, "name", "proof", 5], [97, "mark", "gap", 6]])
+        planned = [(33, 3, 8), (48, 3, 14), (64, 2, 18), (80, 2, 15), (94, 3, 11), (100, 2, 16)]
+        run["cargo_receipts"] = [dict(day=day, round=wave, extra=tail, kept=True, missed=0, hit=3, entered=0,
+                                      before=day < 100, shortfall=5 if day == 100 else 0, tries=2 if day == 100 else 0,
+                                      item="dog_blood" if day == 100 else "", action="charm" if day == 100 else "")
+                                 for day, wave, tail in planned]
+        run["total"].update(lit=11, cargo_trips=6, cargo_orders=1, drill_nights=6, drill_tries=2,
+                            writ_pages=6, writ_sounds=26)
+        for i, act in enumerate(run["acts"]):
+            trips = (0, 1, 1, 2, 2)[i]
+            act.update(waves=(7, 2, 3, 3, 3)[i], lit=(0, 2, 3, 3, 3)[i], cargo_trips=trips, cargo_orders=int(i == 4),
+                       drill_nights=trips, drill_tries=2 if i == 4 else 0, writ_pages=1 if i else 2,
+                       writ_sounds=(6, 4, 5, 5, 6)[i])
+        parts = estimate(run, {})["contributions_minutes"]
+        self.assertEqual([parts[k] for k in ("writ_pages", "writ_sounds", "drill_nights", "drill_tries", "cargo_orders")],
+                         [3.2, 2.17, 1.6, .4, .2])
+        self.assertEqual(estimate(run, {"writ_sounds": 0})["contributions_minutes"]["writ_sounds"], 0)
+        src = json.dumps(run, ensure_ascii=False)
+        for key, value in [('0, "open"', '1, "open"'), ('"sign", 4', '"gap", 4'), ('"gap", 6', '"gap", 5'),
+                           ('"name"', '"skip"'), ('两下相认', '一街同保'), ('"tries": 2', '"tries": 3'),
+                           ('"before": false', '"before": true'), ('"shortfall": 5', '"shortfall": true'),
+                           ('"dog_blood"', '"water"'), ('"charm"', '"shift"'), ('"drill"', '"order"'),
+                           ('"writ_pages": 6', '"writ_pages": 7'), ('"drill_nights": 6', '"drill_nights": 7')]:
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                estimate(json.loads(src.replace(key, value, 1)), {})
+        no_story = sample()
+        no_story["signatures"] = run["signatures"]
+        with self.assertRaises(ValueError):
+            estimate(no_story, {})
+
     def test_cargo_choices(self):
         rows = []
         for mode in ("skip", "hold", "manual", "order"):
