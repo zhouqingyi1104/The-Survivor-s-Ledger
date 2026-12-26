@@ -4,6 +4,7 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 const Hud = preload("res://scripts/ui/hud_kit.gd")
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const Marks = preload("res://scripts/ui/widgets/fog_marks.gd")
+const Routes = preload("res://scripts/ui/widgets/fog_routes.gd")
 const Chart = Marks.Chart
 const Lane = Chart.Lane
 const Field = Chart.Field
@@ -17,13 +18,19 @@ var _meter: ProgressBar
 var _lead: Label
 var _tip: Label
 var _confirm: Button
+var _plain: PanelContainer
+var _chooser: PanelContainer
+var _routes: Routes
+var _map_key: Label
+var _toggle: Button
 var _key := ""
 
 
-func _pin(content: Control, at: int) -> void:
+func _pin(content: Control, at: int) -> PanelContainer:
 	var frame := Hud.panel(content)
 	screen.hud.add_child(frame)
 	Hud.pin(frame,at,18)
+	return frame
 
 
 func setup(host: Control) -> void:
@@ -45,7 +52,17 @@ func setup(host: Control) -> void:
 	chart.setup(lane,field)
 	chart.picked.connect(screen.go_to)
 	map.add_child(chart)
-	map.add_child(Hud.text("点图行走　·　上北下南　·　家是巷口",14,Hud.SUB))
+	if lane.gusts.is_empty():
+		map.add_child(Hud.text("点图行走　·　上北下南　·　家是巷口",14,Hud.SUB))
+	else:
+		var bar := UI.hbox(4)
+		_map_key = Hud.text("",14,Hud.SUB)
+		bar.add_child(_map_key)
+		bar.add_child(UI.spacer())
+		_toggle = Hud.button("摊图选路",screen.toggle_plan,false,"停步比较近路、风口和所需灯油")
+		_toggle.set_meta("fog_plan",true)
+		bar.add_child(_toggle)
+		map.add_child(bar)
 	map.add_child(UI.sep())
 	_fuel = Hud.text("",16,Chart.JADE,true)
 	map.add_child(_fuel)
@@ -109,14 +126,31 @@ func _footer() -> void:
 	_confirm.custom_minimum_size = Vector2(198,51)
 	_confirm.set_meta("fog_action",true)
 	footer.add_child(_confirm)
-	_pin(footer,Control.PRESET_CENTER_BOTTOM)
+	_plain = _pin(footer,Control.PRESET_CENTER_BOTTOM)
+	if not lane.gusts.is_empty():
+		_routes = Routes.new()
+		_routes.setup(screen)
+		_chooser = _pin(_routes,Control.PRESET_CENTER_BOTTOM)
+		_chooser.hide()
 
 
 func update() -> void:
 	var here: Vector3 = screen.player.position
-	chart.tick(here,screen.rig.yaw,screen.route)
+	var shown: Array = screen.route
+	if _routes:
+		var plan: Dictionary = screen.plan
+		var comparing := not plan.is_empty()
+		_plain.visible = not comparing
+		_chooser.visible = comparing
+		_map_key.text = "点图换目标　·　看金线" if comparing else "点图直走　·　上北下南"
+		_toggle.text = "收图取消" if comparing else "摊图选路"
+		_toggle.tooltip_text = "收起路线，留在原地" if comparing else "停步比较近路、风口和所需灯油"
+		if comparing:
+			_routes.display(lane,field,plan,_key)
+			shown = plan.options[plan.selected].path
+	chart.tick(here,screen.rig.yaw,shown)
 	marks.here = here
-	marks.route = screen.route
+	marks.route = shown
 	marks.queue_redraw()
 	var rooms := maxi(screen.route.size()-1,0)
 	var moving: bool = screen.player.is_walking()
@@ -175,6 +209,7 @@ func directions(body: VBoxContainer) -> void:
 	body.add_child(UI.heading("添灯　·　只在走路时消耗",19,UI.GOLD))
 	body.add_child(UI.para("人多更费灯，巷口、暖炉都能免费添满。灯灭时先用随身的汤。没汤就从巷口重走，未交接的人和旧物回到原处。进巷后可以放心认路，返程预留了时间。",17))
 	if not lane.gusts.is_empty():
+		body.add_child(UI.para("想少过几个风口？先点「摊图选路」，再点人名或巷图。能避风就有两条路可比。走到目标、牵人再到最近的炉火，各要多少油，图上分开算。",16))
 		body.add_child(UI.para("红色起风，停一停。黄色预警，青色风歇。风里走路每米多耗 2.75 点油。",16,UI.JADE))
 	if lane.gate>=0: body.add_child(UI.para("到「铃」拉动井绳，打开「闸」。",16))
 	if lane.tiles.contains("M"): body.add_child(UI.para("等茶的人走不动。到「茶」取一壶，巷里的人可以分着喝。",16))

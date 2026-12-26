@@ -3,6 +3,7 @@ extends "res://scripts/ui/screens/world_screen.gd"
 const Patrol = preload("res://scripts/core/fog/patrol.gd")
 const Lane = Patrol.Lane
 const Field = Patrol.Field
+const Plan = preload("res://scripts/core/fog/route_plan.gd")
 const Street = preload("res://scripts/world/fog_street.gd")
 const Player = preload("res://scripts/world/player.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
@@ -18,6 +19,8 @@ var rig: CamRig
 var compass: Compass
 var route := []
 var target := -1
+var plan := {}
+var _followed := []
 var _chosen := -1
 var _previous := Vector3.ZERO
 var _in_wind := false
@@ -74,6 +77,10 @@ func _process(_delta: float) -> void:
 
 
 func _guide() -> void:
+	if not _followed.is_empty() and player.is_walking() and field.room in _followed:
+		route = _followed.slice(_followed.find(field.room))
+		return
+	_followed = []
 	target = Field.via(lane,field,_chosen) if _chosen in lane.points else _chosen
 	if target<0: target = Field.suggested(lane,field)
 	route = lane.route(field.room,target,field.rang)
@@ -93,8 +100,10 @@ func _physics_process(delta: float) -> void:
 		player.stop()
 		return
 	_previous = here
+	if not plan.is_empty() and _moved(): plan = {}
 	if result=="lost":
 		player.stop()
+		plan = {}
 		_chosen = -1
 		player.position = lane.center(lane.start)
 		_previous = player.position
@@ -110,7 +119,8 @@ func _physics_process(delta: float) -> void:
 		Game.toast.emit("喝下热汤，灯又满了。")
 		Game.refresh()
 	if _arrived and _chosen not in lane.points: _chosen = -1
-	if last!=field.room or _arrived or (field.fuel<=25 and not _low):
+	var took_over := not _followed.is_empty() and not player.is_walking()
+	if last!=field.room or _arrived or took_over or (field.fuel<=25 and not _low):
 		_guide()
 	if _arrived:
 		_arrived = false
@@ -132,7 +142,9 @@ func _arrive() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active() or modal_open(): return
-	if event.is_action_pressed("cancel"): settings()
+	if event.is_action_pressed("cancel"):
+		if plan.is_empty(): settings()
+		else: toggle_plan()
 	elif event.is_action_pressed("journal"): help()
 	elif event.is_action_pressed("interact"): action()
 	elif event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -143,8 +155,60 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## 摊图时点人名只换目标。收图或手动接管都不替玩家接人、添油或交付。
+func toggle_plan() -> void:
+	if not _active() or modal_open() or lane.gusts.is_empty(): return
+	if not plan.is_empty():
+		plan = {}
+		return
+	player.stop()
+	_followed = []
+	_guide()
+	_preview(target)
+
+
+func _preview(i: int) -> void:
+	var stop := Field.via(lane,field,i) if Field.status(lane,field,i)!="" else i
+	var next := Plan.compare(lane,field,stop,player.position)
+	if next.is_empty():
+		next = Plan.compare(lane,field,lane.tiles.find("C"),player.position)
+	if next.is_empty(): return
+	next.pick = i
+	next.selected = 0
+	next.here = player.position
+	next.arrived = next.target==field.room and Field.present(lane,field,player.position)
+	plan = next
+
+
+func choose_path(which: int) -> void:
+	if not _active() or modal_open() or plan.is_empty(): return
+	if which>=0 and which<plan.options.size(): plan.selected = which
+
+
+func _depart() -> void:
+	var path: Array = plan.options[plan.selected].path
+	if path.front()!=field.room or _moved() or plan.arrived:
+		plan = {}
+		return
+	target = plan.target
+	_chosen = plan.pick
+	route = path
+	_followed = path
+	plan = {}
+	player.follow_path(PackedVector3Array(lane.waypoints(path)))
+
+
+func _moved() -> bool:
+	var d: Vector3 = player.position-plan.here
+	return Vector2(d.x,d.z).length()>0.001
+
+
 func go_to(i: int) -> void:
 	if not _active() or modal_open() or not lane.exits.has(i): return
+	if not plan.is_empty():
+		_preview(i)
+		return
+	_followed = []
 	_chosen = i
 	_guide()
 	if route.is_empty():
@@ -172,6 +236,9 @@ func nearby() -> String:
 
 func action() -> void:
 	if not _active() or modal_open() or Game.run.get("pending_event","")!="": return
+	if not plan.is_empty():
+		_depart()
+		return
 	if player.is_walking():
 		player.stop()
 		return
