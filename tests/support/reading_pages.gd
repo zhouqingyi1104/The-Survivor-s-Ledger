@@ -58,8 +58,14 @@ static func prepare(code: String) -> Dictionary:
 
 static func _practice(code: String) -> Dictionary:
 	var day := code.to_int()
+	if code=="100-drill":
+		var prepared := preload("res://tests/lantern_cargo.gd").ready(100,1)
+		prepared.home.glutinous = 1
+		prepared.devices = [{"id":"bagua_mirror","dur":99},{"id":"bagua_mirror","dur":99},{"id":"caltrop_field","dur":1}]
+		return prepared
 	if code=="096-order": return preload("res://tests/first_orders.gd").ready(5)
 	var r := Fixture.sample(day)
+	if code in ["001-witness","097-witness"]: return preload("res://tests/support/practice_pages.gd").witness(r)
 	r.home = {"rice":6,"congee":5,"water":14,"firewood":1,"flatbread":4}
 	match code:
 		"001-fire":

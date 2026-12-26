@@ -5,15 +5,21 @@ const Notes = preload("res://scripts/core/opening_notes.gd")
 const Cook = preload("res://scripts/core/cook_plan.gd")
 const Job = preload("res://scripts/core/well_job.gd")
 const Watch = preload("res://scripts/core/watch_order.gd")
+const Witness = preload("res://scripts/core/witness_book.gd")
+const Drill = preload("res://scripts/core/night_drill.gd")
 const Review = preload("res://scripts/core/night_review.gd")
+const LAST_PROOF := "097-witness"
 const PAGES := [
+	[LAST_PROOF,"葬钱案 · 最后一筹","含谜底。前四枚竹筹，已经有两个人肯落款。按五条口供重排六声，最后一次由你选留人名还是留物证。"],
 	["001-fire","第一锅粥","刚打过水。翻开随身手记，算算现在煮一锅粥，夜里还够不够烤火。猜错了也能再选。"],
+	["001-witness","井底的钱串","刚回过桂娘的信，她从井里捞出一截穿钱绳。拿三声响动核对口供。第一枚竹筹，请她落名还是留下断绳？"],
 	["003-cook","最后一捆柴","在差事单上点「添一道菜」，选白粥。直接煮、捡枯枝、拆旧椽，哪种能留足两捆柴？只剩一捆就烧弱火到天亮，回暖减半。"],
 	["008-meal","还差一分钟开饭","现在是 07:59。勾上白粥，留一碗压底。留下饭单，走过 08:00，再从存货翻回来看今天吃了什么。"],
 	["009-well","头一回轮到分水","三只桶，倒水要倒到底或倒满。试着把水分给菜畦，再重来一次，改约井班帮你守夜。"],
 	["080-review","没人守的那扇窗","刚才从窗边换到了院门。翻开战报，点「重排这一轮」，试试第三轮守在别处，哪一面能少挨几下？"],
 	["096-order","四家都开张了","最后一车刚送到。菜市这单，可以自家做，也可以挑一家搭伙。两家搭伙就要用掉两张头单。"],
 	["099-well","最后一班井水","明晚就要守最后一夜了。给守夜的人分好水，挑一处请他们去守。卡住时，可以只问下一步。"],
+	["100-drill","一把米救铜铃","今晚你替医馆护车。点「试守三轮」，在第二轮前试排贴符，看看院墙缺的那一点守力，能不能用一把糯米补上。"],
 	["100-watch","最后一次换防","市口托你护住开市锣。你刚守完院墙，第三轮的脚步声却在窗下。点「换防 · 敲梆」，比较亲守窗边和引走三只，试着把锣带回来。"]
 ]
 
@@ -25,6 +31,13 @@ static func contains(code: String) -> bool:
 static func matches(r: Dictionary, code: String) -> bool:
 	if r.phase!="post" or r.get("home_floor","courtyard")!="courtyard" or Post.is_busy(r) or r.sleeping \
 			or not r.fight.is_empty() or not r.explore.is_empty() or Post.visiting(r): return false
+	if code=="100-drill":
+		if not Drill.available(r) or r.pending_event!="" or r.wave_due or r.dawn_due or not r.wave_report.is_empty(): return false
+		if int(Post.day_minute(r))!=Post.CURFEW_AT or Post.Lights.record(r,100).get("cargo")!=1: return false
+		var plan := Drill.play(r,"manual")
+		if plan.is_empty() or not plan.sheet.complete or plan.sheet.kept or plan.sheet.rows[1].sides.wall.hit!=1: return false
+		var rice := Watch.quote(plan.turns[0].trial,"charm","glutinous","wall",1)
+		return rice.has("order") and is_same(Drill.play(r,"manual",[rice.order]).sheet.kept,true)
 	if code=="080-review":
 		if r.pending_event!="" or r.plan_due or r.wave_due or r.dawn_due: return false
 		var pages := Review.pages(r)
@@ -41,6 +54,12 @@ static func matches(r: Dictionary, code: String) -> bool:
 			and Watch.quote(r,"lure","window","wall",1).has("order") and lure.has("order") and lure.after.surfaces.window.left>0
 	if Post.in_night(r): return false
 	match code:
+		"001-witness",LAST_PROOF:
+			var i := 1 if code=="001-witness" else 5
+			var rows := Witness.record(r)
+			if not Witness.valid_saved(r) or rows.size()!=i or not Witness.ready(r,i): return false
+			if i==1: return not r.well_used
+			return rows.filter(func(line):return line.proof=="name").size()==2
 		"001-fire":
 			return r.well_used and Notes.available(r) and Post.recipe_block(r,"congee")==""
 		"003-cook":

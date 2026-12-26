@@ -6,10 +6,12 @@ const PICKS := {"004-fog":"fog","005-pack":"post","012-altar":"explore","018-boa
 	"021-market":"old_street","026-night":"post","029-guest":"post","042-ruin":"explore",
 	"100-ending":"ending","100-homecoming":"homecoming","001":"post",
 	"001-fire":"post","003-cook":"post","008-meal":"post","009-well":"post",
-	"080-review":"post","096-order":"post","099-well":"post","100-watch":"post"}
+	"080-review":"post","096-order":"post","099-well":"post","100-watch":"post",
+	"001-witness":"post","097-witness":"post","100-drill":"post"}
 const INTRO := {"001-fire":"opening_notes","003-cook":"agenda","008-meal":"meal_schedule",
 	"009-well":"well_turns","080-review":"wave_report","096-order":"first_orders",
-	"099-well":"well_turns","100-watch":"night"}
+	"099-well":"well_turns","100-watch":"night","001-witness":"witness_book",
+	"097-witness":"witness_book","100-drill":"night_plan"}
 var _disk := ""
 var _finished := 0
 
@@ -95,6 +97,7 @@ func _shelf() -> void:
 	await _capture("00-shelf")
 	for i in Book.ORDER:
 		await click(_tag("reading_chapter",i))
+		if i!=5 and not check(_tag("reading_code","097-witness")==null and "最后一筹" not in labels_in(main._modals.reading_room),"第五筹只在剧透分组"): return
 		for row in Book.PAGES:
 			var code: String = row[0]
 			if Book.chapter(code)!=i: continue
@@ -139,6 +142,34 @@ func _open_sample(code: String) -> void:
 		if code=="080-review":
 			await click(button_in(main._modals.wave_report,"重排这一轮"))
 			if not check(main.has_modal("night_review"),"战报可还原那一轮"): return
+		if code.ends_with("-witness"):
+			var end := code=="097-witness"
+			for i in (6 if end else 3):
+				await click(main._modals.witness_book.find_child("WitnessHelp",true,false))
+			await click(main._modals.witness_book.find_child("SignBymark",true,false))
+			var details := labels_in(main._modals.witness_book)
+			var rows := Book.Practice.Witness.record(Game.run)
+			if not check(rows.size()==(6 if end else 2) and rows.back().proof=="mark","实签这张证词 "+code): return
+			if end:
+				if not check("旧秤" in details and "百日卷末可看判词" in details and "两下相认" not in details,"查明真相，判词等合卷才读"): return
+				if not check(Book.Practice.Witness.close(rows).title=="两下相认","收好旧秤，合卷判词已定"): return
+			elif not check("断绳" in details,"第一筹留下断绳"): return
+		if code=="100-drill":
+			var original := Game.run.duplicate(true)
+			await click(main._modals.night_plan.find_child("TryNightDrill",true,false))
+			if not check(main.has_modal("night_drill") and "医馆的铜铃" in labels_in(main._modals.night_drill),"医馆托付守院墙"): return
+			for btn in main._modals.night_drill.find_children("*","Button",true,false):
+				if btn.get_meta("drill_turn","")=="1":
+					await click(btn)
+					break
+			if not check(main.has_modal("drill_order"),"试排第二轮"): return
+			var panel: Control = main._modals.drill_order
+			for value in ["kind_charm","item_glutinous"]: await click(_order_choice(panel,value))
+			var cargo: Label = panel.find_child("WatchCart",true,false)
+			if not check(cargo!=null and "丢货 → 保住" in cargo.text and get_viewport().get_visible_rect().encloses(cargo.get_global_rect()),"一把米保住铜铃"): return
+			await _capture("bell-rice")
+			await click(panel.find_child("ConfirmOrder",true,false))
+			if not check(Game.run==original and "糯米 ×1" in labels_in(main._modals.night_drill),"只在纸上备料"): return
 		if code=="100-watch":
 			await click(button_in(main._modals.night,"换防 · 敲梆"))
 			if not check(main.has_modal("watch_order"),"接手夜战可以发令"): return

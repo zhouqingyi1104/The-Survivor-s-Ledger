@@ -769,6 +769,8 @@ func _read_today(run: Dictionary) -> void:
 	if sample_life and int(run.pday) in [1,2,4,6,17,20,21,26,40,41,46,54,60,67,80,81,96,100]:
 		_save_chapter(run,"day-%03d" % run.pday)
 	super._read_today(run)
+	if inspect_pages and int(run.pday) in [1,97]:
+		_practice(PracticePages.witness(run),"%03d-witness"%run.pday)
 	if not Promises.waiting(run) or Post.promise_block(run)!="": return
 	var index := Promises.history(run).size()
 	if selective and index>=2: return
@@ -784,6 +786,8 @@ func _read_today(run: Dictionary) -> void:
 
 func choose_policy(run: Dictionary) -> void:
 	var day := int(run.pday)
+	if inspect_pages and day==100:
+		_practice(PracticePages.drill(run),"100-drill")
 	if inspect_pages and day in [80,100]:
 		_practice(PracticePages.night(run),"080-review" if day==80 else "100-watch")
 	if day==26 and sample_life:

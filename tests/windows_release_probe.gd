@@ -179,12 +179,12 @@ func _journey(game) -> void:
 	if not _require(main.has_modal("reading_room"),"packaged shelf unavailable"): return
 	var room = main._modals.reading_room.find_child("ReadingRoom",true,false)
 	var shelf = load("res://scripts/core/reading_room.gd")
-	if not _require(shelf!=null and room!=null and room._pages.size()==45 and room._tabs.size()==8 and room._picks.size()==8,"incomplete packaged shelf"): return
+	if not _require(shelf!=null and room!=null and room._pages.size()==48 and room._tabs.size()==8 and room._picks.size()==8,"incomplete packaged shelf"): return
 	var samples := ["001","002","004","004-fog","006","006-map","017","020",
 		"004-proof","005-pack","012-way","012-altar","018-boat","021-bank","021","021-market",
 		"022-ruin","026","026-night","029-guest","030-fog","040","041","042-ruin","046","054","060",
 		"062-ruin","067","080","081","082-ruin","096","096-fog","100","100-ending","100-homecoming",
-		"001-fire","003-cook","008-meal","009-well","080-review","096-order","099-well","100-watch"]
+		"097-witness","001-fire","001-witness","003-cook","008-meal","009-well","080-review","096-order","099-well","100-drill","100-watch"]
 	var screens := {"fog":"fog","market":"old_street","ruin":"explore","proof":"explore","altar":"explore",
 		"ending":"ending","homecoming":"homecoming"}
 	for i in samples.size():
@@ -195,7 +195,10 @@ func _journey(game) -> void:
 	if not await _click(room._picks["012-altar"]): return
 	if not await _shot("day-000-forks"): return
 	if not await _click(room._tabs[7]): return
-	if not _require(room._picks.keys()==samples.slice(37),"missing or misordered practice bookmarks"): return
+	if not _require(room._picks.keys()==samples.slice(38) and not room._picks.has("097-witness"),"missing or misordered practice bookmarks"): return
+	if not await _click(room._tabs[5]): return
+	if not _require(room._picks.keys()==samples.slice(35,38),"spoilers must stay together"): return
+	if not await _click(room._tabs[7]): return
 	if not await _click(room._picks["100-watch"]): return
 	if not await _shot("day-000-practice"): return
 	if not await _click(room._tabs[0]): return
@@ -238,6 +241,8 @@ func _journey(game) -> void:
 		if key=="026-night" and not _require(game.run.plan_due and main.modal_count()>0,"wave choice must survive reload"): return
 		if key=="080-review" and not _require(main.has_modal("wave_report") and _button(main,"重排这一轮")!=null,"review of the third round missing"): return
 		if key=="100-watch" and not _require(game.run.night.round==2 and not main.has_modal("night"),"a regular import must not trigger the guided page"): return
+		if str(key).ends_with("-witness") and not _require(not main.has_modal("witness_book") and shelf.Practice.Witness.record(game.run).size()==(1 if key=="001-witness" else 5),"regular import kept the wrong signed pages"): return
+		if key=="100-drill" and not _require(main.has_modal("night_plan") and not main.has_modal("night_drill") and _button(main,"试守三轮")!=null,"policy choice must precede a rehearsal"): return
 		if key=="029-guest":
 			if not _require(main.has_modal("event") and game.Post.Events.entry(game.run).get("memory","")!="","guest must remember earlier choice"): return
 			if not await _click(_button(main._modals.event,"回想上回")): return

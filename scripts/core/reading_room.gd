@@ -68,6 +68,7 @@ static func folder(player_dir: String) -> String:
 
 
 static func chapter(code: String) -> int:
+	if code==Practice.LAST_PROOF: return 5
 	if Practice.contains(code): return 7
 	if code in BRANCHES: return 6
 	if code.ends_with("-ending") or code.ends_with("-homecoming"): return 5
@@ -110,7 +111,7 @@ static func matches(r: Dictionary, code: String) -> bool:
 	if not PAGES.any(func(entry): return entry[0]==code): return false
 	if not r.has("hundred_days") or r.get("endless",false) or int(r.pday)!=code.to_int(): return false
 	if Practice.contains(code): return Practice.matches(r,code)
-	if code=="001" and r.well_used: return false
+	if code=="001" and (r.well_used or not Practice.Witness.record(r).is_empty()): return false
 	if code=="096" and Post.Relief.used_today(r): return false
 	if code in BRANCHES: return _at_fork(r,code)
 	if code=="021" and r.hundred_days.get("first_route","")=="escape": return false

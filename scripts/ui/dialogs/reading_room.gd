@@ -21,6 +21,7 @@ static func open() -> void:
 static func practice(code: String) -> void:
 	if code=="" or not Game.reading() or Game.screen!="post" or UI.host.modal_count()!=0: return
 	match code:
+		"001-witness","097-witness": preload("res://scripts/ui/dialogs/witness_book.gd").open()
 		"001-fire": preload("res://scripts/ui/dialogs/opening_notes.gd").open()
 		"003-cook": preload("res://scripts/ui/dialogs/day_plan.gd").open()
 		"008-meal": preload("res://scripts/ui/dialogs/meal_schedule.gd").open()
@@ -120,7 +121,9 @@ func _select(item: Dictionary) -> void:
 	_info.add_child(UI.heading(item.title,27,UI.DAI))
 	_info.add_child(UI.para(item.hint,19,UI.INK))
 	_info.add_child(UI.spacer())
-	_info.add_child(UI.para("这两页会揭晓结局。" if item.chapter==5 else "进场后可随时从「试读」重来或返回标题。",16,UI.CINNABAR if item.chapter==5 else UI.INK_SOFT))
+	var hint := "进场后可随时从「试读」重来或返回标题。"
+	if item.chapter==5: hint = "这页会揭晓葬钱案的谜底。" if item.code==Book.Practice.LAST_PROOF else "这页会揭晓结局。"
+	_info.add_child(UI.para(hint,16,UI.CINNABAR if item.chapter==5 else UI.INK_SOFT))
 	var go := UI.seal_button("从这页试读",_read.bind(item.path,item.code))
 	go.set_meta("reading_start",item.code)
 	_info.add_child(go)
