@@ -35,6 +35,8 @@ SECONDS = {
     # 公水按一单约 90 字加挑目标、谢饭及确认计 30 秒。每次成功倒水另假设 6 秒。
     # 这组脚本走最短路。工时落在 busy_minutes，井班代打水不算玩家点击。
     "well_orders": 30, "well_pours": 6,
+    # 第五日翻存货，设置一次顺序、余量和饮水。自动吃喝不计为手动取用。
+    "meal_plans": 30,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -43,9 +45,35 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
+MEALS = {"congee", "millet_cake", "flatbread", "veg_soup", "egg_soup", "rice_cake", "fried_rice",
+         "smoked_rat", "water"}
+
+
+def _meal_counts(trace: dict) -> None:
+    total = trace["total"]
+    if "meal_plan" not in trace:
+        if "later_meals" in trace or "auto_items" in trace or any(
+            total.get(k, 0) for k in ("meal_plans", "auto_uses", "auto_tables")
+        ):
+            raise ValueError("饭单对照缺少吃喝习惯")
+        return
+    on, items = trace["meal_plan"], trace.get("auto_items")
+    if (type(on) is not bool or type(trace.get("later_meals")) is not bool or trace.get("route", "hold") != "hold"
+            or not isinstance(items, dict) or set(items) - MEALS or "food_opens" in total
+            or any(type(n) is not int or n <= 0 for n in items.values())):
+        raise ValueError("未知的饭单或取用记录")
+    for i, act in enumerate(trace["acts"]):
+        tables = act.get("auto_tables", 0)
+        if (act.get("meal_plans", 0) != int(on and i == 0) or tables > (60 if i else 48)
+                or not tables <= act.get("auto_uses", 0) <= 2 * tables):
+            raise ValueError("第五日起留单一次，每日三顿，每顿取一至两份")
+    count, drinks = sum(items.values()), items.get("water", 0)
+    if (bool(count) != on or count != total.get("auto_uses", 0)
+            or max(count - drinks, drinks) > total.get("auto_tables", 0)):
+        raise ValueError("饭账与开启状态、份数或餐数不符")
 
 
 def _well_counts(trace: dict) -> None:
@@ -104,7 +132,8 @@ def validate(trace: dict) -> None:
     if total.get("letters") != 30 or total.get("waves") != (17 if sailing else 18):
         raise ValueError("缺少来信或守夜记录")
     audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes",
-             "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages"}
+             "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages",
+             "auto_tables", "auto_uses"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -115,6 +144,7 @@ def validate(trace: dict) -> None:
         if route != "hold" and (total.get("commitments", 0) < 2 or not total.get("slow_field_minutes")):
             raise ValueError("分支缺少实地调查或选择")
     _well_counts(trace)
+    _meal_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -231,24 +261,22 @@ def parse(text: str) -> list[dict]:
             expected = {"escape", "ritual"} if match[1] == "branch_journey" else {"hold"}
             if success or {row.get("route", "hold") for row in results} != expected:
                 raise ValueError("成功标记与实际完成的去路不符")
-            if any(("planned_wishes" in row) != (match[1] == "wish_journey") for row in results):
-                raise ValueError("心愿组标记不符")
-            if any(("well_plan" in row) != (match[1] == "well_journey") for row in results):
-                raise ValueError("水单组标记不符")
-            if match[1] == "well_journey":
+            for group, field, variants in (
+                ("wish_journey", "planned_wishes", [False, True]),
+                ("well_journey", "well_plan", sorted(WELL)),
+                ("meal_journey", "meal_plan", [(False, False), (False, True), (True, False), (True, True)]),
+            ):
+                if any((field in row) != (match[1] == group) for row in results):
+                    raise ValueError(f"{group} 对照组标记不符")
+                if match[1] != group:
+                    continue
                 groups = {}
                 for row in results:
                     key = row["role"], row["seed"], row["guide"], row["selective"]
-                    groups.setdefault(key, []).append(row["well_plan"])
-                if any(sorted(group) != sorted(WELL) for group in groups.values()):
-                    raise ValueError("缺少同身份同种子的井班对照组，或走法重复")
-            if match[1] == "wish_journey":
-                pairs = {}
-                for row in results:
-                    key = row["role"], row["seed"], row["guide"], row["selective"]
-                    pairs.setdefault(key, []).append(row["planned_wishes"])
-                if any(sorted(pair) != [False, True] for pair in pairs.values()):
-                    raise ValueError("心愿对照缺少同身份同种子的一组")
+                    variant = (row["later_meals"], row[field]) if group == "meal_journey" else row[field]
+                    groups.setdefault(key, []).append(variant)
+                if any(sorted(records) != variants for records in groups.values()):
+                    raise ValueError(f"{group} 缺少同身份同种子的对照组，或走法重复")
             success = True
     if current is not None or not success or not results:
         raise ValueError("缺少完整的 first_clear_pacing 成功标记或统计")
@@ -286,6 +314,9 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "album_pages": trace["total"].get("album_pages", 0),
         "well_plan": trace.get("well_plan"), "well_mornings": trace.get("well_mornings", 0),
         "well_nights": trace.get("well_nights", 0),
+        "meal_plan": trace.get("meal_plan"), "later_meals": trace.get("later_meals"),
+        "manual_uses": trace["total"].get("consumed", 0), "auto_tables": trace["total"].get("auto_tables", 0),
+        "auto_uses": trace["total"].get("auto_uses", 0), "auto_items": trace.get("auto_items", {}),
         "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
         "total_minutes": round(first_clear / 60, 2),
         "epilogue_minutes": round(extra / 60, 2),
@@ -296,7 +327,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="本轮 first_clear_pacing.log、branch_journey.log 或 wish_journey.log")
+    parser.add_argument("log", type=Path, help="本轮首通、分支、心愿、井班或饭单的完整百日实走日志")
     parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
     parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
     parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
@@ -320,6 +351,10 @@ def main() -> int:
         mode = "择做" if r["selective"] else "常参与"
         if r["well_plan"] is not None:
             mode += f" · {WELL[r['well_plan']]} · 代打水 {r['well_mornings']} · 守夜 {r['well_nights']}"
+        if r["meal_plan"] is not None:
+            style = "稍晚补给" if r["later_meals"] else "提早补给"
+            rule = "留单" if r["meal_plan"] else "不留单"
+            mode += f" · {style} · {rule} · 手动 {r['manual_uses']} 份 · 自动 {r['auto_tables']} 顿 {r['auto_uses']} 份"
         if r["planned_wishes"] is not None:
             style = "专程" if r["planned_wishes"] else "顺带"
             mode += f" · {style}了愿 {r['wishes_met']} · 补信 {r['album_pages']}"

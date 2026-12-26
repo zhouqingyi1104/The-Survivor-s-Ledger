@@ -20,6 +20,40 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_meal_habits(self):
+        rows = []
+        for later in (False, True):
+            for on in (False, True):
+                row = sample()
+                row.update(meal_plan=on, later_meals=later, auto_items={"water": 1, "congee": 1} if on else {})
+                for part in (row["acts"][0], row["total"]):
+                    part.update(consumed=1, quick_uses=1, supply_rounds=1)
+                    if on:
+                        part.update(meal_plans=1, auto_tables=1, auto_uses=2)
+                rows.append(row)
+        logs = [log(row).split("[first_clear_pacing]")[0] for row in rows]
+        marker = "[meal_journey] 32 checks, 0 failures"
+        text = "".join(logs) + marker
+        self.assertEqual(parse(text), rows)
+        self.assertEqual(estimate(rows[0], {})["total_minutes"], estimate(rows[1], {"meal_plans": 0})["total_minutes"])
+        meal = estimate(rows[1], {})
+        self.assertEqual(meal["contributions_minutes"]["meal_plans"], 0.5)
+        self.assertEqual((meal["manual_uses"], meal["auto_tables"], meal["auto_uses"]), (1, 1, 2))
+        for bad in (log(rows[0]), logs[0]+text, "".join(logs[:3])+marker, text.replace("5001", "5002", 1),
+                    text.replace('"later_meals": false', '"later_meals": 0'), text.replace('"congee": 1', '"rice": 1'),
+                    text.replace('"water": 1, "congee": 1', '"water": 2'), text.replace('"congee": 1', '"congee": 0'),
+                    text.replace('"meal_plan": true', '"meal_plan": false'), text.replace('"auto_tables": 1', '"auto_tables": 0'),
+                    text.replace('"auto_uses": 2', '"auto_uses": 3', 1), text.replace('"meal_plans": 1', '"meal_plans": 2'),
+                    text.replace('"meal_plan": true, ', ''), text.replace('"later_meals": true', '"later_meals": false')):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        too_many = rows[1]
+        too_many["auto_items"] = {"water": 49}
+        for part in (too_many["acts"][0], too_many["total"]):
+            part.update(auto_tables=49, auto_uses=49)
+        with self.assertRaises(ValueError):
+            estimate(too_many, {})
+
     def test_well_triplets(self):
         rows = []
         for mode in ("skip", "garden", "guard"):
