@@ -8,11 +8,11 @@ const Data = preload("res://scripts/core/data.gd")
 
 const TAGS := {"sealed_lamps": "曾完成七灯封阵", "escaped_city": "曾撤离出城", "gave_medicine": "曾赠药救邻", "returned_evidence": "曾把义庄证物带回"}
 const ACTIONS := {
-	"scholar_collate": {"role": "scholar", "name": "校勘七灯旧文", "cost": {"talisman_paper": 2, "cinnabar": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "scribe_talisman", "legacy": "", "effect": "能去青云观了，学会省纸的符方；没有断运，第 11、17 夜还有铜甲。"},
+	"scholar_collate": {"role": "scholar", "name": "校勘七灯旧文", "cost": {"talisman_paper": 2, "cinnabar": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "scribe_talisman", "legacy": "", "effect": "开启青云观，学会省纸的符方。没有断运，尸潮照旧。"},
 	"scholar_diagram": {"role": "scholar", "name": "重绘前世七灯图", "cost": {"talisman_paper": 2, "lamp_oil": 1}, "minutes": 120, "energy": 8, "hp": 0, "cap": "paper_ritual", "legacy": "sealed_lamps", "effect": "能去青云观了，学会用纸阵备破阵；不学省纸符方，青云观的证据和封阵还得亲自去。"},
-	"escort_intercept": {"role": "escort", "name": "强截运尸车", "cost": {"caltrops": 1}, "minutes": 90, "energy": 12, "hp": 12, "cap": "", "legacy": "", "effect": "能去青云观了，还截断运尸，第 11、17 夜不会再有铜甲；会受伤，气血不够就去不了。"},
+	"escort_intercept": {"role": "escort", "name": "强截运尸车", "cost": {"caltrops": 1}, "minutes": 90, "energy": 12, "hp": 12, "cap": "", "legacy": "", "effect": "开启青云观，截断运尸。强截会受伤，气血不够就去不了。"},
 	"escort_convoy": {"role": "escort", "name": "勘明前世出城路", "cost": {"rice": 1, "water": 1, "wood": 1}, "minutes": 120, "energy": 8, "hp": 0, "cap": "early_convoy", "legacy": "escaped_city", "effect": "能去青云观了，学会提早出城的路；不截断运尸，取证、备行装、离城都得亲自去做。"},
-	"herbalist_lure": {"role": "herbalist", "name": "辨药导走尸群", "cost": {"plague_powder": 1, "mugwort": 3}, "minutes": 60, "energy": 6, "hp": 0, "cap": "efficient_plague", "legacy": "", "effect": "能去青云观了，学会省艾草的药方；第 11、17 夜来的少一成，铜甲还在。"},
+	"herbalist_lure": {"role": "herbalist", "name": "辨药导走尸群", "cost": {"plague_powder": 1, "mugwort": 3}, "minutes": 60, "energy": 6, "hp": 0, "cap": "efficient_plague", "legacy": "", "effect": "开启青云观，学会省艾草的药方。"},
 	"herbalist_ink": {"role": "herbalist", "name": "调配救邻药墨", "cost": {"mugwort": 2, "water": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "medicinal_talisman", "legacy": "gave_medicine", "effect": "能去青云观了，学会药墨镇尸符；不学省艾草的方子，也不导尸减潮，证据还得亲自去取。"},
 	"watchman_lane": {"role": "watchman", "name": "勘明轻装更道", "cost": {"lamp_oil": 1}, "minutes": 60, "energy": 6, "hp": 0, "cap": "light_escape", "legacy": "", "effect": "能去青云观了，学会轻装撤离：省木料铁钉，但准备和撤离都更久；尸潮不减。"},
 	"watchman_intel": {"role": "watchman", "name": "核对前世运尸更簿", "cost": {"talisman_paper": 1, "water": 1}, "minutes": 90, "energy": 6, "hp": 0, "cap": "wave_intel", "legacy": "returned_evidence", "effect": "能去青云观了，能摸清往后几夜尸潮的实底；不学轻装更道，也不断运。"},
@@ -126,13 +126,19 @@ static func _block(run: Dictionary, id: String) -> String:
 	if not Inv.has_all(run.get("home", {}), a.cost): return "材料不足，需要%s。" % Data.describe_items(a.cost)
 	return ""
 
+static func _effect(id: String, finished: int) -> String:
+	var text := str(ACTIONS[id].effect)
+	if id in ["escort_intercept","herbalist_lure"]:
+		text += Mainline.Schedule.convoy_note(finished,id=="herbalist_lure")
+	return text
+
 static func options(run: Dictionary) -> Array:
 	var out := []
 	for id in ORDER:
 		var a: Dictionary = ACTIONS[id]
 		if str(run.get("role", "")) != a.role: continue
 		var cost_text := "%s；%d 分钟，精力 %d%s。" % [Data.describe_items(a.cost), int(a.minutes), int(a.energy), "，气血 %d" % int(a.hp) if int(a.hp) > 0 else ""]
-		out.append({"id": id, "text": a.name, "hint": a.effect + "这一世只能选一种法子；做完才算数，被打断不退。", "cost_text": cost_text, "block": _block(run, id)})
+		out.append({"id": id, "text": a.name, "hint": _effect(id,int(run.get("t",0))+int(a.minutes)) + "这一世只能选一种法子；做完才算数，被打断不退。", "cost_text": cost_text, "block": _block(run, id)})
 	return out
 
 static func act(run: Dictionary, id: String, token: String) -> String:
@@ -173,7 +179,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 	s.chosen = id
 	s.completed_t = int(run.t)
 	s.learned = [] if str(ACTIONS[id].cap) == "" else [str(ACTIONS[id].cap)]
-	return _fact(run, id, "%s完成。%s" % [str(ACTIONS[id].name), str(ACTIONS[id].effect)])
+	return _fact(run, id, "%s完成。%s" % [str(ACTIONS[id].name), _effect(id,int(s.completed_t))])
 
 static func craft_block(run: Dictionary, id: String) -> String:
 	if not id in CRAFTS: return ""
@@ -182,11 +188,8 @@ static func craft_block(run: Dictionary, id: String) -> String:
 
 static func wave_effect(run: Dictionary, day: int) -> Dictionary:
 	var out := {"remove_mods": [], "count_mul": 1.0, "reason": ""}
-	if day not in [11, 17] or _active(run) != "herbalist_lure": return out
-	var start := (day - 1) * 1440 + 960
-	var active: Dictionary = run.get("night", {})
-	if int(run.get("wave_day", 0)) == day or (not active.is_empty() and int(active.get("wave", {}).get("day", -1)) == day): return out
-	if int(state(run).completed_t) >= start: return out
+	if day not in Mainline.Schedule.CONVOY_NIGHTS or _active(run) != "herbalist_lure": return out
+	if Mainline.Schedule.locked(run,day) or not Mainline.Schedule.convoy_effect(day,int(state(run).completed_t)): return out
 	out.count_mul = 0.9
 	out.reason = "辨药导尸做成了，第 %d 夜来的少一成；铜甲还在。" % day
 	return out
@@ -214,7 +217,7 @@ static func view(run: Dictionary) -> Dictionary:
 	var active := _active(run)
 	var summary := "先把义庄的证据带回家，再在断运、抄录和你自己的法子里选一种。"
 	if not s.work.is_empty(): summary = "%s还在做；被打断不退。" % str(s.work.get("label", "身份工作"))
-	elif active != "": summary = "今世已选「%s」。%s" % [str(ACTIONS[active].name), str(ACTIONS[active].effect)]
+	elif active != "": summary = "今世已选「%s」。%s" % [str(ACTIONS[active].name), _effect(active,int(s.completed_t))]
 	elif str(s.chosen) != "": summary = "这一世用不上这份本事。"
 	var inherited := []
 	if not Past.daily(run):

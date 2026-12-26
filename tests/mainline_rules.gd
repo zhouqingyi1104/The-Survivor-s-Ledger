@@ -188,6 +188,22 @@ func test_choices_and_actual_wave_effects() -> void:
 	Core.state(at_start).interventions.disrupt_t -= 1
 	check(Core.wave_effect(at_start, 11).remove_mods == ["armored"], "One-minute-before valid disruption missed future wave")
 
+func test_convoy_deadlines() -> void:
+	var src := mortuary()
+	investigate_and_return(src, "mortuary")
+	for row in [[11,899,"只影响第 11、17 夜",[11,17]],[11,900,"只影响第 17 夜",[17]],[12,180,"只影响第 17 夜",[17]],[17,899,"只影响第 17 夜",[17]],[17,900,"尸潮照旧",[]],[18,180,"尸潮照旧",[]]]:
+		var run := src.duplicate(true)
+		at(run,row[0],row[1])
+		var choices := Core.options(run).filter(func(c): return c.id=="disrupt")
+		check(choices.size()==1 and row[2] in choices[0].hint and row[2] in Core.view(run).goal,"动手前说清工期还赶得上哪趟运尸 "+str(row))
+		check(action(run,"disrupt")=="" and row[2] in finish(run),"完工只记赶上的夜晚 "+str(row))
+		for day in [11,17,40,72,94]:
+			var effect := Core.wave_effect(run,day)
+			check(("armored" in effect.remove_mods)==(day in row[3]),"运尸影响范围 "+str([row,day]))
+			if day in row[3]:
+				check(("第 %d 夜"%day) in effect.reason and "往后" not in effect.reason,"只解释当夜，不许诺往后的铜甲")
+
+
 func test_three_routes_and_endings() -> void:
 	var hold := routes()
 	check(action(hold, "hold") == "" and Core.state(hold).route == "hold", "Explicit hold did not lock route")
@@ -375,6 +391,7 @@ func _ready() -> void:
 	test_contact_fallback_and_inherited()
 	test_onsite_and_return_proof()
 	test_choices_and_actual_wave_effects()
+	test_convoy_deadlines()
 	test_three_routes_and_endings()
 	test_deadlines_interruption_and_persistence()
 	test_lane_lantern()

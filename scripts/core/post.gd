@@ -57,7 +57,7 @@ const EVENT_AT := 120       # 8:00
 const DUSK_AT := 720        # 18:00
 const HEAT_AT := 840        # 20:00
 const CURFEW_AT := 900      # 21:00
-const WAVE_AT := 960        # 22:00
+const WAVE_AT := Defense.WAVE_AT  # 22:00
 const RAID_AT := 1060       # 23:40（原本 23:00，让位给第三轮夜战）
 
 const RAIN_BEAM_GRAIN := {"rice": 1, "millet": 1}

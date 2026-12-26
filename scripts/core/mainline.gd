@@ -7,6 +7,7 @@ const Past = preload("res://scripts/core/past_lives.gd")
 const Lane = preload("res://scripts/core/lane_lantern.gd")
 const Bundle = preload("res://scripts/core/road_bundle.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
+const Schedule = preload("res://scripts/core/night_schedule.gd")
 const CONTACT_END := 11 * 1440 + 720 # Day12 18:00.
 const FINAL_END := 18 * 1440 + 720 # Day19 18:00.
 const ESCAPE_OPEN := 17 * 1440 + 120 # Day18 08:00.
@@ -266,7 +267,7 @@ static func act(run: Dictionary, action: String, token: String) -> String:
 
 static func options(run: Dictionary) -> Array:
 	var labels := {"host": "接待道士", "refuse": "婉拒来访，自行寻路", "self_route": "付米买下旧路线", "disrupt": "截断运尸支路", "copy": "抄录线索，保留材料", "seal": "封存证据，留守宅院", "hold": "选择坚守", "prepare_escape": "筹备撤离", "prepare_ritual": "筹备破阵", "escape": "动身离城"}
-	var hints := {"host": "清水 ×1、柴 ×1，30 分钟、精力 4。招待完他会教你画符，留下镇尸符 ×1、符纸 ×2 和一页残卷，告诉你义庄在哪。", "refuse": "不花东西，不算失约。第 5 日起可付米 1 自己打听，但没有道士的符和画符的法子。", "self_route": "米 ×1，60 分钟、精力 4。打听到去义庄的路，但没有道士的符和画符的法子。", "disrupt": "镇尸符 ×1、灯油 ×1，60 分钟、精力 6。断了运尸的路，第 11、17 夜不会再有铜甲；也能去查青云观了。", "copy": "30 分钟、精力 4，不花料。能去查青云观，尸潮照旧。", "seal": "不花东西。定下坚守，不再撤离或破阵。", "hold": "不花东西也不花时间。定下坚守，不再撤离或破阵；守过第 20 夜还能接着过下去。", "prepare_escape": "米 ×3、清水 ×3、木料 ×2、铁钉 ×1，90 分钟、精力 8。备好就定下撤离：第 18 日 08:00 至第 19 日 18:00 之间动身，撤离要 120 分钟。提前离城，拿不到守满二十日的奖励。", "prepare_ritual": "镇尸符 ×2、灯油 ×1、黑狗血 ×1，120 分钟、精力 10。备好就定下破阵：还要上青云观封阵 90 分钟，第 19 日 18:00 前封好，第 20 夜才会变弱。", "escape": "120 分钟、精力 10，第 19 日 18:00 前走完。走了就回不来这座宅院，也拿不到守满二十日的奖励。"}
+	var hints := {"host": "清水 ×1、柴 ×1，30 分钟、精力 4。招待完他会教你画符，留下镇尸符 ×1、符纸 ×2 和一页残卷，告诉你义庄在哪。", "refuse": "不花东西，不算失约。第 5 日起可付米 1 自己打听，但没有道士的符和画符的法子。", "self_route": "米 ×1，60 分钟、精力 4。打听到去义庄的路，但没有道士的符和画符的法子。", "copy": "30 分钟、精力 4，不花料。能去查青云观，尸潮照旧。", "seal": "不花东西。定下坚守，不再撤离或破阵。", "hold": "不花东西也不花时间。定下坚守，不再撤离或破阵；守过第 20 夜还能接着过下去。", "prepare_escape": "米 ×3、清水 ×3、木料 ×2、铁钉 ×1，90 分钟、精力 8。备好就定下撤离：第 18 日 08:00 至第 19 日 18:00 之间动身，撤离要 120 分钟。提前离城，拿不到守满二十日的奖励。", "prepare_ritual": "镇尸符 ×2、灯油 ×1、黑狗血 ×1，120 分钟、精力 10。备好就定下破阵：还要上青云观封阵 90 分钟，第 19 日 18:00 前封好，第 20 夜才会变弱。", "escape": "120 分钟、精力 10，第 19 日 18:00 前走完。走了就回不来这座宅院，也拿不到守满二十日的奖励。"}
 	var rows := []
 	labels.merge({"prepare_light_escape": "轻装更道撤离", "prepare_convoy": "趟子手提早出城", "prepare_paper_ritual": "以纸阵替狗血封阵"})
 	hints.merge({"prepare_light_escape": "米 ×2、清水 ×2，120 分钟、精力 8。省下木料铁钉，但撤离要 150 分钟、精力 10，同样在第 18 日 08:00 至第 19 日 18:00 之间。", "prepare_convoy": "米 ×4、清水 ×4、木料 ×1、铁钉 ×1，120 分钟、精力 12。撤离要 180 分钟、精力 14，第 17 日 08:00 就能走，第 19 日 18:00 前走完；拿不到守满的奖励。", "prepare_paper_ritual": "镇尸符 ×1、符纸 ×3、朱砂 ×2、灯油 ×1，150 分钟、精力 10。不用黑狗血，但费纸砂和时间；之后还要上青云观封阵 90 分钟，再守过残潮。"})
@@ -278,6 +279,7 @@ static func options(run: Dictionary) -> Array:
 		hints.prepare_escape = "米 ×3、清水 ×3、木料 ×2、铁钉 ×1，90 分钟、精力 8。备船护送街坊出城，错过第二十夜的守城，潮退再乘船回来。"
 		hints.prepare_convoy = "米 ×4、清水 ×4、木料 ×1、铁钉 ×1，120 分钟、精力 12。趟子手第 17 日即可护送街坊出城，潮退再回。"
 		hints.escape = "用时 %d 分钟、精力 %d。第 19 日 18:00 前动身走完；船队在乡渡避过尸潮，第 21 日回城接应。" % [int(travel[1]), int(travel[2])]
+	hints.disrupt = "镇尸符 ×1、灯油 ×1，60 分钟、精力 6。截断运尸，能去查青云观。" + _disrupt_preview(run)
 	for action in _allowed(str(state(run).stage), run):
 		rows.append({"id": action, "text": labels[action], "hint": hints[action], "block": _action_block(run, action)})
 	return rows
@@ -404,7 +406,8 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 			if action == "disrupt": s.interventions.disrupt_t = now
 			run.flags["temple_open"] = true
 			s.stage = "temple"
-			return _fact(run, action, "运尸簿%s；去青云观的路打开了，还要上山取回七灯图和后山道图。" % ("运尸的路断了，第 11、17 夜不会再有铜甲" if action == "disrupt" else "抄录完了；运尸的路没断，尸潮照旧"))
+			var effect := "已截断运尸。" + Schedule.convoy_note(now) if action=="disrupt" else "抄录完了，运尸的路没断，尸潮照旧。"
+			return _fact(run, action, effect + "去青云观的路打开了，还要上山取回七灯图和后山道图。")
 		"prepare_escape", "prepare_light_escape", "prepare_convoy":
 			if s.stage != "routes" or not s.evidence.temple: return ""
 			if action == "prepare_light_escape" and not _identity_cap(run, "light_escape"): return _fact(run, "invalid_method", "轻装走的更道还没探好，这份准备没用上。")
@@ -478,17 +481,20 @@ static func identity_resolution(run: Dictionary, action: String) -> String:
 	if action == "escort_intercept": s.interventions.disrupt_t = now
 	run.flags["temple_open"] = true
 	s.stage = "temple"
-	return _fact(run, action, "你用自己的法子办成了（%s），去青云观的路打开了；还要上山把证据带回来。%s" % [str(work.get("label", "专属处置")), "运尸被截断，第 11、17 夜不会再有铜甲。" if action == "escort_intercept" else "没有断运；学到的配方、路线或消息照常管用。"])
+	var effect := "已截断运尸。" + Schedule.convoy_note(now) if action=="escort_intercept" else "没有断运，学到的配方、路线或消息照常管用。"
+	return _fact(run, action, "你用自己的法子办成了（%s），去青云观的路打开了，还要上山把证据带回来。%s" % [str(work.get("label", "专属处置")),effect])
+
+static func _disrupt_preview(run: Dictionary) -> String:
+	return Schedule.convoy_note(int(run.get("t",0))+int(ACTIONS.disrupt[1]))
 
 static func wave_effect(run: Dictionary, day: int) -> Dictionary:
 	var s := state(run)
 	var out := {"remove_mods": [], "count_mul": 1.0, "reason": ""}
-	var start := (day - 1) * 1440 + 960
-	var active: Dictionary = run.get("night", {})
-	if int(run.get("wave_day", 0)) == day or (not active.is_empty() and int(active.get("wave", {}).get("day", -1)) == day): return out
-	if day in [11, 17] and int(s.interventions.disrupt_t) >= 0 and int(s.interventions.disrupt_t) < start:
+	var start := Schedule.start(day)
+	if Schedule.locked(run,day): return out
+	if Schedule.convoy_effect(day,int(s.interventions.disrupt_t)):
 		out.remove_mods.append("armored")
-		out.reason = "运尸的路已经断了，往后的夜里不会再有铜甲。"
+		out.reason = "运尸支路已断，第 %d 夜没有铜甲。" % day
 	if day == 20 and int(s.interventions.ritual_t) >= 0 and int(s.interventions.ritual_t) < start:
 		out.remove_mods.append("blood_moon")
 		out.count_mul = 0.8
@@ -584,7 +590,7 @@ static func lane_options(run: Dictionary) -> Array:
 static func view(run: Dictionary) -> Dictionary:
 	var s := state(run)
 	var target := "mortuary" if s.stage == "mortuary" else ("taoist_temple" if s.stage in ["temple", "ritual_ready"] else "")
-	var goals := {"waiting": "第 3 日 08:00 起留意道士的消息。", "contact": "接待道士，或拒绝后自己寻路。", "fallback": "第 5 日起付米 1 自行打听义庄的路。", "mortuary": "去义庄查运尸簿，查完还要走 60 分钟回家。", "mortuary_choice": "断运能让往后的夜里没有铜甲；抄录省料；封存就定下坚守。", "temple": "亲自去青云观取回七灯图和后山道图，带回家才能定出路。", "routes": "第 12 日起，在坚守、撤离、破阵里定一条；备好就改不了。", "escape_ready": "第 18 日 08:00 至第 19 日 18:00 之间动身，撤离要 120 分钟。", "ritual_ready": "亲自上青云观，在阵眼做 90 分钟，第 19 日 18:00 前做完。", "sealed": "灯已熄，第 20 夜的残潮弱了些；活到第 21 日天亮。", "hold": "保留物资，守过第 20 夜，第 21 日天亮进入坚守结局。", "failed": "错过最后期限，转守宅院；日子照样能过下去。", "closed": "这一世的事已了结，可查看结局与调查、施工的记录。", "endless": "日子还在过下去，结局不会让这一轮停下。"}
+	var goals := {"waiting": "第 3 日 08:00 起留意道士的消息。", "contact": "接待道士，或拒绝后自己寻路。", "fallback": "第 5 日起付米 1 自行打听义庄的路。", "mortuary": "去义庄查运尸簿，查完还要走 60 分钟回家。", "mortuary_choice": "现在开工断运？" + _disrupt_preview(run) + "抄录省料，封存就定下坚守。", "temple": "亲自去青云观取回七灯图和后山道图，带回家才能定出路。", "routes": "第 12 日起，在坚守、撤离、破阵里定一条；备好就改不了。", "escape_ready": "第 18 日 08:00 至第 19 日 18:00 之间动身，撤离要 120 分钟。", "ritual_ready": "亲自上青云观，在阵眼做 90 分钟，第 19 日 18:00 前做完。", "sealed": "灯已熄，第 20 夜的残潮弱了些；活到第 21 日天亮。", "hold": "保留物资，守过第 20 夜，第 21 日天亮进入坚守结局。", "failed": "错过最后期限，转守宅院；日子照样能过下去。", "closed": "这一世的事已了结，可查看结局与调查、施工的记录。", "endless": "日子还在过下去，结局不会让这一轮停下。"}
 	if run.get("hundred_days") is Dictionary:
 		goals.hold = "守过第二十夜，天亮同街坊搭伙，续写百日。"
 		goals.closed = "首卷的去路已定。后来的街坊约定可在「百日街坊」查看。"

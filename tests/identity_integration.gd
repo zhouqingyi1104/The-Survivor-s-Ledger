@@ -160,6 +160,29 @@ func test_wave_and_intel() -> void:
 	check(intel.size() == 3 and str(intel[0]).contains(str(Defense._count(Defense.wave_for_run(watch, 11)))), "Unlocked intelligence disagrees with actual wave")
 	check(not Identity.has(watch, "light_escape"), "Watchman gained both exclusive routes")
 
+func test_late_intervention() -> void:
+	for role in ["escort","herbalist"]:
+		var id := "escort_intercept" if role=="escort" else "herbalist_lure"
+		var src := mortuary(role)
+		for day in [12,18]:
+			var run := src.duplicate(true)
+			at(run,day)
+			var caption := "只影响第 17 夜" if day==12 else "尸潮照旧"
+			var options := Identity.options(run).filter(func(c): return c.id==id)
+			check(options.size()==1 and caption in options[0].hint,"身份解法预告不含已过去的夜晚 "+id)
+			select(run,id)
+			var summary: String = Identity.view(run).summary
+			check(caption in summary and caption in str(Identity.state(run).history.back().result),"身份履历按实际完工时间写 "+summary)
+			for night in [11,17]:
+				var wave := Defense.wave_for_run(run,night)
+				var reduced: bool = day==12 and night==17
+				check(("armored" not in wave.mods)==(role=="escort" and reduced),"只有赶上运尸的趟子手才除铜甲")
+				check((wave.count<Defense.wave_for_day(night).count)==(role=="herbalist" and reduced),"只有赶上运尸的药徒才减尸数")
+			run.hundred_days = {"choices":{},"first_route":"hold"}
+			for night in [40,72,94]:
+				check("armored" in Defense.wave_for_run(run,night).mods,"后面的铜甲另走别路 "+str(night))
+
+
 func test_new_routes() -> void:
 	for row in [["watchman", "watchman_lane", "", "prepare_light_escape", 18, 150, "light"], ["escort", "escort_convoy", "escaped_city", "prepare_convoy", 17, 180, "convoy"]]:
 		var run := mortuary(row[0], row[2])
@@ -244,6 +267,7 @@ func _ready() -> void:
 	test_recipes_and_costs()
 	if failures: get_tree().quit(1); return
 	test_wave_and_intel()
+	test_late_intervention()
 	if failures: get_tree().quit(1); return
 	test_new_routes()
 	if failures: get_tree().quit(1); return

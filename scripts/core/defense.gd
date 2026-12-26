@@ -25,18 +25,13 @@ const LEAK_BASE := 5
 const LEAK_STEP_DAYS := 4
 const SURFACES := Routes.SURFACES
 ## 每轮之间隔多久（分钟）；尸潮在 22:00（当天第 960 分钟）开始
-const WAVE_AT := 960
+const Schedule = preload("res://scripts/core/night_schedule.gd")
+const WAVE_AT := Schedule.WAVE_AT
 const ROUND_GAP := 40
 ## 敲梆只能引动紧挨缺口的一小股。整轮总数、夜象和守力倍率都不变。
 const LURE_MAX := 3
-## 退潮之后的几次夜防。数量是未乘难度与夜象的基础值。
-const CHRONICLE_WAVES := {
-	26: [19, ["dark"]], 33: [25, ["pincer"]], 40: [32, ["armored"]],
-	48: [22, ["horde"]], 56: [29, ["dark"]], 64: [36, ["pincer"]],
-	72: [30, ["armored"]], 80: [36, ["dark", "pincer"]],
-	87: [29, ["horde"]], 94: [40, ["armored"]], 100: [42, ["pincer"]]
-}
-const ENDLESS_MODS := [["horde"], ["armored"], ["dark", "pincer"], ["armored", "horde"]]
+const CHRONICLE_WAVES := Schedule.CHRONICLE_WAVES
+const ENDLESS_MODS := Schedule.ENDLESS_MODS
 ## 出门迎战的野战效率：武力 × 精力系数 × 1.5，再除以每只消耗。比守在家里低，但能主动削下一轮。
 const FIELD_MUL := 1.5
 const FIELD_HP_PER_KILL := 0.9
