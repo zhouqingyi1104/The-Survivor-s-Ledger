@@ -23,9 +23,9 @@ static func cook(preferred := "") -> void:
 static func _cook(body: VBoxContainer, preferred := "") -> void:
 	var run: Dictionary = Game.run
 	var stove := UI.hbox(8)
-	var fuel := UI.para("柴 %d 捆 · 木炭 %d 筐（没柴时一筐炭顶两捆）　庖厨 %d 级　每锅另加 %d 份" % [
+	var fuel := UI.para("柴 %d 捆 · 木炭 %d 筐　庖厨 %d 级　每锅另加 %d 份，耗 %d 精力" % [
 		Inv.count(run.home, "firewood"), Inv.count(run.home, "charcoal"), State.prof_level(run, "cook"),
-		Post.cook_servings(run, "millet_cake") - int(Data.table("recipes").millet_cake.out)], 16)
+		Post.cook_servings(run, "millet_cake") - int(Data.table("recipes").millet_cake.out),Post.ACTIONS.cook[2]], 16)
 	if Post.Atlas.branch(run,"waterline") == "labor": fuel.text += "，白粥再加 1 份"
 	stove.add_child(UI.expand(fuel))
 	if not Post.Kitchen.current(run).is_empty():
@@ -48,14 +48,31 @@ static func _cook(body: VBoxContainer, preferred := "") -> void:
 		UI.expand(info)
 		var dish := Data.item(rid)
 		info.add_child(UI.label("%s　得 %d 份　%s" % [r.name, Post.cook_servings(run, rid), Kit.fx_text(dish.get("eat", {}))], 19))
-		info.add_child(UI.para("用料：%s　柴火 %d" % [Kit.req_text(run.home, Post.recipe_inputs(run, rid)), r.fuel], 15))
+		var cost := Post.fuel_plan(run,r.fuel)
+		var fuel_text := Data.describe_items(cost) if not cost.is_empty() else "缺柴火"
+		var need := UI.para("%s　·　%s"%[Kit.req_text(run.home,Post.recipe_inputs(run,rid)),fuel_text],15)
+		need.set_meta("stove_cost",rid)
+		info.add_child(need)
 		h.add_child(info)
 		var block := Post.recipe_block(run, rid)
 		if block == "":
-			block = Post.can_act(run)
+			block = Post.can_act(run,Post.ACTIONS.cook[2])
+		if block=="":
+			var heat := Post.heat_after_cook(run,cost)
+			if heat!="": h.add_child(_heat_label(heat,rid))
 		Kit.action(h, "下锅（%d 分钟）" % Post.ACTIONS.cook[1], func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
 		h.get_child(-1).set_meta("cook_recipe",rid)
 		body.add_child(h)
+
+
+static func _heat_label(heat: String, rid: String) -> Label:
+	var words := {"none":"今晚没火","weak":"只够半夜","full":"够烧一夜"}
+	var color := UI.JADE if heat=="full" else (UI.GOLD if heat=="weak" else UI.CINNABAR)
+	var mark := UI.label(words[heat],16,color)
+	mark.set_meta("stove_heat",rid)
+	mark.mouse_filter = Control.MOUSE_FILTER_PASS
+	mark.tooltip_text = "按下锅后剩下的燃料算 20:00 取暖。先用发电机和柴油，再看木炭、柴。"
+	return mark
 
 
 static func _drying(body: VBoxContainer) -> void:

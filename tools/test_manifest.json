@@ -165,6 +165,15 @@
       "success_regex": "(?m)^\\[worksite_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "stove",
+      "entry": "tests/stove.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 100,
+      "success_regex": "(?m)^\\[stove\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "wish_path",
       "entry": "tests/wish_path.gd",
       "kind": "script",
@@ -172,6 +181,15 @@
       "mode": "headless",
       "timeout_seconds": 100,
       "success_regex": "(?m)^\\[wish_path\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "stove_ui",
+      "entry": "tests/stove_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 270,
+      "success_regex": "(?m)^\\[stove_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
       "id": "wish_path_ui",

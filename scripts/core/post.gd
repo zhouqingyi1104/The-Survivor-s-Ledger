@@ -24,6 +24,7 @@ const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
+const Stove = preload("res://scripts/core/stove.gd")
 const Expansion = preload("res://scripts/core/home_expansion.gd")
 const Floors = preload("res://scripts/core/home_floor.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -397,7 +398,8 @@ static func _heat(run: Dictionary) -> void:
 	if cold_of(run) <= 0:
 		return
 	# 发电机：冷天才值得开，暖夜白烧一桶油
-	if State.has_facility(run, "generator") and Inv.count(run.home, "diesel") > 0:
+	var fuel := Stove.night_fuel(run,run.home)
+	if fuel.has("diesel"):
 		Inv.add(run.home, "diesel", -1)
 		run.powered = true
 		run.heated = true
@@ -406,15 +408,7 @@ static func _heat(run: Dictionary) -> void:
 		run.night_lines.append("发电机轰起来，烧了一桶柴油。%s" % extra)
 		State.note(run, "开发电机，烧了一桶柴油。%s" % extra)
 		return
-	var fuel := {}
-	var weak := false
-	if Inv.count(run.home, "charcoal") > 0:
-		fuel = {"charcoal": 1}
-	elif Inv.count(run.home, "firewood") >= 2:
-		fuel = {"firewood": 2}
-	elif Inv.count(run.home, "firewood") == 1:
-		fuel = {"firewood": 1}
-		weak = true
+	var weak: bool = fuel.get("firewood",0)==1
 	if fuel.is_empty():
 		var no_gen := "发电机里没有柴油。" if State.has_facility(run, "generator") else ""
 		run.night_lines.append("没柴没炭，屋里冷得像冰窖。%s" % no_gen)
@@ -1564,60 +1558,30 @@ static func act_read(run: Dictionary, book_id: String) -> String:
 	return ""
 
 
-## 做菜：配方食材（有替代料就用替代料）+ 柴火。没柴时一筐炭顶两捆柴。
+## 灶房、晒匾、心愿和今日差事共用同一份用料算法。
 static func recipe_inputs(run: Dictionary, recipe_id: String) -> Dictionary:
-	var r: Dictionary = Data.table("recipes")[recipe_id]
-	var need: Dictionary = r["in"].duplicate()
-	for orig in r.get("alt", {}):
-		var sub: String = r.alt[orig]
-		if Inv.count(run.home, orig) < int(need[orig]) and Inv.count(run.home, sub) >= int(need[orig]):
-			need[sub] = need[orig]
-			need.erase(orig)
-	return need
+	return Stove.recipe_inputs(run.home,recipe_id)
 
 
 static func fuel_plan(run: Dictionary, units: int) -> Dictionary:
-	var wood := Inv.count(run.home, "firewood")
-	if wood >= units:
-		return {"firewood": units}
-	var coal_needed := int(ceil((units - wood) / 2.0))
-	if Inv.count(run.home, "charcoal") >= coal_needed:
-		var plan := {"charcoal": coal_needed}
-		if wood > 0:
-			plan["firewood"] = wood
-		return plan
-	return {}
+	return Stove.fuel(run.home,units)
 
 
 static func cook_servings(run: Dictionary, recipe_id: String) -> int:
-	var r: Dictionary = Data.table("recipes")[recipe_id]
-	var n := int(r.out)
-	if recipe_id == "congee" and Atlas.branch(run, "waterline") == "labor": n += 1
-	if State.has_facility(run, "stove"):
-		n += 1
-	if State.has_talent(run, "paoding"):
-		n += 1
-	if State.has_buff(run, "cook_plus"):
-		n += 2
-	if State.prof_level(run, "cook") >= 3:
-		n += 1
-	return n
+	return Stove.cook_servings(run,recipe_id)
 
 
 static func recipe_block(run: Dictionary, recipe_id: String) -> String:
-	if "stove" in run.get("broken",[]): return "先修好灶台。"
-	var r: Dictionary = Data.table("recipes")[recipe_id]
-	if State.prof_level(run, "cook") < int(r.lv):
-		return "庖厨 %d 级才会做" % r.lv
-	if not Inv.has_all(run.home, recipe_inputs(run, recipe_id)):
-		return "食材不够"
-	if fuel_plan(run, int(r.fuel)).is_empty():
-		return "柴火不够"
-	return ""
+	return Stove.recipe_block(run,recipe_id)
+
+
+static func heat_after_cook(run: Dictionary, payment: Dictionary) -> String:
+	if payment.is_empty() or day_minute(run)>=HEAT_AT or run.heated or cold_of(run)<=0: return ""
+	return Stove.heat_left(run,payment)
 
 
 static func act_cook(run: Dictionary, recipe_id: String) -> String:
-	var err := can_act(run)
+	var err := can_act(run,ACTIONS.cook[2])
 	if err != "":
 		return err
 	err = recipe_block(run, recipe_id)
