@@ -13,8 +13,8 @@ var _minute := -1
 func settle(run: Dictionary, job: Dictionary, stop: String) -> void:
 	if job.is_empty() or Post.is_busy(run) or run.phase!="post": return
 	var kind := str(job.kind)
-	if kind not in [Post.Patrol.BACK,Post.Found.BACK,"shared_meal"]: return
-	var id := str(job.data.id)
+	if kind not in [Post.Patrol.BACK,Post.Found.BACK,"shared_meal",Post.Craft.KIND]: return
+	var id := str(job.data.get("id",""))
 	var fallback := ""
 	match kind:
 		Post.Patrol.BACK:
@@ -29,6 +29,10 @@ func settle(run: Dictionary, job: Dictionary, stop: String) -> void:
 			if not Post.Kitchen.history(run).has(id): return
 			Sfx.play("pot",-5.0)
 			fallback = "公灶散席了。灶房里可看席间的后话。"
+		Post.Craft.KIND:
+			var lessons:=Post.Craft.history(run)
+			if lessons.is_empty() or lessons.back()!=job.data: return
+			fallback = "收工了。在书桌的师徒补缺里看旧作。"
 	if stop=="event":
 		_owner = run
 		_kind = kind
@@ -65,3 +69,4 @@ func _open(kind: String, id: String) -> void:
 		Post.Patrol.BACK: preload("res://scripts/ui/dialogs/fog_patrol.gd").receipt(id)
 		Post.Found.BACK: preload("res://scripts/ui/dialogs/found_goods.gd").receipt(id)
 		"shared_meal": preload("res://scripts/ui/dialogs/shared_meals.gd").archive()
+		Post.Craft.KIND: preload("res://scripts/ui/dialogs/apprentice.gd").archive()

@@ -17,6 +17,7 @@ const Light = Book.Light
 const Site = preload("res://scripts/core/worksite.gd")
 const Cases = Book.Cases
 const WellJob = preload("res://scripts/core/well_job.gd")
+const Tutor = preload("res://scripts/core/apprentice_job.gd")
 const Witness = preload("res://scripts/core/witness_book.gd")
 const PRIORITY := 90
 
@@ -200,6 +201,7 @@ static func options(run: Dictionary) -> Array:
 		_streets(run,notes,minute)
 		_visits(run,notes)
 		_well(run,notes)
+		_lesson(run,notes)
 		_relief(run,notes)
 		_orders(run,notes)
 		_promises(run,notes)
@@ -210,6 +212,18 @@ static func options(run: Dictionary) -> Array:
 				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
 	notes.sort_custom(func(a,b): return a.score>b.score)
 	return notes
+
+
+static func _lesson(run: Dictionary, notes: Array) -> void:
+	var plan := Tutor.quickest(run)
+	if plan.is_empty(): return
+	var n:=Post.Craft.history(run).size()
+	var pupil:=Post.Craft.pupil(run)
+	var leaf:=Post.Craft.current(run)
+	var first: bool=int(run.pday)==Post.Craft.DAYS[n]
+	var score:=81 if first else 34
+	notes.append(_note("inlay",str(n),score,"%s · %s"%[pupil.name,leaf.title],
+		"师徒补缺第 %d 课。留「%s」或「%s」，补平其余破口。试拼不花时辰。"%[n+1,leaf.old.title,leaf.new.title],"去书桌"))
 
 
 static func _well(run: Dictionary, notes: Array) -> void:

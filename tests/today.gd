@@ -68,8 +68,11 @@ func _initialize() -> void:
 					"well":
 						check(Today.WellJob.block(r)=="" and each.id==Post.Well.current(r).id,"能去井边")
 						check(page.energy==4 and page.minutes==30 and page.latest=="17:30","水单时限")
+					"inlay":
+						check(day>=27 and each.key=="inlay/0" and Today.Tutor.terms(r,"old").block=="","首课等人")
+						check(page.energy==5 and page.minutes==40 and page.latest=="17:20","书桌时限")
 					"atlas": check(Today.Atlas.phase(r,each.id) in ["route","offer","survey"],"已经读信")
-	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well","witness"]:
+	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well","witness","inlay"]:
 		check(categories.has(label),"能遇见 "+label)
 	var r := _sample(26)
 	r.mainline.stage = "contact"
@@ -103,9 +106,37 @@ func _initialize() -> void:
 	_omens()
 	_choose()
 	_clues()
+	_craft()
 	print("今朝笺 100 日分时查询耗时 %d ms"%[(Time.get_ticks_usec()-began)/1000])
 	print("[today] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _craft() -> void:
+	var r:=_sample(53)
+	r.home.water=0
+	var order:=Choices.find(r,53,"inlay/0")
+	check(not order.is_empty() and Choices.set_pin(r,53,order.key,true),"迟到能记在书桌")
+	var first:=Post.Craft.Board.new(Post.Craft.current(r))
+	check(Today.Tutor.start(r,Today.Tutor.quote(r),"old",first.solutions().front())=="","先交第一课")
+	Post.advance(r,40)
+	check(Choices.find(r,53,order.key).is_empty() and Choices.pinned(r,Today.options(r))==-1,"旧笺不暗换成第二课")
+	r.t=52*Post.DAY+680
+	var next:=Choices.find(r,53,"inlay/1")
+	var page:=Choices.describe(r,next)
+	check(page.minutes==40 and "小指印" in page.cost,"缺料按能做的算")
+	r.t+=1
+	check(Choices.find(r,53,"inlay/1").is_empty(),"过点不再推荐")
+	r.home.water=2
+	r.t+=9
+	next=Choices.find(r,53,"inlay/1")
+	page=Choices.describe(r,next)
+	check(page.minutes==30 and "伞铺号" in page.cost and page.latest=="17:30" and "清水" in page.clock,"熟手有料多十分钟")
+	r.t+=1
+	check(Choices.find(r,53,"inlay/1").is_empty(),"晚一分钟不再报")
+	r.t-=1
+	r.broken.append("desk")
+	check(Choices.find(r,53,"inlay/1").is_empty(),"坏书桌不催")
 
 
 func _clues() -> void:

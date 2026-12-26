@@ -29,6 +29,19 @@ static func terms(run: Dictionary, keep: String) -> Dictionary:
 	return {"minutes":span,"last":last,"block":reason,"spent":cost.duplicate(),"gift":page[keep].gift.duplicate()}
 
 
+## 今日笺只推荐当下能办的课。工时相同时先报学徒自备材料的那面。
+static func quickest(run: Dictionary) -> Dictionary:
+	if not Craft.open(run): return {}
+	var best := {}
+	for keep in Craft.Board.MARKS:
+		var plan := terms(run,keep)
+		if plan.block!="": continue
+		if best.is_empty() or plan.minutes<best.minutes or (plan.minutes==best.minutes and plan.spent.is_empty()):
+			best=plan
+			best.keep=keep
+	return best
+
+
 static func start(run: Dictionary, before: Dictionary, keep: String, steps: Array) -> String:
 	if before.is_empty() or before!=quote(run): return "工夫或用料有变，重新翻一下这页。"
 	var plan := terms(run,keep)

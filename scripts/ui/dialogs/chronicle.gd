@@ -57,7 +57,8 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 			_option(body,run,event,option,desk)
 	var cases := Cases.list_cases(run)
 	var show_atlas: bool = Post.Atlas.available(run) and Game.screen == "post" and not run.dawn_due and event.is_empty()
-	if not pages.is_empty() or not cases.is_empty() or show_atlas:
+	var show_craft: bool = event.is_empty() and not Post.Craft.history(run).is_empty()
+	if not pages.is_empty() or not cases.is_empty() or show_atlas or show_craft:
 		var row := UI.hbox(8)
 		if not pages.is_empty():
 			row.add_child(UI.expand(UI.button("翻看旧信（%d）" % pages.size(), _open_archive)))
@@ -71,6 +72,10 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 			var atlas := UI.button("临川街图", Dialogs.street_atlas)
 			atlas.set_meta("atlas_entry",true)
 			row.add_child(UI.expand(atlas))
+		if show_craft:
+			var archive:=UI.button("师徒旧作",preload("res://scripts/ui/dialogs/apprentice.gd").archive)
+			archive.name="ApprenticeBook"
+			row.add_child(UI.expand(archive))
 		body.add_child(row)
 	if run.get("phase") == "post" and not run.dawn_due:
 		_shifts(body,run,not event.is_empty() and not body.get_parent() is ScrollContainer)

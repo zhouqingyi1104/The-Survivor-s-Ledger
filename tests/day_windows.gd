@@ -34,9 +34,9 @@ func _days() -> void:
 					"goods": _capacity(r,window,Today.Found.open_pages(r).size())
 					"patrol": _capacity(r,window,Today.Patrol.open_pages(r).size())
 					"relief": _capacity(r,window,Today.Cart.tickets(r))
-					"letter","witness","case","atlas": check(window.hot==(day==100),"已知内容会保留")
+					"letter","witness","case","atlas","inlay": check(window.hot==(day==100),"已知内容会保留")
 			check(r==before,"翻笺不落笔 "+str([day,minute]))
-	for kind in ["agenda","well","meal","patrol","goods","relief","light","night","letter","witness"]:
+	for kind in ["agenda","well","meal","patrol","goods","relief","light","night","letter","witness","inlay"]:
 		check(seen.has(kind),"走到了 "+kind)
 
 

@@ -6,6 +6,7 @@ const Choices = Fixture.Choices
 const MODALS := {
 	"witness":"witness_book",
 	"well":"well_turns",
+	"inlay":"apprentice",
 	"night":"night_preview","meal":"meals","light":"night_lights","letter":"hundred_days",
 	"atlas":"atlas","goods":"lost_book","patrol":"fog_book","case":"street_cases",
 	"stock":"inventory","agenda":"agenda","story":"mainline","debt":"social_trade"
@@ -21,6 +22,7 @@ func _ready() -> void:
 	add_child(main)
 	await frames(6)
 	await _play()
+	if not failed: await _lesson()
 	print("[today_ui] %d checks, %d failures" % [checks,int(failed)])
 	if failed:
 		await leave_world()
@@ -65,14 +67,48 @@ func _open(kind: String) -> void:
 	var r := Game.run
 	var before := [r.t,r.home.duplicate(true),r.attrs.duplicate(true),r.hundred_days.duplicate(true)]
 	await click(_button("TodayAction"))
-	if kind == "well":
+	if kind in ["well","inlay"]:
 		for frame in 720:
-			if main.has_modal("well_turns"): break
+			if main.has_modal(MODALS[kind]): break
 			await get_tree().physics_frame
 		await frames()
 	if not check(main.has_modal(MODALS[kind]),"到达 "+kind+" 的窗口，实际 "+str(main._modals.keys())): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and r.busy.is_empty() and before==[r.t,r.home,r.attrs,r.hundred_days],"只翻阅不花时辰、材料和精力 "+kind)
+
+
+func _lesson() -> void:
+	await _start(27)
+	var r:=Game.run
+	await click(_button("AllToday"))
+	var b:=button_named("day_choices","choice_key","inlay/0")
+	if not check(b!=null and "宋拾" in b.text,"第一课上笺"): return
+	b.grab_focus()
+	await frames()
+	await click(b)
+	if not check("17:20" in labels(main._modals.day_choices) and "留「旧街名」" in labels(main._modals.day_choices),"先报可用时辰"): return
+	await _save("09-inlay")
+	await click(main._modals.day_choices.find_child("PinChoice",true,false))
+	if not _fits("inlay"): return
+	await _open("inlay")
+	if failed: return
+	var board:=Post.Craft.Board.new(Post.Craft.current(r))
+	if not check(Notes.Tutor.start(r,Notes.Tutor.quote(r),"old",board.solutions().front())=="","交第一课"): return
+	Post.advance(r,40)
+	for entry in Notes.Book.Data.table("hundred_days").events:
+		if int(entry.day)==27: r.hundred_days.choices[entry.id]=entry.options.front().id
+	Game.refresh()
+	await frames()
+	Dialogs.chronicle()
+	await frames()
+	var old:=main._modals.hundred_days.find_child("ApprenticeBook",true,false) as Button
+	if not check(old!=null and get_viewport().get_visible_rect().encloses(old.get_global_rect()),"街坊里也能读旧作"): return
+	await _save("10-old")
+	await click(old)
+	if not check(main.has_modal("inlay_history") and "老周" in labels(main._modals.inlay_history),"同一张回话"): return
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(main.modal_count()==0 and Post.Craft.history(r).size()==1,"退回宅院")
 
 
 func _play() -> void:

@@ -28,6 +28,9 @@ static func view(run: Dictionary, note: Dictionary) -> Dictionary:
 	var day := int(run.pday)
 	match note.kind:
 		"well": return _until(day,Post.Well.closes(day),"这张井单收工")
+		"inlay":
+			if day==LAST: return _when(true,"今止","今天 18:00 收工。每课留 30 到 40 分钟，按次序补。")
+			return _when(false,"可缓","可到第百日 18:00 前补课。沿用上回的旧印或新印，能省 10 分钟。")
 		"meal": return _until(day,Today.Kitchen.closes(day),"公灶收桌")
 		"patrol": return _daily(day,Today.Patrol.open_pages(run).size(),"处","雾巷")
 		"goods": return _daily(day,Today.Found.open_pages(run).size(),"桩","归物")

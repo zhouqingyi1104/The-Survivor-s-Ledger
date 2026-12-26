@@ -203,6 +203,8 @@ func sync_world() -> void:
 				spot = "gate"
 			elif job.get("kind") in ["cook","shared_meal"]:
 				spot = "stove"
+			elif job.get("kind") == Post.Craft.KIND:
+				spot = "desk"
 			elif job.get("kind") == "chore":
 				spot = str(Agenda.chore(job.data.id).get("spot",""))
 			elif job.get("kind") == "garden":
@@ -1109,7 +1111,11 @@ func actions_for(id: String) -> Array:
 			return [["上香求签…", Dialogs.omens, ""]]
 		"desk":
 			var available := not Post.Album.entries(run).is_empty()
-			return [["读书 · 补旧信…" if available else "读书…", Dialogs.read, Post.can_act(run,Post.Album.ENERGY) if available else can]]
+			var books := [["读书 · 补旧信…" if available else "读书…", Dialogs.read, Post.can_act(run,Post.Album.ENERGY) if available else can]]
+			if Post.Craft.at_desk(run):
+				var tutor := preload("res://scripts/ui/dialogs/apprentice.gd")
+				books.append([tutor.caption(run),tutor.open,Post.can_act(run,0)])
+			return books
 		"storage":
 			return [["打开储物柜", Dialogs.inventory, ""]]
 		"bench":

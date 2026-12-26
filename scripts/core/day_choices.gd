@@ -9,6 +9,7 @@ const MARK := "chosen_note"
 const PLACES := {
 	"witness":"生死簿 · 一吊葬钱",
 	"well":"宅院 · 井边分水",
+	"inlay":"书桌 · 师徒补缺",
 	"order":"公灶 · 开张头单",
 	"night":"院门 · 纸上推演", "light":"守夜 · 转镜接灯", "agenda":"宅院 · 排差事",
 	"stock":"宅院 · 存货", "site":"宅院 · 重修", "debt":"邻里 · 还账",
@@ -83,6 +84,12 @@ static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 		"well":
 			_trip(page,run,Post.Well.MINUTES,Post.Well.ENERGY,"分水")
 			page.clock = "到井边最晚 %s 开工。交两颗白菜、两根萝卜或一张饼。"%page.latest
+		"inlay":
+			var plan:=Today.Tutor.quickest(run)
+			if not plan.is_empty() and str(Post.Craft.history(run).size())==note.id:
+				var stamp: String=Post.Craft.current(run)[plan.keep].title
+				_trip(page,run,plan.minutes,Post.Craft.ENERGY,"留「%s」"%stamp)
+				page.clock="%s，得%s。到书桌最迟 %s 动手。"%[Post.Craft.pay(plan.spent),Data.describe_items(plan.gift),page.latest]
 		"goods":
 			var row := Today.Found.page(note.id)
 			_trip(page,run,Today.Found.travel_minutes(run,row),Today.Found.ENERGY,"问遍证人")
