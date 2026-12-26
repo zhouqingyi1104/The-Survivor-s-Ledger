@@ -19,6 +19,7 @@ const Well = Post.Well
 const Cart = Post.Relief
 const Orders = Post.FirstOrders
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
+const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
 

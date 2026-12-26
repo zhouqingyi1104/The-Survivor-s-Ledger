@@ -108,6 +108,20 @@ func _ready() -> void:
 	Game.save_notice = "先前存档失败警告"
 	_cleanup(dir)
 
+	# 当前卷的分幕足迹只在本地导出。附件按当前卷，不合并旧快照里的选择。
+	Game.run = preload("res://tests/chapter_book.gd").market_day()
+	Game.snapshots = {}
+	var market_before := Game.run.duplicate(true)
+	var market := Game.export_playtest()
+	check(market.ok,"百日报告可落盘")
+	if market.ok:
+		var summary := FileAccess.get_file_as_string(str(market.dir).path_join("report.md"))
+		check(summary.count("临川长卷里的足迹")==1 and summary.count("头单 1")==1 and summary.count("菜车 1")==3,"导出的五幕足迹与菜车、开张头单相符")
+		_cleanup(market.dir)
+	check(Game.run==market_before and FileAccess.get_file_as_string(Game.save_path)==disk_before,"不改当前卷或原存档")
+	Game.run = original_run
+	Game.snapshots = original_snapshots
+
 	# 报告读取器有按需补字段行为，不能因此改变要导出的快照或内存局面。
 	var original_past: Dictionary = Game.run.past_lives
 	var original_director: Dictionary = Game.run.director

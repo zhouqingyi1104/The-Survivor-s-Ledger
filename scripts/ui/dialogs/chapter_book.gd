@@ -5,7 +5,6 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 const ScrollArt = preload("res://scripts/ui/widgets/town_scroll.gd")
 const Visit = preload("res://scripts/ui/visit_shortcut.gd")
 const PromiseBook = preload("res://scripts/ui/dialogs/old_promises.gd")
-const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯"]
 
 
 static func open(which := -1) -> void:
@@ -115,7 +114,7 @@ static func _page(sheet: VBoxContainer, state: Dictionary) -> void:
 static func _filters(page: Dictionary, state: Dictionary, roll: ScrollContainer) -> HBoxContainer:
 	var row := UI.hbox(4)
 	var group := ButtonGroup.new()
-	for key in ["全部"]+TOPICS:
+	for key in ["全部"]+Book.TOPICS:
 		if key!="全部" and not page.counts.has(key): continue
 		var count := int(page.counts.get(key,page.notes.size()))
 		var b := UI.button("%s %d"%[key,count],_filter.bind(state,page,roll,key,UI.dark))

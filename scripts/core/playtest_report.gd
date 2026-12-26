@@ -11,6 +11,7 @@ const Past = preload("res://scripts/core/past_lives.gd")
 const Mainline = preload("res://scripts/core/mainline.gd")
 const DeathReport = preload("res://scripts/core/death_report.gd")
 const Pre = preload("res://scripts/core/pre.gd")
+const Book = preload("res://scripts/core/chapter_book.gd")
 
 ## 附上多少条日志：太少看不出过程，太多没人看
 const LOG_TAIL := 40
@@ -49,6 +50,7 @@ static func build(run: Dictionary, meta: Dictionary, ctx: Dictionary = {}) -> St
 		out.append("（当前没有在进行的局：报告只含跨轮回底稿与本机设置。）")
 	else:
 		out.append_array(_run_section(run))
+		out.append_array(_chapters(run))
 		out.append_array(_damage_section(run))
 		out.append_array(_log_section(run))
 	out.append_array(_meta_section(meta))
@@ -108,6 +110,29 @@ static func _run_section(run: Dictionary) -> Array:
 	out.append("")
 	out.append("战果：守住 %d 夜尸潮　斩 %d 只　功德 %d　余银 %s" % [
 		int(run.get("waves_survived", 0)), int(run.get("kills", 0)), int(run.get("merit", 0)), Pre.money(int(run.get("silver", 0)))])
+	out.append("")
+	out.append(RULE)
+	out.append("")
+	return out
+
+
+## 只重读本卷的条目，不扫描日志猜参与度，不记录菜单停留或输入轨迹。
+static func _chapters(run: Dictionary) -> Array:
+	var last := Book.current(run)
+	if last<0 or run.get("phase")=="pre" or not run.hundred_days.get("choices") is Dictionary: return []
+	var out := ["## 临川长卷里的足迹",""]
+	var route := str(Book.ROUTE.get(run.hundred_days.get("first_route",""),""))
+	if route!="": out.append("首卷去路　"+route)
+	out.append("按长卷归页计数，补办旧事仍记在原帖那一幕。回溯会保留已花的时间，这里只列当前卷里的选择。")
+	out.append("")
+	for which in range(last+1):
+		var page := Book.page(run,which)
+		var kinds := []
+		for key in Book.TOPICS:
+			if page.counts.has(key): kinds.append("%s %d"%[key,page.counts[key]])
+		var detail := "、".join(kinds) if not kinds.is_empty() else "还没有记下旧事"
+		var duration: String = "　"+page.duration if page.duration!="" else ""
+		out.append("- %s · %s%s　%s"%[page.name,page.title,duration,detail])
 	out.append("")
 	out.append(RULE)
 	out.append("")

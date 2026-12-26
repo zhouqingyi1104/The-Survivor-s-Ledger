@@ -21,6 +21,7 @@ func _initialize() -> void:
 	test_empty_run()
 	test_build_source()
 	test_dead_run()
+	test_chapters()
 	test_log_tail()
 	test_legacy_no_ledger()
 	test_ending_run()
@@ -69,6 +70,30 @@ func test_dead_run() -> void:
 	run.play_time = preload("res://scripts/core/play_time.gd").fresh()
 	text = Report.build(run, State.new_meta(), {})
 	check("暂停时走动" in text and "暂停待机" in text and "90 秒无操作" in text, "区分暂停时操作、待机与离开")
+
+
+func test_chapters() -> void:
+	var life = preload("res://tests/chapter_book.gd")
+	for old in [{},_dead_run(),State.new_run("scholar",State.new_meta(),3,"normal",[],[],[],true)]:
+		check(Report._chapters(old).is_empty(),"备荒、二十日和空局不冒充百日进度")
+	var r: Dictionary = life.sample(1,false)
+	var start := Report.build(r,State.new_meta())
+	check("还没有记下旧事" in start and "首卷去路" not in start and "第二幕" not in start,"空页不泄露去路与以后几幕")
+	r = life.populated()
+	r.play_time = {"partial":true,"periods":[0,0,3723000,0,0,0]}
+	var before := r.duplicate(true)
+	var lines := Report._chapters(r)
+	check(r==before,"分幕摘要不动本卷")
+	var body := "\n".join(lines)
+	check("首卷去路　守住宅院" in body and body.count("回信 6")==5 and body.count("街图 5")==5,"五幕去路与实际选择")
+	check("第 100 日交还" not in body and "谁的红线轴" not in body,"只列件数，不把正文和所有旧选项再抄进反馈")
+	var middle := lines.filter(func(line):return str(line).begins_with("- 第二幕"))
+	check(middle.size()==1 and "更新后 1:02:03" in middle[0] and "归物 1" in middle[0] and "公灶 1" in middle[0] and "同行 1" in middle[0],"按原帖归卷，有采样才标幕时")
+	var current: Dictionary = life.market_day()
+	var report := Report.build(current,State.new_meta())
+	check(report.count("头单 1")==1 and report.count("菜车 1")==3 and "未记录" in report,"跨幕菜车不重，旧卷不填时间")
+	var row := Post.FirstOrders.tale(Post.FirstOrders.book(current).front())
+	check(row.later not in report,"不带出未读后话")
 
 
 # ---------- 三、日志只留末尾 ----------
