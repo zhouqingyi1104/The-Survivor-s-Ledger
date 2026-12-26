@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_firewood()
 	_water()
 	_quick()
+	_water_or_harvest()
 	_days()
 	print("[day_plan] %d checks, %d failures" % [checks,failures])
 	quit(int(failures > 0))
@@ -276,6 +277,38 @@ func _quick() -> void:
 	check(Post.use_item(run,"plague_powder")=="" and Plan.quick_items(run)==["flatbread"],"服药后不重复推荐")
 	run.home = {}
 	check(Plan.quick_items(run).is_empty(),"不能凭空吃喝")
+
+
+func _water_or_harvest() -> void:
+	var r := sample()
+	r.home.water=60
+	check(Plan.yard_shortcut(r)=="water","首日保留练习")
+	r.pday=45
+	r.t=44*Post.DAY+210
+	for n in [0,1,11,12,13,98]:
+		r.home.water=n
+		var before := r.duplicate(true)
+		check(Plan.yard_shortcut(r)==("water" if n<12 else "") and r==before,"存水足时不反复推荐")
+		var rows := Plan.rows(r,Plan.stock(r)).filter(func(row):return row.id=="water")
+		check(rows.size()==1 and rows[0].block=="" and (("省下" in rows[0].why)==(n>=12)),"差事单仍可开工")
+	r.home.water=12
+	r.meal_schedule={"water":12,"drink":true,"keep":1,"dishes":[]}
+	check(Plan.yard_shortcut(r)=="water","饭单留十二瓢还要多备一瓢")
+	r.plots[0].days=4.0
+	r.home.water=13
+	check(Plan.yard_shortcut(r)=="garden","满水看收成")
+	r.erase("meal_schedule")
+	r.home.water=12
+	r.spillway=12
+	check(Plan.yard_shortcut(r)=="water","槽口刻度也要留意")
+	r.well_used=true
+	check(Plan.yard_shortcut(r)=="garden","今天已打过水，去收菜")
+	r.facilities.append("cellar")
+	r.home_floor="cellar"
+	check(Plan.yard_shortcut(r)=="","楼下不指向井和露地")
+	r.home_floor="courtyard"
+	r.t=44*Post.DAY+Post.DUSK_AT
+	check(Plan.yard_shortcut(r)=="","天黑收回日间入口")
 
 
 func _days() -> void:

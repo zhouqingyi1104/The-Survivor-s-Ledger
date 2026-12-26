@@ -10,6 +10,7 @@ const Agenda = preload("res://scripts/core/agenda.gd")
 const Work = preload("res://scripts/core/day_work.gd")
 const DEFICITS := {"water":"口渴","food":"饥饿","hp":"受伤","warmth":"过冷","energy":"疲乏"}
 const URGENT := {"water":20,"food":20,"hp":35,"warmth":20,"energy":12}
+const REFILL_BELOW := 12
 
 
 ## 只给快捷键挑一道菜。优先吃够、少浪费，平常留着疗伤的汤和稀罕菜。
@@ -44,6 +45,32 @@ static func quick_items(run: Dictionary) -> Array:
 		if best != "": ids.append(best)
 	if run.plague and Inv.count(run.home,"plague_powder") > 0: ids.append("plague_powder")
 	return ids
+
+
+## 百日第二幕起有公灶每日送水。水足时让出快捷位，仍能从井边或差事单汲水。
+static func refill_line(run: Dictionary) -> int:
+	return maxi(REFILL_BELOW,1+maxi(Post.Spillway.reserve(run),int(run.get("spillway",0))))
+
+
+static func stocked(run: Dictionary) -> bool:
+	return run.has("hundred_days") and not run.get("endless",false) and int(run.pday)>State.STORY_DAYS \
+		and Inv.count(run.home,"water")>=refill_line(run)
+
+
+static func yard_shortcut(run: Dictionary) -> String:
+	if Post.Floors.current(run)!="courtyard" or Post.is_night(run) or Post.in_night(run) \
+			or not run.fight.is_empty() or Post.can_act(run,0)!="": return ""
+	if not stocked(run) and Post.water_block(run)=="": return "water"
+	if int(run.pday)>State.STORY_DAYS:
+		for plot in run.plots:
+			if Post.crop_ripe(plot) and Post.plot_on_floor(run,plot): return "garden"
+	return ""
+
+
+static func water_note(run: Dictionary) -> String:
+	var note := "井边一天只打一回，今日能打 %d 瓢。"%Post.water_yield(run)
+	if stocked(run): note += "家中已有 %d 瓢，没别的用处可以先省下这一刻钟。"%Inv.count(run.home,"water")
+	return note
 
 
 ## 吃喝同时吃紧，先顾更低的一项。同分时饮水掉得更快。
@@ -175,7 +202,7 @@ static func rows(run: Dictionary, goods: Dictionary) -> Array:
 			row.rank = -1 if row.status == "busy" else -3
 			continue
 		if row.key in ["garden","water"]: row.energy = Post.ACTIONS[row.id][2]
-		if row.id == "water": row.why = "井边一天只打一回，今日能打 %d 瓢。" % Post.water_yield(view)
+		if row.id == "water": row.why = water_note(view)
 		if row.id == "garden" and not Post.Garden.rain_enough(view):
 			var helper := Post.gardener(view)
 			if helper!="":

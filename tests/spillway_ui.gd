@@ -22,7 +22,8 @@ func _ready() -> void:
 	await _apply(r)
 	if not failed: await _receipt(r)
 	if not failed: await _moved(r)
-	check(checked==3,"三段流程完成")
+	if not failed: await _shortcuts()
+	check(checked==4,"四段流程完成")
 	print("[spillway_ui] %d checks, %d failures"%[checks,int(failed)])
 	if failed:
 		await leave_world()
@@ -88,4 +89,41 @@ func _moved(r: Dictionary) -> void:
 	if not await _panel(): return
 	if not check("没有合用的水缸" in labels(main._modals.spillway) and _button("Keep2","spillway").disabled,"没有合用水缸时不代接"): return
 	await _save("sluice-04-eaves")
+	checked+=1
+
+
+func _quick_button(caption: String) -> Button:
+	for b in main._screen._live.quick.get_children():
+		if b is Button and b.text==caption: return b
+	return null
+
+
+func _shortcuts() -> void:
+	for panel in ["spillway","garden"]: main.close_modal(panel)
+	await frames()
+	var r := Life.sample(45)
+	r.home={"water":11,"rice":2,"charcoal":2}
+	r.plots=[{"crop":"chive","days":3.0-1.0/Post.DAY,"watered_t":r.t}]
+	Game.run=r
+	Game.go("post")
+	await frames(12)
+	if not check(_quick_button("打水")!=null and "今日能打" in _quick_button("打水").tooltip_text,"存量低，井口有提示"): return
+	r.home.water=12
+	Game.refresh()
+	await frames()
+	var well: Array = main._screen.actions_for("well")[0]
+	if not check(_quick_button("打水")==null and _quick_button("看收成")==null and well[2]=="" and well[0].begins_with("打水"),"水足不反复催，仍可亲自打水"): return
+	main._screen.advance(1)
+	await frames()
+	var collect := _quick_button("看收成")
+	if not check(collect!=null and collect.is_visible_in_tree() and _quick_button("打水")==null,"自然成熟那一分钟就能查看"): return
+	await _save("sluice-05-ready")
+	var before: Array = [r.t,r.home.duplicate(),r.plots.duplicate(true)]
+	await click(collect)
+	for i in 720:
+		if main.has_modal("garden"): break
+		await get_tree().physics_frame
+	await frames()
+	if not check(main.has_modal("garden") and [r.t,r.home,r.plots]==before and r.busy.is_empty() and _button("SaveWater")!=null,"只去地头，保留选择，也不动库存"): return
+	await _save("sluice-06-options")
 	checked+=1

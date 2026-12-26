@@ -1619,7 +1619,7 @@ func _right_bottom(run: Dictionary) -> void:
 
 
 ## 常用行为：按眼下最缺什么推荐（对应原版 SmartRecommend）。[文字, 回调, 是否不占时间]
-func _quick_actions(run: Dictionary) -> Array:
+func _quick_actions(run: Dictionary, shortcut: String) -> Array:
 	var q := []
 	if not run.fight.is_empty() or Floors.current(run) == "guest_zhou":
 		return q
@@ -1631,12 +1631,14 @@ func _quick_actions(run: Dictionary) -> Array:
 		var tip := "%s · %s\n%s" % [it.name,effect,"这是最后一份。" if n==1 else "取用一份后还剩 %d 份。" % (n-1)]
 		q.append([verb+it.name,Dialogs._use.bind(id),true,tip])
 	if Floors.current(run) == "courtyard":
-		if Post.water_block(run) == "" and not Post.is_night(run):
-			q.append(["打水", func(): perform("well", "打水"), false])
+		if shortcut == "water":
+			q.append(["打水", func(): perform("well", "打水"), false, DayPlan.water_note(run)])
 		if Post.is_night(run) and not run.sleeping and not Post.in_night(run):
 			q.append(["就寝", func(): perform("bed", "就寝"), false])
 		elif State.attr(run, "energy") < 30 and not Post.in_night(run):
 			q.append(["小憩", func(): perform("bed", "小憩"), false])
+		if shortcut == "garden":
+			q.append(["看收成", _visit_garden, false, "这层有菜熟了。先到地头看看，再定收菜还是一起浇水。"])
 	return q.slice(0, 4)
 
 
@@ -1645,12 +1647,13 @@ func _update_quick(run: Dictionary) -> void:
 	if not run.fight.is_empty():
 		_live.quick.visible = false
 		return
-	var flags := [State.attr(run,"food"),State.attr(run,"water"),State.attr(run,"energy") < 30,
+	var shortcut := DayPlan.yard_shortcut(run)
+	var flags := [shortcut,State.attr(run,"food"),State.attr(run,"water"),State.attr(run,"energy") < 30,
 		State.attr(run,"energy") < 2,Post.is_night(run),Post.in_night(run),run.plague,Post.is_busy(run),run.sleeping,
 		run.home.hash(),Floors.current(run),Post.can_act(run,0)]
 	if _live.get("quick_flags",[]) == flags: return
 	_live["quick_flags"] = flags
-	var actions := _quick_actions(run)
+	var actions := _quick_actions(run,shortcut)
 	_live.quick.visible = not actions.is_empty() or not Post.in_night(run)
 	var busy := Post.can_act(run,0) != ""
 	# 数值变化时重算合适的饭食，按钮没变就保留鼠标和键盘焦点。
