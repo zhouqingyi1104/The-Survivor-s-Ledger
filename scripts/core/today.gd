@@ -84,19 +84,31 @@ static func _investigation(run: Dictionary, notes: Array) -> void:
 	if day>State.STORY_DAYS: return
 	var stage := str(run.get("mainline",{}).get("stage",""))
 	var steps := {
-		"contact":["道士还在等你","第 12 日 18:00 前决定是否接待。先听听他带了什么消息。"],
+		"contact":["道士还在等你",Ahead.Deadlines.Plan.limit(run,"host")],
 		"fallback":["打听义庄","不等道士，也能花一斗米打听旧路线。"],
 		"mortuary":["查一查义庄","去找运尸簿。取证后记得留一小时回家。"],
 		"mortuary_choice":["运尸簿已到手","截断支路、抄录或封存，会改变接下来的路。"],
 		"temple":["上青云观","去看七灯图和后山道图。查完带回家，再定出路。"],
 		"routes":["守，走，还是破阵","第 12 日起能定出路。先把材料留进包袱，等想好了再动手。"],
-		"escape_ready":["护送街坊","第 19 日 18:00 前走完，过了第二十夜再回城。"],
-		"ritual_ready":["七灯未熄","去青云观。第 19 日 18:00 前在阵眼做完。"]
+		"escape_ready":["护送街坊",Ahead.Deadlines.Plan.limit(run,"escape")],
+		"ritual_ready":["七灯未熄","最迟%s 出门去青云观，还得给找路留时间。"%Post.Mainline.Road.stamp(Post.Mainline.Road.last("ritual"))]
 	}
+	if day==19 and stage not in steps and Post.Mainline.Lane.status(run.get("mainline",{}),int(run.t))=="reply":
+		steps[stage] = ["船家托人带话","回信前先看看还能不能赶上。"]
 	if stage not in steps: return
 	if stage=="routes" and Post.Mainline.Bundle.chosen(run)!="":
 		steps.routes = ["行装还差什么",Post.Mainline.Bundle.summary(run)+"。要改主意，解开就好。"]
 	var due := (day>=11 and stage=="contact") or (day>=17 and stage in ["routes","escape_ready","ritual_ready"])
+	if (day==12 and stage=="contact") or day==19:
+		var windows := Ahead.Deadlines.crossings(run,day*Post.DAY)
+		due = not windows.is_empty()
+		if due:
+			if windows[0].letter: steps[stage][0] = "船家托人带话"
+			steps[stage][1] = "%s最迟 %s 开始，走动和遇险另留时间。"%[windows[0].title,windows[0].clock]
+		elif Post.Mainline.Lane.status(run.get("mainline",{}),int(run.t))=="reply":
+			steps[stage] = ["船家还在等回信","留宿和修船都来不及了，18:00 前还能回话。"]
+		else:
+			steps[stage] = ["道士将走","赶不及接待。18:00 后仍能花米问路。"] if stage=="contact" else ["准备留守","来不及再走了。守过第二十夜，还能与街坊重聚。"]
 	var fresh := (day==5 and stage in ["contact","fallback"]) or (day==12 and stage=="routes")
 	notes.append(_note("story",stage,96 if due else (77 if fresh else 47),steps[stage][0],steps[stage][1],"查来历"))
 

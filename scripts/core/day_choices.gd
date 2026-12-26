@@ -61,6 +61,8 @@ static func _trip(page: Dictionary, run: Dictionary, minutes: int, energy: int, 
 	for debt in Today.Plan.Brief.expiring_promises(run,int(run.t)+minutes):
 		page.warning = "会误了「%s」。可以先把约定办完。"%debt.label
 		break
+	var dates := Ahead.Deadlines.crossings(run,int(run.t)+minutes)
+	if not dates.is_empty(): page.warning += "会错过%s（最迟 %s）。"%[dates[0].title,dates[0].clock]
 
 
 static func _field(page: Dictionary, place: String) -> void:
@@ -98,7 +100,14 @@ static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 			elif Today.Atlas.phase(run,note.id)=="route": page.clock = "先画一条路，看看能不能在 18:00 前送完。"
 		"story":
 			if note.id in ["mortuary","temple","ritual_ready"]:
-				_field(page,"mortuary" if note.id=="mortuary" else "taoist_temple")
+				var trip := Ahead.Deadlines.Plan.excursion(run,Post.Mainline.view(run))
+				if not trip.is_empty():
+					page.place += " · "+trip.name
+					page.cost = trip.route
+					page.clock = trip.eta if trip.block=="" else trip.when
+					page.warning = trip.warning if trip.block=="" else trip.block
+			else:
+				page.clock = Ahead.Deadlines.today(run)
 		"order":
 			var offer := Post.FirstOrders.suggestion(run,Post.cold_of(run)>0)
 			if not offer.is_empty() and note.id==offer.shop:

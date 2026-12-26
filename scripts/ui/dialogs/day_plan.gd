@@ -251,6 +251,9 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 			if before.coal!=after.coal: fuel += "　炭 %d → %d 筐"%[before.coal,after.coal]
 			chosen.add_child(UI.para(fuel+"　·　"+warmth,16,UI.CINNABAR if after.cold else UI.JADE))
 		chosen.add_child(UI.para("约 %02d:%02d 完工　·　余精力约 %d" % [plan.finish / 60,plan.finish % 60,plan.energy_left],16,UI.GOLD))
+		var windows := preload("res://scripts/core/story_deadlines.gd").crossings(Game.run,int(Game.run.t)+int(plan.minutes))
+		if not windows.is_empty():
+			chosen.add_child(UI.para("会错过%s（最迟 %s）。" % [windows[0].title,windows[0].clock],15,UI.CINNABAR))
 		chosen.add_child(UI.para("未计走路。18:00 前赶不及、改道、遇事或身体告急就撤掉后续。",15))
 	else:
 		chosen.add_child(UI.para(plan.reason,16,UI.CINNABAR))

@@ -561,6 +561,24 @@
       "success_regex": "(?m)^\\[day_ahead_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "story_deadlines",
+      "entry": "tests/story_deadlines.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 110,
+      "success_regex": "(?m)^\\[story_deadlines\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "story_deadlines_ui",
+      "entry": "tests/story_deadlines_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 310,
+      "success_regex": "(?m)^\\[story_deadlines_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "day_ahead",
       "entry": "tests/day_ahead.gd",
       "kind": "script",

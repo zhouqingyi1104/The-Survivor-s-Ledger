@@ -15,6 +15,7 @@ const YardLabels = preload("res://scripts/ui/yard_labels.gd")
 const YardOverview = preload("res://scripts/ui/yard_overview.gd")
 const CrisisCard = preload("res://scripts/ui/crisis_card.gd")
 const WaitStrip = preload("res://scripts/ui/wait_strip.gd")
+const WaitPromises = preload("res://scripts/ui/dialogs/wait_promises.gd")
 const DefenseCard = preload("res://scripts/ui/defense_card.gd")
 const DayPlan = preload("res://scripts/core/day_plan.gd")
 const Wish = preload("res://scripts/ui/dialogs/wish.gd")
@@ -1024,14 +1025,20 @@ func _bed_actions(attic: bool) -> Array:
 		elif not Post.is_night(run) and State.attr(run, "energy") >= 30:
 			sleep_block = "天还亮着"
 	return [["就寝（睡到天亮）", _try_sleep.bind(attic), sleep_block],
-		["小憩（%d 分钟）" % Post.ACTIONS.rest[1], _act(func(): return Post.act_rest(Game.run, attic)), block]]
+		["小憩（%d 分钟）" % Post.ACTIONS.rest[1], _try_rest.bind(attic), block]]
+
+
+func _try_rest(attic: bool) -> void:
+	var rest_now := _act(func(): return Post.act_rest(Game.run, attic))
+	var end := int(Game.run.t)+int(Post.ACTIONS.rest[1])
+	if not WaitPromises.prompt("rest",end,_open_promise,rest_now): rest_now.call()
 
 
 func _try_sleep(attic: bool) -> void:
 	var sleep_now := _act(func(): return Post.sleep(Game.run, attic))
 	if FirstSteps.showing() and FirstSteps.Guide.misses_watch(Game.run, Post.DAY):
 		_confirm_skip_watch("照常就寝", sleep_now)
-	else:
+	elif not WaitPromises.prompt("sleep",int(Game.run.pday)*Post.DAY,_open_promise,sleep_now):
 		sleep_now.call()
 
 
@@ -1779,28 +1786,11 @@ func wait_turn() -> void:
 		Game.toast.emit("手头有事，等不了。")
 		return
 	var target := int(Game.run.t)+mins
-	if not Brief.expiring_promises(Game.run, int(Game.run.t) + mins).is_empty():
-		UI.open_modal("wait_promises", "约定快到时了", _wait_promises.bind(target), true, 600)
-		return
+	if WaitPromises.prompt("wait",target,_open_promise,_advance_wait.bind(target)): return
 	if FirstSteps.showing() and FirstSteps.Guide.misses_watch(Game.run, mins):
 		_confirm_skip_watch("照常等候", _advance_wait.bind(target))
 		return
 	_advance_wait(target)
-
-
-func _wait_promises(body: VBoxContainer, target: int) -> void:
-	var run := Game.run
-	var mins := target-int(run.t)
-	var at := (Post.clock(run) + mins) % Post.DAY
-	body.add_child(UI.para("你打算等到 %02d:%02d，手头还有约定没办。" % [at / 60, at % 60], 17))
-	for promise in Brief.expiring_promises(run, int(run.t) + mins):
-		body.add_child(UI.para(str(promise.text), 16))
-		var caption := str(promise.label)
-		if Floors.current(run) == "guest_zhou":
-			caption = "回院" + caption
-		body.add_child(UI.button(caption, _open_promise.bind(str(promise.actor))))
-	body.add_child(UI.sep())
-	body.add_child(UI.button("照常等到 %02d:%02d" % [at / 60, at % 60], _advance_wait.bind(target)))
 
 
 func _open_promise(actor: String) -> void:
@@ -1809,7 +1799,9 @@ func _open_promise(actor: String) -> void:
 		_change_floor("courtyard")
 		if Floors.current(Game.run) != "courtyard":
 			return
-	if actor != "":
+	if actor=="mainline":
+		Dialogs.mainline()
+	elif actor != "":
 		Dialogs.social_trade(actor)
 	elif Game.run.get("neighbor", {}).get("stage", "") == "carrying":
 		Game.act(func():
@@ -1820,7 +1812,6 @@ func _open_promise(actor: String) -> void:
 
 
 func _advance_wait(target: int) -> void:
-	UI.close_modal("wait_promises")
 	if Game.screen!="post" or not Game.run.fight.is_empty() or Game._rewind_pending(): return
 	var mins := int(WaitStrip.Ahead.step(Game.run,Game.speed==0).minutes)
 	if mins<=0 or int(Game.run.t)+mins!=target:

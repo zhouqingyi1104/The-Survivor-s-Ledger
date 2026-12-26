@@ -5,6 +5,7 @@ const Agenda = Post.Agenda
 const Kitchen = Post.Kitchen
 const Table = Kitchen.Table
 const Story = Post.Mainline
+const Deadlines = preload("res://scripts/core/story_deadlines.gd")
 const Floors = Post.Floors
 
 
@@ -41,11 +42,11 @@ static func view(run: Dictionary) -> Dictionary:
 			or Floors.current(run)!="courtyard" or Post.can_act(run,0)!="": return result
 	var t := int(run.t)
 	var stage := str(run.get("mainline",{}).get("stage",""))
-	if stage=="contact" and t<Story.CONTACT_END and t+advance>=Story.CONTACT_END:
-		result.note = _tip("story","contact","道士将走","18:00 道士就走。没见到他，往后还能花一斗米问路。")
-	elif stage in Story.UNTIL_FINAL \
-			and t<Story.FINAL_END and t+advance>=Story.FINAL_END:
-		result.note = _tip("story",stage,"出路将定","到 18:00 还没办完，就要留在院里守过第二十夜。")
+	var deadlines := Deadlines.crossings(run,t+advance)
+	if not deadlines.is_empty():
+		var title := "道士将走" if stage=="contact" else "出路将定"
+		if deadlines[0].letter: title = "船家等信"
+		result.note = _tip("story",stage,title,Deadlines.text(run,deadlines))
 	elif stop==Post.DUSK_AT:
 		result.note = _last_work(run,stop)
 	elif stop==Post.CURFEW_AT and Post.Lights.accessible(run,run.pday) and not Post.Lights.record(run,run.pday).has("mask"):

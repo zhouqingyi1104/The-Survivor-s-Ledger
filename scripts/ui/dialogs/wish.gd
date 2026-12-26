@@ -79,11 +79,11 @@ static func _go(screen: Node, day: int, id: String, row: Dictionary) -> void:
 			var spot: String = SPOTS.get(str(row.key).get_slice("/",0),"")
 			if spot=="": return
 			screen._day_queue.interrupt(screen)
-			screen.do_at(spot,_at.bind(day,id,row))
+			screen.do_at(spot,_at.bind(screen,day,id,row))
 
 
-static func _at(day: int, id: String, row: Dictionary) -> void:
-	if Game.screen!="post": return
+static func _at(screen: Node, day: int, id: String, row: Dictionary) -> void:
+	if Game.screen!="post" or not is_instance_valid(screen) or not screen.is_inside_tree(): return
 	var issue := Path.check_action(Game.run,day,id,row)
 	if issue!="":
 		Game.toast.emit(issue)
@@ -98,7 +98,7 @@ static func _at(day: int, id: String, row: Dictionary) -> void:
 		"map": Dialogs.explore_pick()
 		"school": Dialogs.explore_pick("school")
 		"seek": Dialogs.explore_pick("",value)
-		"rest": Game.act(Post.act_rest.bind(Game.run))
+		"rest": screen._try_rest(false)
 		"well": Game.act(Post.draw_water.bind(Game.run))
 		"repair": Game.act(Post.act_repair.bind(Game.run,value))
 		"fix": Game.act(Post.act_fix_furniture.bind(Game.run,"stove"))
