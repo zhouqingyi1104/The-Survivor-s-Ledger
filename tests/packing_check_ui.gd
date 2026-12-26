@@ -26,6 +26,12 @@ func _ready() -> void:
 
 
 func _open(r: Dictionary) -> bool:
+	var hud: Control = main._screen.hud
+	var hint: Label = hud.find_child("CityMouseHelp",true,false)
+	if not check(hint!=null and hint.is_visible_in_tree() and hint.get_line_count()==1 and get_viewport().get_visible_rect().encloses(hint.get_global_rect()),"鼠标提示单行完整"): return false
+	for panel in ["PrepNotices","PrepEvening"]:
+		var area: Control = hud.find_child(panel,true,false)
+		if not check(not area.get_global_rect().intersects(hint.get_global_rect().grow(4)),"含描边的操作提示避开 %s %s %s"%[panel,area.get_global_rect(),hint.get_global_rect()]): return false
 	var snap := r.duplicate(true)
 	await click(_find_button(main._screen,"熬到天黑" if r.day==3 else "回家歇息"))
 	if not check(main.has_modal("confirm") and r==snap,"收工前看一眼不扣银子、不推进时钟"): return false
@@ -66,6 +72,8 @@ func _last(r: Dictionary) -> void:
 	r.orders = ["stove","water_vat"]
 	Game.refresh()
 	await frames()
+	if not check(r.log.size()>=3,"能看到三行日志"): return
+	await _save("pack-03-city")
 	if not await _open(r): return
 	var note := labels(main._modals.confirm)
 	if not check("清水 8 瓢" in note and "杂粮饼 ×3" in note and "今夜尸劫降临" in note,"工事真会增加水和饭"): return

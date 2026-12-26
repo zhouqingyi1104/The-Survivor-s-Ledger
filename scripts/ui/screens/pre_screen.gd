@@ -191,7 +191,8 @@ func build_hud() -> void:
 	top.add_child(UI.button("设置", func(): Dialogs.settings(true)))
 	reading_dock = top
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
-	corner_panel(UI.log_lines(run.log, 3, 15, 520), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
+	var notices := corner_panel(UI.log_lines(run.log, 3, 15, 520), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
+	notices.name = "PrepNotices"
 	var last: bool = int(run.day) >= State.PRE_DAYS
 	var end := UI.seal_button("熬到天黑 · 尸劫降临" if last else "回家歇息，明日再说", end_day, world.walking)
 	end.custom_minimum_size = Vector2(260, 52)
@@ -199,13 +200,18 @@ func build_hud() -> void:
 	evening.add_child(Marks.on_button(UI.button("备荒杂事", _open_work, world.walking), &"pack"))
 	evening.add_child(end)
 	var p := corner_panel(evening, Control.PRESET_BOTTOM_RIGHT, 14, 0.0)
+	p.name = "PrepEvening"
 	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var help := UI.label("点铺子走过去 · 右键拖动转视角 · 滚轮缩放", 15, Color(UI.PAPER_LIGHT, 0.95))
+	help.name = "CityMouseHelp"
 	help.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	help.add_theme_constant_override("outline_size", 4)
 	hud.add_child(help)
-	# 左下角有日志框，提示语不能贴着底边放（原来 12px 会被日志压住），抬到日志上方
-	help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 76)
+	# 三行日志会盖过原本居中的提示。把底边两块面板之间的空隙留给它。
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 22)
+	help.offset_left = notices.offset_right+14
+	help.offset_right = p.offset_left-14
 	help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
