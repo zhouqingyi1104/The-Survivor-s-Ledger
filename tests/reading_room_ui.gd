@@ -142,6 +142,15 @@ func _open_sample(code: String) -> void:
 		if code=="100-watch":
 			await click(button_in(main._modals.night,"换防 · 敲梆"))
 			if not check(main.has_modal("watch_order"),"接手夜战可以发令"): return
+			var table: Control = main._modals.watch_order
+			var note: Label = table.find_child("WatchCart",true,false)
+			if not check(note!=null and "第一声开市锣" in note.text,"试读中能见到托付"): return
+			for pick in ["kind_lure","source_window","amount_3","target_wall"]:
+				await click(_order_choice(table,pick))
+			if not check(note.text.contains("丢货 → 漏") and not Game.run.night.acted,"先试排敲梆，没实际出手"): return
+			await _capture("gong-lure")
+			for pick in ["kind_shift","target_window"]: await click(_order_choice(table,pick))
+			if not check(note.text.contains("丢货 → 保住") and get_viewport().get_visible_rect().encloses(note.get_global_rect()),"再试换防，保住开市锣"): return
 	if code=="029-guest":
 		if not check(main.has_modal("event"),"停在第二次串门的题上"): return
 		var panel = main._modals.event
@@ -150,6 +159,9 @@ func _open_sample(code: String) -> void:
 		await click(panel.find_child("RecallWords",true,false))
 		if not check(reply.is_visible_in_tree() and reply.text==Book.Post.Events.entry(Game.run).memory,"试读可翻上回的话"): return
 	await _capture("page-"+code)
+	if code=="100-watch":
+		await click(main._modals.watch_order.find_child("ConfirmOrder",true,false))
+		if not check(Game.run.night.acted and Game.run.guard_spot=="window" and main.modal_count()==0,"试读正式下令"): return
 	if code=="008-meal":
 		var dish: Button
 		for b in main._modals.meal_schedule.find_children("*","Button",true,false):
@@ -170,6 +182,12 @@ func _open_sample(code: String) -> void:
 	await click(button_in(main,"结束试读"))
 	if not check(_back(),"试读完回原处 "+code+" "+Game.screen): return
 	_finished += 1
+
+
+func _order_choice(table: Control, pick: String) -> Button:
+	for b in table.find_children("*","Button",true,false):
+		if b.get_meta("watch_pick","")==pick and b.is_visible_in_tree(): return b
+	return null
 
 
 func _show_controls() -> bool:

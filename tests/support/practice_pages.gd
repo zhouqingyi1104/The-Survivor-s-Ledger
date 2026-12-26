@@ -17,6 +17,7 @@ static func day(r: Dictionary) -> Dictionary:
 static func night(r: Dictionary) -> Dictionary:
 	var copy := r.duplicate(true)
 	var review := int(r.pday)==80
+	if not review and not _gong(copy): return {}
 	if Post.choose_policy(copy,"manual")!="": return {}
 	if Post.advance(copy,Post.Defense.WAVE_AT-Post.day_minute(copy))!="wave": return {}
 	if Post.resolve_wave(copy).is_empty() or Watch.available(copy)!="": return {}
@@ -26,3 +27,17 @@ static func night(r: Dictionary) -> Dictionary:
 		if Post.advance(copy,Post.Defense.round_minute(i)-Post.day_minute(copy))!="wave_round": return {}
 		if Post.nod_round(copy).is_empty(): return {}
 	return copy
+
+
+## 在实际方针页解完三户灯图、付灯资、选市口。照原先的顺序先守墙，留给玩家第三轮。
+static func _gong(r: Dictionary) -> bool:
+	var board := Post.Lights.Path.new(Post.Lights.page(100).rows)
+	var mask := 0
+	for i in board.mirrors.size():
+		if board.trace(mask,false).lit==7: break
+		mask = board.turn(mask,board.hint(mask))
+	if board.trace(mask,false).lit!=7: return false
+	for method in ["fire","bowl"]:
+		var cost := Post.Lights.price(r.home,method,3)
+		if Post.Lights.commit(r,100,mask,method,cost)=="": return Post.Lights.cart(r,100,2)==""
+	return false

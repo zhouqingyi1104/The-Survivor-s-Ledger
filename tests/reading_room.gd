@@ -114,12 +114,19 @@ func _practice(r: Dictionary, code: String) -> void:
 		check(trial.today.served.back().meal==["congee"] and trial.home.congee==r.home.congee-1,"走一分钟就能验证早饭")
 	if code=="100-watch":
 		var watch := Room.Practice.Watch
+		var lost := r.duplicate(true)
+		var lure := watch.quote(lost,"lure","window","wall",3)
+		check(watch.issue(lost,lure)=="","敲梆能引走三只")
+		Room.Post.advance(lost,Room.Post.Defense.ROUND_GAP)
+		Room.Post.nod_round(lost)
+		check(not Room.Post.Lights.record(lost,100).kept,"引三只还不够，车没了")
 		var trial := r.duplicate(true)
 		var shift := watch.quote(trial,"shift","wall","window",0)
 		check(watch.issue(trial,shift)=="","第三轮仍能换防")
 		Room.Post.advance(trial,Room.Post.Defense.ROUND_GAP)
 		var rep := Room.Post.nod_round(trial)
 		check(not rep.is_empty() and rep.hit==0 and trial.wave_report.rounds.size()==3,"换防后无撞击且正常出战报")
+		check(Room.Post.Lights.record(trial,100).kept and not Room.Post.Lights.record(r,100).has("kept"),"换防留下锣，练习原页可重来")
 
 
 func _exercise() -> void:

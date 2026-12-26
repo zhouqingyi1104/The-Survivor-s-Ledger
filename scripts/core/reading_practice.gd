@@ -14,7 +14,7 @@ const PAGES := [
 	["080-review","没人守的那扇窗","刚才从窗边换到了院门。翻开战报，点「重排这一轮」，试试第三轮守在别处，哪一面能少挨几下？"],
 	["096-order","四家都开张了","最后一车刚送到。菜市这单，可以自家做，也可以挑一家搭伙。两家搭伙就要用掉两张头单。"],
 	["099-well","最后一班井水","明晚就要守最后一夜了。给守夜的人分好水，挑一处请他们去守。卡住时，可以只问下一步。"],
-	["100-watch","最后一次换防","你刚守完院墙，第三轮脚步声换了方向。点「换防 · 敲梆」，比较换个位置和引走几只，试着让三面都不受损。"]
+	["100-watch","最后一次换防","市口托你护住开市锣。你刚守完院墙，第三轮的脚步声却在窗下。点「换防 · 敲梆」，比较亲守窗边和引走三只，试着把锣带回来。"]
 ]
 
 
@@ -34,9 +34,11 @@ static func matches(r: Dictionary, code: String) -> bool:
 	if Post.blocked(r): return false
 	if code=="100-watch":
 		if Watch.available(r)!="" or int(r.night.round)!=2 or r.guard_spot!="wall": return false
+		if r.night.wave.get("cargo")!=2 or Post.Lights.record(r,100).get("cargo")!=2: return false
 		var change := Watch.quote(r,"shift","wall","window",0)
+		var lure := Watch.quote(r,"lure","window","wall",3)
 		return change.has("order") and change.before.hit>0 and change.after.hit==0 \
-			and Watch.quote(r,"lure","window","wall",1).has("order")
+			and Watch.quote(r,"lure","window","wall",1).has("order") and lure.has("order") and lure.after.surfaces.window.left>0
 	if Post.in_night(r): return false
 	match code:
 		"001-fire":
