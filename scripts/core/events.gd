@@ -6,6 +6,7 @@ extends RefCounted
 
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
+const Consumables = preload("res://scripts/core/consumables.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -62,6 +63,10 @@ static func choice_block(run: Dictionary, choice: Dictionary) -> String:
 	if str(run.get("pending_event", "")).begins_with("n_"):
 		return Neighbor.choice_block(run, choice)
 	var req: Dictionary = choice.get("req", {})
+	if choice.has("dose"):
+		var dose: String = choice.dose
+		if req.get(dose)!=1 or Data.item(dose).get("cat")!="药" or not Data.item(dose).has("use"):
+			return "先核对服药的种类和数量。"
 	for k in req:
 		var n := int(req[k])
 		match k:
@@ -114,6 +119,8 @@ static func choose(run: Dictionary, idx: int) -> String:
 	var result := _apply(run, choice.get("fx", {}))
 	if result == "":
 		result = choice.get("result", "")
+	if choice.has("dose"):
+		result += Consumables.apply_paid(run,Data.item(choice.dose))
 	if e.get("story","")=="morning":
 		Calls.record(run,e.appointment,choice)
 	if not id in run.seen_events:
@@ -152,7 +159,7 @@ static func _apply(run: Dictionary, fx: Dictionary) -> String:
 		var p := 1.0 if not State.is_role(run, "herbalist") else 0.5
 		if Rng.chance(run, p):
 			run.plague = true
-		else:
+		elif not run.plague:
 			text = "差点染上尸瘟，凭着药铺里学的法子压了下去。"
 	if fx.has("seeds"):
 		for k in int(fx.seeds):

@@ -95,7 +95,7 @@
     "text": "对门的张婆婆昨夜没了声息。照尸瘟的规矩，停尸三日就要起尸。",
     "choices": [
       {"text": "带一张镇尸符去帮她收殓", "req": {"talisman": 1}, "fx": {"merit": 4, "clue": "c_neighbor"}, "result": "你把符贴在她额上，看见她腕上有一道朱红的符印——像是有人做的记号。"},
-      {"text": "锁紧门户，不去管", "fx": {"mood": -4}, "result": "三天后的夜里，对门传来了指甲刮门的声音。"}
+      {"text": "锁紧门户，不去管", "fx": {"mood": -4}, "result": "隔着门，你听见张家的猫还在挠门。平日这时候，婆婆早给它开了。"}
     ]
   },
   "paper_crane": {
@@ -116,11 +116,11 @@
   },
   "plague_cough": {
     "title": "尸瘟入户", "min_day": 3, "max_day": 99, "weight": 2,
-    "text": "夜里你咳了几声，喉头腥甜。摸摸额头，烫得厉害。",
+    "text": "昨夜咳了几声，今早嗓子里还泛着腥甜。手背一贴额头，烫得厉害。",
     "choices": [
-      {"text": "服一包避瘟散", "req": {"plague_powder": 1}, "fx": {}, "result": "一身大汗出透，烧退了。"},
+      {"text": "服一包避瘟散", "req": {"plague_powder": 1}, "dose": "plague_powder", "fx": {}, "hint": "这次能退烧。若已染上尸瘟，也一并治好。", "result": "一身大汗出透，烧退了。"},
       {"text": "烧艾草熏屋", "req": {"mugwort": 2}, "fx": {"roll": {"p": 0.7, "ok": {"result": "艾烟呛得你直流泪，烧慢慢退了。"}, "fail": {"plague": 1, "result": "烧没退。你染上了尸瘟。"}}}, "result": ""},
-      {"text": "硬扛过去", "fx": {"roll": {"p": 0.5, "ok": {"result": "捂着被子睡了一觉，居然好了。"}, "fail": {"plague": 1, "result": "第二天你起不来床。你染上了尸瘟。"}}}, "result": ""}
+      {"text": "硬扛过去", "fx": {"roll": {"p": 0.5, "ok": {"result": "你咬牙熬过一阵寒战，再摸额头，已经凉了。"}, "fail": {"plague": 1, "result": "你扶着桌子才站稳。腕上起了青斑，是尸瘟。"}}}, "result": ""}
     ]
   },
   "foul_well": {
@@ -128,7 +128,7 @@
     "text": "今早打上来的井水发浑，漂着一股腥气。",
     "choices": [
       {"text": "烧两捆柴把水煮开", "req": {"firewood": 2}, "fx": {}, "result": "水滚了三滚，喝着才放心。"},
-      {"text": "将就着喝", "fx": {"roll": {"p": 0.7, "ok": {"result": "好像没什么事。"}, "fail": {"plague": 1, "result": "半天后肚子绞痛。你染上了尸瘟。"}}}, "result": ""}
+      {"text": "将就着喝", "fx": {"roll": {"p": 0.7, "ok": {"result": "好像没什么事。"}, "fail": {"plague": 1, "result": "几口水下去，肚子拧成一团。你染上了尸瘟。"}}}, "result": ""}
     ]
   },
   "stray_dog": {
@@ -142,7 +142,7 @@
   },
   "bell": {
     "title": "赶尸铃", "min_day": 15, "max_day": 20, "weight": 3, "once": true, "req_flag": "temple_open",
-    "text": "夜里，赶尸铃从青云山上一路响下来，一直响到天亮。",
+    "text": "昨夜，赶尸铃从青云山上一路响下来，天亮才停。",
     "choices": [
       {"text": "记在劫余录上", "fx": {"clue": "c_last", "mood": -4}, "result": "你一笔一笔写下来。手在抖。"}
     ]
@@ -151,7 +151,7 @@
     "title": "存粮生虫", "min_day": 7, "max_day": 99, "weight": 2,
     "text": "米袋底下翻出一层黑虫，簌簌地爬。屋里潮气重，再放下去就要霉了。",
     "choices": [
-      {"text": "把虫蛀的一斗挑出去", "req": {"any_grain": 1}, "fx": {"mood": -2}, "result": "筛了半天，剩半升好米。心疼，总比全坏强。"},
+      {"text": "把虫蛀的一斗挑出去", "req": {"any_grain": 1}, "fx": {"mood": -2}, "result": "你拎起筛子抖了两下，连虫带空壳倒掉一斗。袋底总算干净了。"},
       {"text": "撒一把盐封缸", "req": {"salt": 1}, "fx": {"mood": 3}, "result": "盐封住缸口，虫子爬不出来了。"},
       {"text": "不管它", "fx": {"mood": -4}, "result": "你把袋口一扎。眼不见为净。"}
     ]
@@ -168,8 +168,8 @@
     "title": "游荡的尸群", "min_day": 10, "max_day": 99, "weight": 2,
     "text": "巷口有三四只落单的僵尸在打转，像是闻到了什么，又找不到门。",
     "choices": [
-      {"text": "提刀出去清掉", "fx": {"roll": {"p": 0.7, "ok": {"merit": 3, "mood": 4, "items": {"jerky": 1}, "result": "一刀一个，从它们身上摸出半条腊肉。"}, "fail": {"hp": -12, "plague": 1, "result": "被最后一只抓伤了胳膊。"}}}, "result": ""},
-      {"text": "关门熄火，等它们走", "fx": {"energy": -5, "mood": -3}, "result": "你在黑屋里坐到天亮，听着脚步一下一下过去。"}
+      {"text": "提刀出去清掉", "fx": {"roll": {"p": 0.7, "ok": {"merit": 3, "mood": 4, "items": {"jerky": 1}, "result": "一刀一个，从巷口捡回一条用油纸裹着的腊肉。"}, "fail": {"hp": -12, "plague": 1, "result": "被最后一只抓伤了胳膊。"}}}, "result": ""},
+      {"text": "闭门掩声，等它们走", "fx": {"energy": -5, "mood": -3}, "result": "你拿肩顶住门闩。脚步一下一下挪远，门缝里又照进一道晨光。"}
     ]
   },
   "frozen_river": {

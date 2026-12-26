@@ -7,6 +7,7 @@ extends RefCounted
 
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
+const Consumables = preload("res://scripts/core/consumables.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
@@ -2358,7 +2359,7 @@ static func use_item(run: Dictionary, id: String) -> String:
 		return "人在外头，只能取用随身背囊里的物资。"
 	if Floors.current(run) == "guest_zhou":
 		return "先回自家院里取用存货。"
-	return _consume_item(run, run.home, id)
+	return Consumables.take(run,run.home,id)
 
 
 static func field_item_block(run: Dictionary) -> String:
@@ -2371,35 +2372,4 @@ static func field_item_block(run: Dictionary) -> String:
 static func use_field_item(run: Dictionary, id: String) -> String:
 	var err := field_item_block(run)
 	if err != "": return err
-	return _consume_item(run, run.explore.bag, id)
-
-
-static func _consume_item(run: Dictionary, store: Dictionary, id: String) -> String:
-	if Inv.count(store, id) <= 0:
-		return "没有了。"
-	var it := Data.item(id)
-	var fx: Dictionary = it.get("eat", it.get("use", {}))
-	if fx.is_empty():
-		return "这东西不能吃也不能用。"
-	var mul := 1.5 if it.cat == "药" and State.is_role(run, "herbalist") else 1.0
-	Inv.add(store, id, -1)
-	for k in ["food", "water", "hp", "mood", "energy"]:
-		if fx.has(k):
-			var v := float(fx[k])
-			State.add_attr(run, k, v * mul if v > 0 else v)
-	var verb := "喝" if id == "water" else ("吃" if it.has("eat") else "用")
-	var text := "%s了%s。" % [verb, it.name]
-	if fx.has("cure") and run.plague:
-		if Rng.chance(run, minf(1.0, float(fx.cure) * mul)):
-			run.plague = false
-			text += "尸瘟退了。"
-		else:
-			text += "尸瘟没压下去。"
-	if it.has("eat"):
-		run.today.ate.append(id)
-		Ledger.check_wish(run, "eat", id)
-	if not run.explore.is_empty():
-		text = "从背囊里" + text
-		run.explore.notes.append(text)
-	State.note(run, text)
-	return ""
+	return Consumables.take(run,run.explore.bag,id)

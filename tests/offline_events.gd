@@ -215,7 +215,41 @@ func free_choice(run: Dictionary) -> int:
 	return -1
 
 
+func _medicine() -> void:
+	for sick in [true,false]:
+		for role in ["escort","herbalist"]:
+			var r := State.new_run(role,State.new_meta(),711)
+			Pre.start_disaster(r)
+			r.plague=sick
+			r.home={"plague_powder":2}
+			var manual:=r.duplicate(true)
+			var draws:=int(r.rng_n)
+			r.pending_event="plague_cough"
+			if not check(Post.use_item(manual,"plague_powder")=="" and Events.choose(r,0)=="","两处都能服药"): return
+			if not check(not r.plague and r.plague==manual.plague and r.attrs==manual.attrs and r.home=={"plague_powder":1} and r.home==manual.home,"一剂结清，效果同存货"): return
+			if not check(r.rng_n==manual.rng_n and r.rng_n==draws+int(sick) and ("尸瘟退了" in r.event_result)==sick,"按病情结算，不虚报治愈"): return
+			var finished_once:=r.duplicate(true)
+			if not check(Events.choose(r,0)=="" and r==finished_once,"不能重复应答取用第二包"): return
+	var short:=sample()
+	short.home={}
+	short.plague=true
+	short.pending_event="plague_cough"
+	var before:=short.duplicate(true)
+	if not check(Events.choose(short,0)!="" and short==before,"没有药不能白拿药效"): return
+	for mismatch in [{"dose":"plague_powder"},{"dose":"plague_powder","req":{"plague_powder":2}},{"dose":"water","req":{"water":1}}]:
+		if not check("核对" in Events.choice_block(short,mismatch),"药与用量都要对"): return
+	short.home={"plague_powder":1}
+	short.pending_event=""
+	at(short,2,Post.EVENT_AT)
+	Neighbor.state(short).stage="waiting"
+	if not check(Neighbor.poll(short)=="n_request","先等邻家上门要药"): return
+	var gift: int=Events.entry(short).choices.find_custom(func(c):return c.id=="donate_home")
+	if not check(gift>=0 and Events.choose(short,gift)=="" and short.neighbor.resolution=="donated" and short.plague and not short.home.has("plague_powder"),"送给邻家的药不能治好自己"): return
+
+
 func test_choices() -> void:
+	_medicine()
+	if failures: return
 	for id in added_ids():
 		var entry: Dictionary = Data.table("events")[id]
 		for index in entry.choices.size():
