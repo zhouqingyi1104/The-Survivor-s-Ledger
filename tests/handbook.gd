@@ -2,6 +2,7 @@ extends SceneTree
 ## 实习时不能借用当前局。重新开一本手册，上一桌的摆法、名签和银两都要消失。
 const Book = preload("res://scripts/core/handbook.gd")
 const Heat = preload("res://scripts/core/work_lesson.gd")
+const Watch = preload("res://scripts/core/watch_lesson.gd")
 const Fog = preload("res://scripts/core/fog/lesson.gd")
 const Data = preload("res://scripts/core/data.gd")
 var checks := 0
@@ -20,6 +21,7 @@ func _initialize() -> void:
 	for id in Book.TITLES:
 		check(Book.GOALS.has(id) and Book.LESSONS.has(id) and not Book.GOALS[id].is_empty(),id)
 	_heat()
+	_watch()
 	var a := Book.new("cart")
 	var b := Book.new("cart")
 	var before: Dictionary = b.run.duplicate(true)
@@ -86,6 +88,34 @@ func _initialize() -> void:
 	_fog()
 	print("[handbook] %d checks, %d failures" % [checks,failures])
 	quit(int(failures>0))
+
+
+func _watch() -> void:
+	var trial := Watch.new()
+	var other := Watch.new()
+	var start := trial.run.duplicate(true)
+	# 每卷有独立的会话与传承编号，比较各自开卷时的完整局面。
+	var untouched := other.run.duplicate(true)
+	check(not is_same(trial.run,other.run) and trial.run.past_lives.id!=other.run.past_lives.id,"另开一本不共用角色")
+	check(start.night==untouched.night and start.home==untouched.home and start.attrs==untouched.attrs,"同一道题起点一致")
+	var miss := Watch.Orders.quote(trial.run,"shift","gate","wall",0)
+	check(miss.reason=="" and "窗" in trial.attempt(miss),"精力不够时守错边要能看见原因")
+	check(trial.stage==0 and trial.run==start and trial.reports.is_empty(),"重试从原局起")
+	var first := Watch.Orders.quote(trial.run,"shift","gate","window",0)
+	check(trial.attempt(first)=="" and trial.stage==1 and trial.reports[0].enter==0,"亲守窗")
+	var second := trial.run.duplicate(true)
+	check(trial.attempt(first)!="" and trial.run==second,"不能拿前一道的调令过关")
+	for n in [1,2]:
+		for target in ["wall","gate"]:
+			var take := Watch.Orders.quote(trial.run,"lure","window",target,n)
+			check(take.reason=="","能敲梆 "+str([n,target]))
+			var message := trial.attempt(take)
+			if n==2 and target=="gate":
+				check(message=="" and trial.stage==2 and trial.reports[1].enter==0,"两只都往院门去")
+				check(trial.attempt(take)!="" and trial.reports.size()==2,"不能重复交卷")
+			else:
+				check(message!="" and trial.stage==1 and trial.run==second,"引得少或引错位置可重来")
+	check(other.stage==0 and other.run==untouched and other.reports.is_empty(),"两本手册互不串局")
 
 
 func _fog() -> void:

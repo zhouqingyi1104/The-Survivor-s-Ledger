@@ -9,11 +9,12 @@ const Table = preload("res://scripts/core/meal_table.gd")
 const Claim = preload("res://scripts/core/claim_logic.gd")
 const Route = preload("res://scripts/core/street_route.gd")
 const Light = preload("res://scripts/core/lantern_path.gd")
-const TITLES := {"cart":"装车回家", "heat":"四个钟头", "repair":"一根木料", "fog":"半盏灯", "route":"赶在日落前", "meal":"三人一桌", "claim":"认回旧物", "light":"三户借光"}
+const TITLES := {"cart":"装车回家", "heat":"四个钟头", "repair":"一根木料", "watch":"夜里两声梆", "fog":"半盏灯", "route":"赶在日落前", "meal":"三人一桌", "claim":"认回旧物", "light":"三户借光"}
 const GOALS := {
 	"cart":"替书生带回两斗米、三捆柴。买到的东西先放车上，回家才能入仓。",
 	"heat":"雪下大了。14:00 到 18:00 最多连办三件，备好至少一瓢水、两捆柴。这回只算工时。",
 	"repair":"第五夜将至。院里只有一根木料，挑一处修补，让院里不漏进一个。",
+	"watch":"两次轮间调度，每次只能出手一次。让来敌一个也进不了院。",
 	"fog":"把三位街坊送回「家」。点图走到跟前，再确认牵手或送达。一次能牵两人。",
 	"route":"从「起」出发，依次交到 1、2，再走到「归」。只有九步，还能捎带一份吗？",
 	"meal":"摆三道不同的菜。每人吃左右两盘，让三位客人的两项心愿都打勾。",
@@ -24,6 +25,7 @@ const LESSONS := {
 	"cart":"回家才卸货。正式开局里，路上花时辰，钱和车重还有多少都要看。",
 	"heat":"20:00 生火，水也留住了。回院排工还要留走路的时间，遇事会撤下没开工的活。",
 	"repair":"这次补窗保住了三轮。正式推演只看眼前准备，夜里还会有变化。",
+	"watch":"换防会改变亲守的位置。敲梆只管下一轮，合上这本手册就回到原局。",
 	"fog":"都平安了。巷里停步不耗油，遇上红色风口，等风停再走。",
 	"route":"回院后，出货会动用存货，出力多花时间。走过「捎」另有回礼。",
 	"meal":"开席按摆出的菜扣料。粮水紧张时可以少摆，让一两人吃好。",

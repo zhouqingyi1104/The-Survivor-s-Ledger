@@ -6,9 +6,9 @@ const Book = preload("res://scripts/core/handbook.gd")
 const Lesson = preload("res://scripts/ui/widgets/lesson.gd")
 const Town = preload("res://scripts/ui/widgets/town_scroll.gd")
 const READING := {"start":"先活过头一夜","day":"一昼一夜","keys":"常用按键"}
-const TOPICS := {"cart":"装车回家","heat":"天黑前的柴水","repair":"守住院子","fog":"雾巷牵人","route":"画路送货","meal":"围桌分菜","claim":"名签认领","light":"灯火引路"}
+const TOPICS := {"cart":"装车回家","heat":"天黑前的柴水","repair":"守住院子","watch":"换防和敲梆","fog":"雾巷牵人","route":"画路送货","meal":"围桌分菜","claim":"名签认领","light":"灯火引路"}
 const SHORTCUTS := {
-	"shop":"cart", "agenda":"heat", "night_preview":"repair", "fog_book":"fog", "atlas":"route",
+	"shop":"cart", "agenda":"heat", "night_preview":"repair", "night":"watch", "night_plan":"watch", "fog_book":"fog", "atlas":"route",
 	"meals":"meal", "lost_book":"claim", "night_lights":"light"
 }
 var _tabs := {}

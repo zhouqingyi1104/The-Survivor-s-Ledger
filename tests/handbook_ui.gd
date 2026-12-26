@@ -93,6 +93,9 @@ func _from_title() -> void:
 	if not check(not _lesson().done and _lesson().book.after.enter>0,"试补错位置"): return
 	await _take("05-work")
 	await _do(["repair_window","next"])
+	await _watch()
+	if failed: return
+	await _do(["next"])
 	await _fog()
 	if failed: return
 	await _do(["next"])
@@ -121,12 +124,33 @@ func _from_title() -> void:
 	await _do(["hint"])
 	if not check(_lesson().board.marked==6,"先看第一面薄镜"): return
 	await _do([6,16],"mirror")
-	if not check(_lesson().done and guide._seen.size()==8 and guide._count.text=="练一练　8 / 8","八个练习都能做完"): return
+	if not check(_lesson().done and guide._seen.size()==9 and guide._count.text=="练一练　9 / 9","九个练习都能做完"): return
 	await _take("09-lights")
 	await _do(["next"])
 	if not _fit("start"): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and entry.has_focus(),"合上回到标题入口")
+
+
+func _watch() -> void:
+	if not _fit("watch"): return
+	await _do(["target_wall"],"watch_pick")
+	await _do(["watch_confirm"])
+	if not check(not _lesson().done and "窗" in _lesson()._status.text,"换错位置后能看到窗边的后果"): return
+	await _take("22-watch")
+	await _do(["hint","reset"])
+	await _do(["target_window"],"watch_pick")
+	await _do(["watch_confirm"])
+	if not check(_lesson().board.trial.stage==1 and not _lesson().done,"开始引尸练习"): return
+	if not _fit("watch"): return
+	await _do(["source_window","target_wall","amount_2"],"watch_pick")
+	await _do(["watch_confirm"])
+	if not check("院墙" in _lesson()._status.text and not _lesson().done,"引错边后仍需重试"): return
+	await _take("23-lure")
+	await _do(["target_gate"],"watch_pick")
+	await _do(["watch_confirm"])
+	if not check(_lesson().done and _lesson().board.trial.reports.size()==2 and _fit("watch"),"两道都过后显示实战结果"): return
+	await _take("24-success")
 
 
 func _fog() -> void:
@@ -235,3 +259,21 @@ func _in_game() -> void:
 	await key(KEY_ESCAPE)
 	check(main.has_modal("agenda") and entry.has_focus() and not main.has_modal("manual"),"从练习回到原差事单")
 	check(Game.run==before and records==Game.snapshots and Game.meta==meta,"练习不改库存、时辰、回溯和传承")
+	await key(KEY_ESCAPE)
+	Game.run = Lesson.Watch.Trial.new().run
+	Game.refresh()
+	await frames()
+	Dialogs.night_panel()
+	await frames()
+	entry = button_named("night","handbook_entry","watch")
+	before = Game.run.duplicate(true)
+	records = Game.snapshots.duplicate(true)
+	await click(entry)
+	if not _fit("watch"): return
+	await _do(["target_window"],"watch_pick")
+	await _do(["watch_confirm"])
+	await _take("25-in-game")
+	await key(KEY_ESCAPE)
+	check(main.has_modal("night") and entry.has_focus() and not main.has_modal("manual"),"回到轮间面板")
+	check(Game.run==before and records==Game.snapshots and Game.meta==meta and not Game.run.night.acted,"实战里练习不占掉这次机会")
+	await key(KEY_ESCAPE)
