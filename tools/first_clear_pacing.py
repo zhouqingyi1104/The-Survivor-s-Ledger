@@ -49,6 +49,8 @@ SECONDS = {
     "drill_nights": 16, "drill_tries": 12,
     # 含开场残页。每页读线索、选证、看回音按 32 秒算，每声按 5 秒。未计试错。
     "writ_pages": 32, "writ_sounds": 5,
+    # 读题、比较取舍、看收工回话按每课 36 秒估，照一步提示选片落片按每块 7 秒估。工时归入 busy_minutes。
+    "lessons": 36, "patches": 7,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -57,7 +59,7 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey|mixed_journey|story_journey|water_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey|mixed_journey|story_journey|water_journey|craft_journey)\] [1-9]\d* checks, 0 failures$")
 WATER_FEES = {"firewood": "柴", "flatbread": "炊饼"}
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
@@ -323,6 +325,49 @@ def _story_counts(trace: dict) -> None:
             raise ValueError("查案分幕计数缺失或重复")
 
 
+STAMP_PLANS = {"old": "旧印", "new": "新印"}
+
+
+def _inlay_counts(trace: dict) -> None:
+    """核对每课的收据、选择和工时。拼图是否合法由 Godot 存档重放逐格验证。"""
+    totals = trace["total"]
+    if "stamp_plan" not in trace:
+        if ("inlays" in trace or "farewell" in trace
+                or any(totals.get(k, 0) for k in ("lessons", "patches", "inlay_minutes"))):
+            raise ValueError("缺少师徒走法")
+        return
+    records = trace.get("inlays")
+    if (trace["stamp_plan"] not in ("old", "new") or not isinstance(records, list) or len(records) != 4
+            or not isinstance(trace.get("farewell"), str) or not trace["farewell"].strip()):
+        raise ValueError("师徒未完成四课")
+    previous, stamp = 0, ""
+    ledger = [[0, 0, 0] for _ in range(5)]
+    for i, (rec, first, size) in enumerate(zip(records, (27, 53, 77, 93), (12, 16, 20, 25))):
+        n = 3 + i
+        if (not isinstance(rec, dict) or set(rec) != {"role", "day", "keep", "steps"}
+                or rec["role"] != trace["role"] or rec["keep"] not in ("old", "new")
+                or type(rec["day"]) is not int or not max(previous, first) <= rec["day"] <= 100
+                or not isinstance(rec["steps"], list) or len(rec["steps"]) != n):
+            raise ValueError("缺少本课的留印或补片记录")
+        pieces, anchors = set(), set()
+        for step in rec["steps"]:
+            if (not isinstance(step, list) or len(step) != 3 or any(type(x) is not int for x in step)
+                    or not 0 <= step[0] < n or not 0 <= step[1] < 4 or not 0 <= step[2] < size
+                    or step[0] in pieces or step[2] in anchors):
+                raise ValueError("补片编号、朝向或落点异常")
+            pieces.add(step[0])
+            anchors.add(step[2])
+        act = ledger[(rec["day"] - 1) // 20]
+        act[0] += 1
+        act[1] += n
+        act[2] += 30 if stamp == rec["keep"] else 40
+        previous, stamp = rec["day"], rec["keep"]
+    for act, values in zip(trace["acts"], ledger):
+        if ([act.get(k, 0) for k in ("lessons", "patches", "inlay_minutes")] != values
+                or act.get("busy_minutes", 0) < values[2] + act.get("water_minutes", 0)):
+            raise ValueError("师徒课数、补片或工时不符")
+
+
 def validate(trace: dict) -> None:
     route = trace.get("route", "hold")
     sailing = route == "escape"
@@ -335,7 +380,8 @@ def validate(trace: dict) -> None:
         raise ValueError("缺少来信或守夜记录")
     audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes",
              "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages",
-             "auto_tables", "auto_uses", "irrigations", "irrigated_beds", "pump", "haul", "paid_draws", "paid_water"}
+             "auto_tables", "auto_uses", "irrigations", "irrigated_beds", "pump", "haul", "paid_draws", "paid_water",
+             "inlay_minutes"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -352,6 +398,7 @@ def validate(trace: dict) -> None:
     _trade_counts(trace)
     _cargo_counts(trace)
     _story_counts(trace)
+    _inlay_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -443,19 +490,20 @@ def validate(trace: dict) -> None:
             raise ValueError("缺少托付记录")
 
 
-def _mixed_groups(rows: list[dict], story: bool = False, trade: bool = False) -> None:
+def _mixed_groups(rows: list[dict], story: bool = False, trade: bool = False, craft: bool = False) -> None:
     """在逐局、逐幕对账之后检查完整配对。不把不同种子的差异归给一张水单。"""
     roles = {"scholar": 5000, "escort": 5001, "herbalist": 5002, "watchman": 5003}
     styles = ("single",) if story else ("single", "pair")
-    fees = tuple(WATER_FEES) if trade else (None,)
-    expected = {(role, seed, well, order, fee) for role, seed in roles.items()
-                for well in ("garden", "guard") for order in styles for fee in fees}
+    fees = ("flatbread",) if craft else (tuple(WATER_FEES) if trade else (None,))
+    marks = tuple(STAMP_PLANS) if craft else (None,)
+    expected = {(role, seed, well, order, fee, stamp) for role, seed in roles.items()
+                for well in ("garden", "guard") for order in styles for fee in fees for stamp in marks}
     for row in rows:
         if (any(row.get(flag) is not True for flag in ("guide", "planned_wishes", "meal_plan", "later_meals", "spillway"))
                 or row.get("selective") is not False or row.get("refill_below") != 12
                 or row.get("cargo_plan") != ("drill" if story else "order") or len(row.get("cargo_receipts", [])) != 6):
             raise ValueError("混合玩法缺少饭单、接槽、心愿或护车")
-        key = tuple(row.get(k) for k in ("role", "seed", "well_plan", "order_style", "trade_fee"))
+        key = tuple(row.get(k) for k in ("role", "seed", "well_plan", "order_style", "trade_fee", "stamp_plan"))
         if not isinstance(key[0], str) or type(key[1]) is not int or key not in expected:
             raise ValueError("混合玩法的身份、种子或走法重复或不符")
         expected.remove(key)
@@ -488,10 +536,13 @@ def parse(text: str) -> list[dict]:
             expected = {"escape", "ritual"} if match[1] == "branch_journey" else {"hold"}
             if success or {row.get("route", "hold") for row in results} != expected:
                 raise ValueError("成功标记与实际完成的去路不符")
-            if any(("trade_fee" in row) != (match[1] == "water_journey") for row in results):
+            if any(("stamp_plan" in row) != (match[1] == "craft_journey") for row in results):
+                raise ValueError("师徒留印与实际组别不符")
+            trade = match[1] in ("water_journey", "craft_journey")
+            if any(("trade_fee" in row) != trade for row in results):
                 raise ValueError("换工记录与实际组别不符")
-            if match[1] in ("mixed_journey", "story_journey", "water_journey"):
-                _mixed_groups(results, story=match[1] != "mixed_journey", trade=match[1] == "water_journey")
+            if trade or match[1] in ("mixed_journey", "story_journey"):
+                _mixed_groups(results, story=match[1] != "mixed_journey", trade=trade, craft=match[1] == "craft_journey")
                 success = True
                 continue
             for group, field, variants in (
@@ -561,6 +612,9 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "drill_nights": trace["total"].get("drill_nights", 0), "drill_tries": trace["total"].get("drill_tries", 0),
         "spillway": trace.get("spillway"), "refill_below": trace.get("refill_below"),
         "irrigations": trace["total"].get("irrigations", 0),
+        "stamp_plan": trace.get("stamp_plan"), "farewell": trace.get("farewell", ""),
+        "lessons": trace["total"].get("lessons", 0), "patches": trace["total"].get("patches", 0),
+        "inlay_minutes": trace["total"].get("inlay_minutes", 0),
         "trade_fee": trace.get("trade_fee"), "paid_draws": trace["total"].get("paid_draws", 0),
         "paid_water": trace["total"].get("paid_water", 0),
         "water_jobs": trace["total"].get("pump", 0) + trace["total"].get("haul", 0) if "spillway" in trace else None,
@@ -619,6 +673,9 @@ def main() -> int:
             habit = "不足十二瓢才补" if r["refill_below"] else "每日补水"
             pipe = f"引水 {r['irrigations']} 早" if r["spillway"] else "不接槽"
             mode += f" · {habit} · {pipe} · 汲水 {r['water_jobs']} 次 · 打理 {r['garden_jobs']} 次"
+        if r["stamp_plan"] is not None:
+            mode += (f" · 优先留{STAMP_PLANS[r['stamp_plan']]}，共教 {r['lessons']} 课、补 {r['patches']} 片，"
+                     f"游戏内工时 {r['inlay_minutes']} 分钟")
         if r["trade_fee"] is not None:
             mode += f" · 不足十六瓢交{WATER_FEES[r['trade_fee']]}换水 {r['paid_draws']} 次，得 {r['paid_water']} 瓢"
         if r["planned_wishes"] is not None:

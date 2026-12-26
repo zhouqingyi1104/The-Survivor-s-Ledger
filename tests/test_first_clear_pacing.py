@@ -53,6 +53,49 @@ class Pacing(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(log(sample()).replace("[first_clear_pacing]", "[story_journey]"))
 
+    def test_inlay_groups(self):
+        roles = ("scholar", "escort", "herbalist", "watchman")
+        rows = [dict(role=role, seed=seed, well_plan=well, order_style="single", guide=True,
+                     planned_wishes=True, later_meals=True, meal_plan=True, spillway=True,
+                     selective=False, refill_below=12, cargo_plan="drill", cargo_receipts=[{}] * 6,
+                     trade_fee="flatbread", stamp_plan=stamp)
+                for seed, role in enumerate(roles, 5000)
+                for well in ("guard", "garden") for stamp in ("old", "new")]
+        _mixed_groups(rows[::-1], story=True, trade=True, craft=True)
+        for bad in (rows[:-1], rows + [rows[0]], rows[1:] + [rows[1]],
+                    [rows[0] | {"stamp_plan": "side"}] + rows[1:], [rows[0] | {"trade_fee": "firewood"}] + rows[1:]):
+            with self.assertRaises(ValueError):
+                _mixed_groups(bad, story=True, trade=True, craft=True)
+        with self.assertRaises(ValueError):
+            parse(log(sample()).replace("[first_clear_pacing]", "[craft_journey]"))
+
+    def test_inlay_clock(self):
+        run = sample()
+        run.update(stamp_plan="old", farewell="雁脚", inlays=[
+            dict(role="escort", day=day, keep=keep, steps=[[p, 0, p] for p in range(i + 3)])
+            for i, (day, keep) in enumerate(zip([27, 53, 77, 93], ["old", "new", "new", "old"]))])
+        for i, duration in enumerate([40, 40, 30, 40], 1):
+            run["acts"][i].update(lessons=1, patches=i + 2, inlay_minutes=duration, busy_minutes=duration)
+        run["total"].update(lessons=4, patches=18, inlay_minutes=150, busy_minutes=950)
+        row = estimate(run, {})
+        self.assertEqual((row["lessons"], row["patches"], row["inlay_minutes"]), (4, 18, 150))
+        self.assertAlmostEqual(row["total_minutes"] - estimate(run, {"lessons": 0, "patches": 0})["total_minutes"], 4.5)
+        for wrong in ({"day": 26}, {"keep": "bad"}, {"role": "scholar"}, {"day": 27.5}, {"steps": []},
+                      {"steps": [[0, 0, 1], [1, 1, 4], [2, 1, 1]]}, {"steps": [[0, 0, 1], [1, 1, 4], [2, 1, 12]]},
+                      {"steps": [[0, 0, 1], [1, True, 4], [2, 1, 8]]}):
+            with self.assertRaises(ValueError):
+                estimate(run | {"inlays": [run["inlays"][0] | wrong] + run["inlays"][1:]}, {})
+        for change in ({"stamp_plan": "all"}, {"farewell": ""}, {"inlays": run["inlays"][:-1]},
+                       {"total": run["total"] | {"inlay_minutes": 130}}, {"total": run["total"] | {"lessons": True}}):
+            with self.assertRaises(ValueError):
+                estimate(run | change, {})
+        with self.assertRaises(ValueError):
+            parse(log(run))
+        # 总数没有变，只把一次 30 分钟的熟练工时挪到第一课，也要拒绝。
+        run["acts"][1]["inlay_minutes"], run["acts"][3]["inlay_minutes"] = 30, 40
+        with self.assertRaises(ValueError):
+            estimate(run, {})
+
     def test_witness_and_drill(self):
         run = sample()
         run.update(cargo_plan="drill", verdict="两下相认", signatures=[
