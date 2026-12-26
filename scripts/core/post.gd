@@ -12,6 +12,7 @@ const State = preload("res://scripts/core/state.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const NightTally = preload("res://scripts/core/night_tally.gd")
 const Lights = preload("res://scripts/core/night_lights.gd")
+const NightPolicy = preload("res://scripts/core/night_policy.gd")
 const WindowWatch = preload("res://scripts/core/window_watch.gd")
 const Ledger = preload("res://scripts/core/ledger.gd")
 const Events = preload("res://scripts/core/events.gd")
@@ -548,132 +549,25 @@ static func ack_wave(run: Dictionary) -> void:
 
 # ---------- 守夜方针 ----------
 
-## 21:00 选方针。选完时间才继续走。
+## 守夜入口。方针表、选位、轮间修缮和迎战共用 NightPolicy。
 static func choose_policy(run: Dictionary, id: String) -> String:
-	if not run.plan_due:
-		return "现在不用定方针。"
-	var p: Dictionary = Data.table("waves").policies.get(id, {})
-	if p.is_empty():
-		return "没有这个方针。"
-	Lights.discard_draft(run)
-	run.night_policy = id
-	run.guard_spot = _spot_for(run, str(p.get("spot", "gate")))
-	run.plan_due = false
-	var guard_text := "亲守%s" % Defense.surface_name(run.guard_spot)
-	if str(run.guard_spot) == "":
-		guard_text = "院门守不了" if str(p.get("spot", "gate")) == "gate" else "三面都守不了"
-	State.note(run, "今夜方针：%s。%s。" % [p.name, guard_text])
-	return ""
+	return NightPolicy.choose(run,id)
 
 
-## 方针里的「亲守哪一面」：gate 固定守门，weak 选今夜最吃紧的一面。
 static func _spot_for(run: Dictionary, mode: String) -> String:
-	if mode == "gate":
-		return "" if Defense.is_broken(run, "gate") or bool(run.get("door_open", false)) else "gate"
-	var wave := Defense.wave_for_run(run, int(run.pday))
-	# 每次假定亲守一面，比较和无亲守相比的预计漏怪减少；已破面及开门迎战不能受益。
-	var neutral := run.duplicate()
-	neutral.guard_spot = ""
-	var baseline := Defense.preview_night(neutral, wave)
-	var best := ""
-	var best_saved := -1
-	var best_threat := -1
-	for sid in Defense.SURFACES:
-		if Defense.is_broken(run, sid) or (sid == "gate" and bool(run.get("door_open", false))):
-			continue
-		var trial := neutral.duplicate()
-		trial.guard_spot = sid
-		var predicted := Defense.preview_night(trial, wave)
-		var saved := int(baseline.left) - int(predicted.left)
-		var threat := int(baseline.get(sid, {}).get("left", 0))
-		if saved > best_saved or (saved == best_saved and threat > best_threat):
-			best_saved = saved
-			best_threat = threat
-			best = sid
-	return best
+	return NightPolicy.spot_for(run,mode)
 
 
-## 21:00 弹窗保留原先五项，另附整夜推演，分别显示撞击、进院与开门迎敌。
 static func policy_options(run: Dictionary) -> Array:
-	var wave := Defense.wave_for_run(run, int(run.pday))
-	var out := []
-	for id in Data.table("waves").policies:
-		var p: Dictionary = Data.table("waves").policies[id]
-		var spot := _spot_for(run, str(p.get("spot", "gate")))
-		var trial := run.duplicate()
-		trial.guard_spot = spot
-		var pv := Defense.preview_night(trial, wave)
-		var leak := int(pv.get("left", 0))
-		out.append([id, p.name, p.desc, spot, leak, pv])
-	return out
+	return NightPolicy.options(run)
 
 
-## 按方针替玩家做这一轮间隙该做的事（手动方针什么都不做）。
 static func apply_policy(run: Dictionary) -> void:
-	if not in_night(run) or bool(run.night.get("acted", false)):
-		return
-	var policy: String = str(run.get("night_policy", "manual"))
-	if policy == "manual" or policy == "":
-		return
-	match policy:
-		"hold":
-			_auto_mend(run, false)
-		"fight":
-			_auto_sortie(run)
-	run.night.acted = true
-
-
-## 修最破的一面（need_bad 时只修快破的那面）。
-static func _auto_mend(run: Dictionary, need_bad: bool) -> bool:
-	var target := ""
-	var worst := 1.0
-	for sid in Defense.SURFACES:
-		if Defense.mend_block(run, sid) != "":
-			continue
-		var part := Defense.part_of(run, sid)
-		var ratio := float(part.cur) / float(part.max)
-		if ratio < worst:
-			worst = ratio
-			target = sid
-	if target == "":
-		return false
-	if need_bad and worst > 0.45:
-		return false
-	return _mend_on(run, target)
+	NightPolicy.act(run)
 
 
 static func _mend_on(run: Dictionary, sid: String) -> bool:
-	if Defense.mend_block(run, sid) != "":
-		return false
-	Defense.pay_mend(run, sid)
-	_tend_surface(run, sid)
-	return true
-
-
-static func _tend_surface(run: Dictionary, sid: String) -> void:
-	var part := Defense.part_of(run, sid)
-	var before := int(part.cur)
-	part.cur = mini(int(part.max), before + Defense.mend_amount(run))
-	State.note(run, "借着间隙把%s补了补，耐久 +%d。" % [Defense.surface_name(sid), int(part.cur)-before])
-
-
-static func _auto_sortie(run: Dictionary) -> bool:
-	var wave: Dictionary = run.night.wave
-	var pv := Defense.preview_round(run, wave, int(run.night.round))
-	# 只去真的会漏的那一面砍；都挡得住就别白挨咬
-	var target := ""
-	var most := 0
-	for sid in Defense.SURFACES:
-		var left := int(pv.surfaces.get(sid, {}).get("left", 0))
-		if left > most:
-			most = left
-			target = sid
-	if target == "":
-		return _auto_mend(run, false)
-	if State.attr(run, "hp") < 50:
-		return false
-	Defense.sortie(run, target)
-	return true
+	return NightPolicy.mend_on(run,sid)
 
 
 # ---------- 夜里玩家自己动手 ----------
@@ -1488,7 +1382,7 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.note(run, "修补了%s，耐久 +%d。" % [label, amount])
 			if amount>0: Ledger.check_wish(run,"action","build")
 		"mend":
-			_tend_surface(run, str(data.surface))
+			NightPolicy.tend(run, str(data.surface))
 			State.add_xp(run, "build", 2)
 		"fix_furniture":
 			var id := str(data.target)

@@ -22,6 +22,7 @@ func check(ok: bool, note: String) -> void:
 func _initialize() -> void:
 	_impacts()
 	_policy()
+	_policy_cards()
 	_gate()
 	_chores()
 	_history()
@@ -37,6 +38,26 @@ func sample(day: int, role := "scholar") -> Dictionary:
 	run.home = {"lamp_oil":2}
 	run.plan_due = true
 	return run
+
+
+func _policy_cards() -> void:
+	for day in [2,20,33,48,80,100]:
+		var r := sample(day,"watchman")
+		for door in [false,true]:
+			r.door_open = door
+			r.window.cur = 13
+			var wave := Defense.wave_for_run(r,day)
+			var before := r.duplicate(true)
+			var cards := Post.policy_options(r)
+			for card in cards:
+				var play := r.duplicate(true)
+				check(Post.choose_policy(play,card[0])=="" and play.guard_spot==card[3],"卡面与定下的亲守位置一致")
+				check(card[5]==Defense.preview_night(play,wave),"共用计算与按单个守位独算一致")
+			var other: Dictionary = cards[2][5].duplicate(true)
+			cards[1][5].rounds[0].surfaces.window.after = -1
+			check(other==cards[2][5] and r==before,"同一守位的两张卡不共享可变数据")
+			r.window.cur = 0
+			check(Post.policy_options(r)[1][5].window.broken,"再次开窗按新耐久推演")
 
 
 func _through_file(r: Dictionary) -> Dictionary:
