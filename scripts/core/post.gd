@@ -24,6 +24,7 @@ const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
 const Harvest = preload("res://scripts/core/harvest.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
+const Spillway = preload("res://scripts/core/spillway.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Stove = preload("res://scripts/core/stove.gd")
@@ -913,6 +914,7 @@ static func begin_day(run: Dictionary) -> void:
 	trade_refresh(run)
 	if Well.garden_today(run):
 		Well.morning(run, water_yield(run), Crisis.well_block(run))
+	Spillway.morning(run)
 	Agenda.build(run, agenda_offers(run))
 
 
@@ -1717,8 +1719,21 @@ static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
 	return plot.crop != "" and Garden.wet_minutes(run,plot)==0
 
 
+static func set_spillway(run: Dictionary, keep: int, before: Dictionary) -> String:
+	var err := can_act(run,0)
+	if err!="": return err
+	if not run.fight.is_empty() or in_night(run): return "天亮后再接水。"
+	return Spillway.configure(run,keep,before)
+
+
+static func gardener(run: Dictionary) -> String:
+	if Spillway.soaked(run): return "溢水槽"
+	if Well.soaked(run, (int(run.pday) - 1) * DAY): return "井班"
+	return ""
+
+
 static func helped_garden(run: Dictionary) -> bool:
-	return Well.soaked(run, (int(run.pday) - 1) * DAY)
+	return gardener(run)!=""
 
 
 static func garden_block(run: Dictionary) -> String:
@@ -1727,17 +1742,17 @@ static func garden_block(run: Dictionary) -> String:
 		return err
 	var planted := false
 	var rain := Garden.rain_enough(run)
-	var helped := helped_garden(run)
+	var helper := gardener(run)
 	for plot in run.plots:
 		if not plot_on_floor(run, plot) or plot.crop == "": continue
 		planted = true
-		if crop_ripe(plot) or (not rain and not helped and Inv.count(run.home, "water") > 0): return ""
+		if crop_ripe(plot) or (not rain and helper=="" and Inv.count(run.home, "water") > 0): return ""
 	if not planted:
 		return "菜畦里什么也没种。"
 	if rain:
 		return "雨已经浇透了菜畦，等菜熟了再来收。"
-	if helped:
-		return "井班已照看过菜畦，等菜熟了再来收。"
+	if helper!="":
+		return helper+"已浇过菜畦，等菜熟了再来收。"
 	return "没有成熟作物，家里也没有清水。先去井边打水。"
 
 

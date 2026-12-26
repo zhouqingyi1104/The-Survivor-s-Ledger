@@ -47,6 +47,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v39：按点吃饭只在玩家亲手留单后启用。旧局和快照不预选，也不补吃。
 ## v40：菜车开张后可单做或搭伙。旧卷按原有招牌开放，不代接头单。
 ## v41：早摘只在新开的菜畦工单中出现。旧卷正在浇水或等收成的，仍按原来整层照看。
+## v42：自家溢水槽只在玩家亲手留水后启用。旧卷和回溯页不扣水，不补浇。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {
@@ -223,5 +224,8 @@ static func upgrade(run: Dictionary) -> Dictionary:
 		run.hundred_days.erase("first_orders")
 	if v < 41 and run.get("busy") is Dictionary and run.busy.get("kind")=="garden" and run.busy.get("data") is Dictionary:
 		run.busy.data.erase("early")
+	if v < 42:
+		run.erase("spillway")
+		if run.get("today") is Dictionary: run.today.erase("irrigated")
 	run.version = VERSION
 	return run

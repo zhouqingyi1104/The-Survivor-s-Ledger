@@ -213,7 +213,7 @@
       "options":[
         {"id":"catch","work_person":"桂娘","work_prop":"jar","label":"和桂娘架槽，把水引进公瓮","result":"你托高旧槽，桂娘扶瓮试水，瓮壁头一道水线终于没过半个指节。往后公灶逢五日分给你家一瓢清水。","minutes":85,"cost":{"wood":1,"nails":1},"gain":{},"epilogue":"大瓮沿还刻着那天试水的头一道线，新人总爱问这寸把长的记号是做什么的。"},
         {"id":"bed","work_person":"秋禾","work_prop":"timber","label":"陪秋禾把细水引到新畦","result":"你挖浅沟，她移开三块压土的瓦。雨小也能让水慢慢进根，等天晴再去，可以从长好的畦里带两把韭菜回家。","minutes":60,"cost":{},"gain":{"chive":2},"epilogue":"公畦边有一条过鞋尖的小沟，再小的雨也能沿沟进地。"},
-        {"id":"spillway","work_person":"桂娘","work_prop":"timber","label":"同桂娘开一道满瓮才走的溢水槽","when":{"detail":true},"result":"你先稳住公瓮的入水口，再从满水线接一段短槽给菜畦。第一碗装瓮，最后一滴落畦。两家的碗放在你们脚旁，都不用挪。","minutes":100,"cost":{"wood":1},"gain":{"water":2,"radish":2},"epilogue":"顺着公瓮上沿那条水痕往下看，正好看到公畦发的嫩芽。"}
+        {"id":"spillway","work_person":"桂娘","work_prop":"timber","label":"同桂娘开一道满瓮才走的溢水槽","when":{"detail":true},"result":"你先稳住公瓮的入水口，再从满水线接一段短槽给菜畦。第一碗装瓮，最后一滴落畦。桂娘教你把接头错开一指。以后自家檐下的水缸也能接槽了，去菜畦定下要留几瓢。","minutes":100,"cost":{"wood":1},"gain":{"water":2,"radish":2},"epilogue":"顺着公瓮上沿那条水痕往下看，正好看到公畦发的嫩芽。"}
       ]
     },
     {

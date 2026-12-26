@@ -8,6 +8,7 @@ const Inv = Post.Inv
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Hud = preload("res://scripts/ui/hud_kit.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
+const Spillway = preload("res://scripts/ui/dialogs/spillway.gd")
 
 
 static func open() -> void:
@@ -17,7 +18,7 @@ static func open() -> void:
 static func caption(run: Dictionary) -> String:
 	var act := "浇水收成" if Inv.count(run.home, "water") > 0 else "只收成熟作物"
 	if Post.Garden.rain_enough(run): act = "雨中收菜 · 免水"
-	elif Post.helped_garden(run): act = "井班已浇 · 只收菜"
+	elif Post.helped_garden(run): act = Post.gardener(run)+"已浇 · 只收菜"
 	return "%s（%d 分钟 · 精力 %d）" % [act, Post.ACTIONS.garden[1], Post.ACTIONS.garden[2]]
 
 
@@ -27,8 +28,12 @@ static func _fill(body: VBoxContainer) -> void:
 	if Post.State.sky_today(run)=="rain":
 		notice = "雨天露地的菜每畦多收一份。屋里的花盆还得亲手浇。"
 	elif Post.helped_garden(run):
-		notice = "井班已浇过露天的菜，收菜不用再舀水。"
-	body.add_child(UI.para("家中清水 %d 瓢。%s"%[Inv.count(run.home,"water"),notice],17,UI.GOLD))
+		notice = Post.gardener(run)+"已浇过露天的菜，收菜不用再舀水。"
+	var header := UI.hbox(8)
+	header.add_child(UI.expand(UI.para("家中清水 %d 瓢。%s"%[Inv.count(run.home,"water"),notice],17,UI.GOLD)))
+	if Post.Spillway.unlocked(run) and Garden.Floors.current(run)=="courtyard":
+		header.add_child(Spillway.entry(run))
+	body.add_child(header)
 	var beds := UI.vbox(8)
 	var count := 0
 	var ready := false

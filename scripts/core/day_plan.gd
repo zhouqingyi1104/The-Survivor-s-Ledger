@@ -176,9 +176,11 @@ static func rows(run: Dictionary, goods: Dictionary) -> Array:
 			continue
 		if row.key in ["garden","water"]: row.energy = Post.ACTIONS[row.id][2]
 		if row.id == "water": row.why = "井边一天只打一回，今日能打 %d 瓢。" % Post.water_yield(view)
-		if row.id == "garden" and Post.helped_garden(view) and not Post.Garden.rain_enough(view):
-			row.name = "井班已浇 · 只收菜"
-			row.why = "今日井班替你照看露天菜畦，收菜不再用水。"
+		if row.id == "garden" and not Post.Garden.rain_enough(view):
+			var helper := Post.gardener(view)
+			if helper!="":
+				row.name = helper+"已浇 · 只收菜"
+				row.why = "今日"+helper+"照看了露天菜畦，收菜不再用水。"
 		if row.block == "": row.block = Post.can_act(view,row.energy)
 		if row.block == "" and Work.Floors.current(view) != "courtyard": row.block = "先回宅院。"
 		if row.block == "" and row.id == "garden": row.block = Post.garden_block(view)
