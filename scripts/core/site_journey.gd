@@ -156,8 +156,7 @@ static func transfer(run: Dictionary, stage_id: String, item: String, amount: in
 	var qty := mini(amount, Inv.count(source, item))
 	if qty <= 0: return 0
 	if take:
-		var w := float(Data.item(item).get("weight", 0))
-		if w > 0: qty = mini(qty, maxi(0, int(floor((Atlas.carry(run) - Inv.weight(ex.bag)) / w))))
+		qty = Inv.fitting(ex.bag,Atlas.carry(run),item,qty)
 	if qty <= 0: return 0
 	Inv.add(source, item, -qty)
 	Inv.add(dest, item, qty)

@@ -279,10 +279,7 @@ static func take(run: Dictionary, idx: int, item_id: String, amount: int) -> int
 	var qty := mini(amount, Inv.count(loot, item_id))
 	if qty <= 0:
 		return 0
-	var weight := float(Data.item(item_id).get("weight", 0))
-	if weight > 0:
-		var room := maxf(0.0, carry(run) - Inv.weight(ex.bag))
-		qty = mini(qty, maxi(0, int(floor(room / weight))))
+	qty = Inv.fitting(ex.bag,carry(run),item_id,qty)
 	if qty <= 0:
 		return 0
 	Inv.add(loot, item_id, -qty)

@@ -4,6 +4,8 @@ extends RefCounted
 const Data = preload("res://scripts/core/data.gd")
 
 const GRAINS := ["rice", "millet", "glutinous"]
+## 货单最小刻度为 0.1 斤。按整数比较，34.7 斤的车还能放三袋 0.1 斤的种子。
+const SCALE := 10
 
 
 static func count(store: Dictionary, id: String) -> int:
@@ -35,11 +37,28 @@ static func take_all(store: Dictionary, req: Dictionary) -> void:
 		add(store, id, -int(req[id]))
 
 
-static func weight(store: Dictionary) -> float:
-	var w := 0.0
+static func _units(id: String) -> int:
+	return roundi(float(Data.item(id).get("weight",0))*SCALE)
+
+
+static func _load_units(store: Dictionary) -> int:
+	var w := 0
 	for id in store:
-		w += float(Data.item(id).get("weight", 0)) * count(store, id)
+		w += _units(id)*count(store,id)
 	return w
+
+
+static func weight(store: Dictionary) -> float:
+	return float(_load_units(store))/SCALE
+
+
+## 空间只能收紧现有货量。无重量的符照常按现场余量拿。
+static func fitting(store: Dictionary, capacity: float, id: String, amount: int) -> int:
+	if amount<=0: return 0
+	var each := _units(id)
+	if each<=0: return amount
+	var room := maxi(0,roundi(capacity*SCALE)-_load_units(store))
+	return mini(amount,room/each)
 
 
 static func ids_in_cat(store: Dictionary, cat: String) -> Array:

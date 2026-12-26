@@ -194,6 +194,17 @@ func _ready() -> void:
 	await frames()
 	await interact()
 	check(main.has_modal("explore_loot") and int(Game.run.t) == before + 20, "Reopening consumed time or failed")
+	var actual := loot.duplicate()
+	loot.clear()
+	loot["lingzhi"] = 2
+	Game.run.explore.bag = {"rice":5,"water":2,"mugwort":1,"salve":1}
+	Game.refresh()
+	await frames()
+	await click(button("尽量取"))
+	check(Inv.weight(Game.run.explore.bag)==55.0 and loot.lingzhi==1 and Game.run.explore.bag.lingzhi==1,"54.7 斤正好再收一朵灵芝")
+	check(int(Game.run.t)==before+20,"装满不另走钟")
+	loot.clear()
+	loot.merge(actual)
 	Game.run.explore.bag = {"wood": int(ceil(Explore.carry(Game.run) / float(Data.item("wood").weight)))}
 	Game.refresh()
 	await frames()

@@ -86,8 +86,9 @@ static func map_note(run: Dictionary, pid: String, brief := false) -> String:
 
 
 static func room_left(run: Dictionary, item: String) -> int:
-	var weight := float(Data.item(item).weight)
-	return maxi(0, floori((Atlas.carry(run) - Inv.weight(run.explore.bag) + 0.00001) / weight))
+	# 以整袋全装最轻的货物为上限，给旧藏和梁粮都用同一杆秤。
+	var capacity := Atlas.carry(run)
+	return Inv.fitting(run.explore.bag,capacity,item,roundi(capacity*Inv.SCALE))
 
 
 static func block(run: Dictionary, source: String, action: String) -> String:

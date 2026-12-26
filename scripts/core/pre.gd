@@ -167,7 +167,7 @@ static func rain_grain_block(run: Dictionary, choice: String) -> String:
 	if run.get("flags", {}).has("rain_grain"): return "这批粮已经安置好了。"
 	if status(run, "rice_shop") == "关门": return "米行已经关门了。"
 	if hours_left(run) < 1: return "宵禁前已经凑不出一个时辰了。"
-	if choice == "front" and cart_weight(run) + Inv.weight({"flatbread": 2}) > capacity(run):
+	if choice == "front" and Inv.fitting(run.cart,capacity(run),"flatbread",2)<2:
 		return "工钱是两张炊饼，车上得空出 2 斤。"
 	return ""
 
@@ -247,8 +247,7 @@ static func buy_block(run: Dictionary, item_id: String, n: int) -> String:
 		return "货不够了。"
 	if int(run.silver) < price(run, shop_id, item_id) * n:
 		return "银子不够。"
-	var w := float(Data.item(item_id).weight) * n
-	if cart_weight(run) + w > capacity(run):
+	if Inv.fitting(run.cart,capacity(run),item_id,n)<n:
 		return "车上装不下了，先回家卸货。"
 	return ""
 
@@ -275,10 +274,7 @@ static func max_buy(run: Dictionary, item_id: String) -> int:
 	var n := int(run.shops[shop_id].get(item_id, 0))
 	if p > 0:
 		n = mini(n, int(run.silver) / p)
-	var w := float(Data.item(item_id).weight)
-	if w > 0:
-		n = mini(n, int(floor((capacity(run) - cart_weight(run)) / w)))
-	return maxi(0, n)
+	return Inv.fitting(run.cart,capacity(run),item_id,n)
 
 
 static func pawn_value(item_id: String) -> int:

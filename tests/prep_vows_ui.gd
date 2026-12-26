@@ -15,6 +15,7 @@ func _ready() -> void:
 	Game.go("pre")
 	await frames(6)
 	await _shop_route()
+	if not failed: await _last_seeds()
 	print("[prep_vows_ui] %d checks, %d failures"%[checks,int(failed)])
 	if failed:
 		await leave_world()
@@ -26,6 +27,29 @@ func plaza(name_text: String) -> bool:
 	await click(_find_button(main._screen,name_text))
 	if failed or not await _travel(): return false
 	return check(main.has_modal("shop") or Game.run.loc=="home","到达"+name_text)
+
+
+func _last_seeds() -> void:
+	var r := State.new_run("scholar",Game.meta,69121,"normal",[],[],[],true)
+	Game.run = r
+	Game.go("pre")
+	await frames(6)
+	if not await plaza("菜市"): return
+	await click(button_named("shop","buy_bulk","cabbage"))
+	for i in 7: await click(button_named("shop","buy_one","radish"))
+	await click(button_named("shop","buy_one","egg"))
+	if failed: return
+	var buy := button_named("shop","buy_bulk","seed_chive")
+	if not check("车上 34.7 / 35 斤" in labels(main._modals.shop) and "负重 34.7 / 35 斤" in labels(main._screen),"柜台和城里都看清余量"): return
+	if not check(buy!=null and buy.text=="买 3" and not buy.disabled,"还能批量买三袋"): return
+	await _save("vow-05-seeds")
+	await click(buy)
+	if not check(Inv.count(r.cart,"seed_chive")==3 and Pre.cart_weight(r)==35.0 and r.tally.bought.seed_chive==3,"种子进车、计账一致"): return
+	if not check(button_named("shop","buy_one","seed_chive").disabled and button_named("shop","buy_bulk","seed_chive").disabled,"正好装满不能多拿"): return
+	await _save("vow-06-full")
+	await key(KEY_ESCAPE)
+	if not await plaza("家"): return
+	check(Inv.count(r.home,"seed_chive")>=3 and r.cart.is_empty(),"三袋都带回家")
 
 
 func _shop_route() -> void:
