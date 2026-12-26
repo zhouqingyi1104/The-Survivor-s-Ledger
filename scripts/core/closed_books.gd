@@ -1,6 +1,6 @@
 extends RefCounted
 ## 标题页的百日旧卷。仅在本机结算成功时随底稿写入，和人物觉醒、开局资格分开。
-## 一卷只留选项、落片、街图刻度和时长。正文与回音从本版日历重读。
+## 一卷只留选项、落片、寻物脚印、街图刻度和时长。正文与回音从本版日历重读。
 const Book = preload("res://scripts/core/chapter_book.gd")
 const Story = Book.Story
 const Data = Book.Data
@@ -9,6 +9,7 @@ const Album = preload("res://scripts/core/letter_album.gd")
 const TimeBook = preload("res://scripts/core/play_time.gd")
 const Witness = preload("res://scripts/core/witness_book.gd")
 const Craft = Book.Post.Craft
+const Dog = Book.Dog
 const LIMIT := 8
 const KEY := "closed_books"
 
@@ -17,18 +18,32 @@ static func _whole(value, least: int, most: int) -> bool:
 	return typeof(value) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(value)) and value>=least and value<=most and value==int(value)
 
 
+static func _supplements(row: Dictionary) -> bool:
+	var expected:=1
+	var fields:=9
+	var supplements:=["witness","lessons","hound"]
+	for i in supplements.size():
+		var id: String=supplements[i]
+		if row.has(id):
+			expected=i+2
+			fields+=1
+	if row.size()!=fields or row.version!=expected: return false
+	if not row.has("hound"): return true
+	var dog=row.hound
+	if not dog is Dictionary or dog.size()!=2 or not _whole(dog.get("seed"),0,4294967295): return false
+	if not Dog.valid_records(dog.get("pages"),int(dog.seed),Book.State.CHRONICLE_DAYS): return false
+	return dog.pages.back().choice!=""
+
+
 static func valid(row) -> bool:
-	if not row is Dictionary or not _whole(row.get("version"),1,3): return false
-	if row.version<3:
-		if row.size()!=8+row.version or row.has("lessons") or row.has("witness")!=(row.version==2): return false
-	elif row.size()!=10+int(row.has("witness")): return false
+	if not row is Dictionary or not _whole(row.get("version"),1,4) or not _supplements(row): return false
 	if not _whole(row.get("life"),1,1000000): return false
 	if not row.get("role") is String or row.role not in Data.table("roles"): return false
 	if not row.get("route") is String or row.route not in Book.ROUTE: return false
 	if not row.get("keeper") is String or (row.keeper!="" and row.keeper not in House.rows()): return false
 	if not row.get("choices") is Dictionary or row.choices.size()!=Data.table("hundred_days").events.size(): return false
 	if row.has("witness") and (not Witness.valid_records(row.witness,row.choices,Book.State.CHRONICLE_DAYS) or row.witness.is_empty()): return false
-	if row.version==3 and not Craft.valid_lessons(row.get("lessons"),row.role,Book.State.CHRONICLE_DAYS): return false
+	if row.has("lessons") and not Craft.valid_lessons(row.lessons,row.role,Book.State.CHRONICLE_DAYS): return false
 	if not row.get("cover") is String or (row.cover!="" and row.cover not in row.choices): return false
 	for event in Data.table("hundred_days").events:
 		var choice = row.choices.get(event.id)
@@ -80,6 +95,12 @@ static func keep(run: Dictionary, meta: Dictionary) -> bool:
 		if not Craft.valid_lessons(run.hundred_days.lessons,run.role,Book.State.CHRONICLE_DAYS): return false
 		row.version = 3
 		row.lessons = Craft.history(run).duplicate(true)
+	if run.hundred_days.has(Dog.KEY):
+		if not Dog.valid_saved(run): return false
+		var n:=Dog.index(run)
+		if n>0:
+			row.version=4
+			row.hound={"seed":run.seed,"pages":Dog.records(run).slice(0,n,1,true)}
 	if not valid(row): return false
 	rows.push_front(row)
 	meta[KEY] = rows.slice(0,LIMIT)

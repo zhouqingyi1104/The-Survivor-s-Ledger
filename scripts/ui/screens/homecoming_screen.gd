@@ -214,6 +214,10 @@ func _album_page(body: VBoxContainer) -> void:
 		body.add_child(venues)
 	var bottom := UI.hbox()
 	bottom.add_child(UI.button("继续逛街",UI.close_modal.bind(HOUSE)))
+	if Book.Dog.index(run)>0:
+		var dog:=UI.button("阿黄寻物　%d / 6"%Book.Dog.index(run),preload("res://scripts/ui/dialogs/hound.gd").archive.bind(run))
+		dog.name="HoundAlbum"
+		bottom.add_child(dog)
 	bottom.add_child(UI.spacer())
 	var back := UI.seal_button("回到卷末",func():
 		UI.close_modal(HOUSE)

@@ -18,8 +18,9 @@ const Calls = preload("res://scripts/core/morning_calls.gd")
 const Well = Post.Well
 const Cart = Post.Relief
 const Orders = Post.FirstOrders
+const Dog = preload("res://scripts/core/hound_book.gd")
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
-const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯","师徒"]
+const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯","师徒","阿黄"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
 
@@ -165,6 +166,18 @@ static func _lessons(run: Dictionary, which: int, notes: Array) -> void:
 		notes.append(_note(row.day,"师徒",head,line,after))
 
 
+static func _hound(run: Dictionary, which: int, notes: Array) -> void:
+	if not Dog.enabled(run) or not Dog.owned(run): return
+	var rows:=Dog.records(run)
+	for i in Dog.index(run):
+		if index(rows[i].day)!=which or rows[i].day>run.pday: continue
+		var line:=Dog.replay(run,i)
+		var heading: String="阿黄 · %s　%s旁寻到"%[line.title,line.place]
+		var body: String="%s。%s　%s。"%[line.act,line.reply,line.reward]
+		var echo: String=Dog.ending(rows) if i==Dog.DAYS.size()-1 else ""
+		notes.append(_note(line.day,"阿黄",heading,body,echo))
+
+
 static func page(run: Dictionary, which: int) -> Dictionary:
 	if which < 0 or which > current(run): return {}
 	var chapter: Dictionary = chapters()[which]
@@ -176,6 +189,7 @@ static func page(run: Dictionary, which: int) -> Dictionary:
 	_people(run,which,notes)
 	_supplies(run,which,notes)
 	_lessons(run,which,notes)
+	_hound(run,which,notes)
 	notes.sort_custom(func(a,b): return a.day > b.day)
 	var count := {}
 	for note in notes: count[note.category] = int(count.get(note.category,0))+1

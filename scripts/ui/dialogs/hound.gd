@@ -91,7 +91,9 @@ static func _feed_page(box: VBoxContainer,sheet: Dictionary) -> void:
 	var intro:="黄狗又回来了。这回没敢靠近，只拿两只前爪轮流挠门。" if "stray_dog" in r.seen_events else "一条黄狗把鼻子挤进门缝，爪子上绕着一截麻绳。你一低头，它便往后缩了缩。"
 	box.add_child(UI.heading("门外的黄狗",22,UI.GOLD))
 	box.add_child(UI.para(intro,19,UI.INK))
-	box.add_child(UI.para("留它住下，大门守力 +3，还能陪它寻物。今天不喂，往后白天还能从大门找它。",17))
+	var later:="今天不喂，往后白天还能从大门找它。"
+	if r.pday==Book.State.CHRONICLE_DAYS: later="今天是最后一天，黄昏前还能找东西。"
+	box.add_child(UI.para("留它住下，大门守力 +3，还能陪它寻物。"+later,17))
 	var buttons:=UI.hbox(10)
 	for k in Job.FOODS.size():
 		var id: String=Job.FOODS[k]
@@ -217,20 +219,35 @@ static func archive(r: Dictionary) -> void:
 	UI.open_modal(PAST,"阿黄　·　寻物簿",_past.bind(r,{"i":Book.index(r)-1}),true,850)
 
 
+## 只读已封存的完整回目，不把旧卷写进人物的续档。
+static func bound(row: Dictionary) -> void:
+	if not UI.has_modal("closed_books") or not row.has("hound"): return
+	var pages: Array=row.hound.pages
+	var r:={"hundred_days":{"hound":pages}}
+	UI.open_modal(PAST,"第 %d 世　·　阿黄寻物"%row.life,_past.bind(r,{"i":pages.size()-1,"bound":true}),true,850)
+
+
 static func _past(box: VBoxContainer,r: Dictionary,mark: Dictionary) -> void:
-	if not is_same(Game.run,r) or not Book.enabled(r) or Book.replay(r,mark.i).is_empty():
+	var current: bool=UI.has_modal("closed_books") if mark.get("bound",false) else is_same(Game.run,r) and Book.enabled(r)
+	if not current or Book.replay(r,mark.i).is_empty():
 		UI.close_modal(PAST)
 		return
 	var tabs:=UI.hbox(6)
 	for i in Book.index(r):
-		var b:=UI.button("第 %d 回"%(i+1),_turn.bind(mark,i),i==mark.i)
+		var b:=UI.button("第 %d 回"%(i+1),_turn.bind(box,r,mark,i,UI.dark),i==mark.i)
 		b.name="HoundLeaf%d"%i
 		tabs.add_child(UI.expand(b))
 	box.add_child(tabs)
 	_story(box,Book.replay(r,mark.i),Book.ending(Book.records(r)) if mark.i==5 else "")
 
 
-static func _turn(mark: Dictionary,i: int) -> void:
-	if not UI.has_modal(PAST): return
+static func _turn(box: VBoxContainer,r: Dictionary,mark: Dictionary,i: int,dark: bool) -> void:
+	if not UI.has_modal(PAST) or not is_instance_valid(box) or not box.is_inside_tree(): return
 	mark.i=i
-	Game.changed.emit()
+	var was:=UI.dark
+	UI.use_dark(dark)
+	UI.clear(box)
+	_past(box,r,mark)
+	UI.use_dark(was)
+	var tab:=box.find_child("HoundLeaf%d"%i,true,false)
+	if tab!=null: tab.grab_focus()

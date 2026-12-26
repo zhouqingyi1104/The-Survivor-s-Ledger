@@ -37,6 +37,7 @@ func _through() -> void:
 		Game.run = Collection.final_copy(Game.meta,i)
 		if i==2:
 			Collection.Pupil.fill(Game.run)
+			Collection.Trail.fill(Game.run)
 			Game.run.hundred_days.witness=[{"proof":"open","reply":"opening"}]
 		Game.go("ending")
 		await frames(12)
@@ -68,6 +69,17 @@ func _through() -> void:
 	if not check(town._panels==Volumes.landscape(keep.closed_books[0]) and town._active==0,"按补过的封面打开第一幕"): return
 	if not check("井下的两声响" in labels(modal) and "两人倒手提桶" in labels(modal) and "拿木料换掉裂鼓" in labels(modal),"两卷同页对读"): return
 	await _save("volumes-02-first")
+	if not check(_button("BoundHound")!=null and _fits(modal),"寻物簿和旧证、旧作并排可见"): return
+	await click(_button("BoundHound"))
+	if not check(main.has_modal("hound_history") and main.modal_count()==2 and Game.run.is_empty(),"独立回看寻物簿"): return
+	var dog:=main._modals.hound_history as Control
+	var ending: String=Volumes.Data.table("hound").endings.both
+	if not check(ending in labels(dog) and _fits(dog),"旧卷只带存下的最后一页"): return
+	await _save("volumes-02-hound")
+	await click(dog.find_child("HoundLeaf0",true,false))
+	if not check("不响的铜铃" in labels(dog) and ending not in labels(dog),"第一回不预告小檀的结局"): return
+	await key(KEY_ESCAPE)
+	if not check(main.modal_count()==1 and main.has_modal(KEY) and Game.run.is_empty(),"从寻物簿回原卷"): return
 	if not check(_button("BoundLessons")!=null and _button("BoundCase")!=null and _fits(modal),"旧证与旧作并列"): return
 	await click(_button("BoundLessons"))
 	if not check(main.has_modal("inlay_history") and main.modal_count()==2 and Game.run.is_empty(),"从标题翻旧作，不开续卷"): return
@@ -86,6 +98,7 @@ func _through() -> void:
 	if not check(Volumes.House.rows().ward.answer in labels(modal),"末信写明前屋归宿"): return
 	await _save("volumes-04-house")
 	await click(_button("OlderVolume"))
+	if not check(_button("BoundHound")==null,"没有听过爪声的卷不添故事"): return
 	if not check(_button("BoundLessons")==null and _button("BoundCase")==null,"旧卷不凭空添旧作"): return
 	if not check(_button("OlderVolume").disabled and "钥匙留在手中" in labels(modal),"只记曾经交过的钥匙"): return
 	await click(_button("NewerVolume"))

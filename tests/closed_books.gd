@@ -3,6 +3,7 @@ extends "res://tests/homecoming.gd"
 const Books = preload("res://scripts/core/closed_books.gd")
 const Archive = preload("res://scripts/core/life_memory_file.gd")
 const Pupil = preload("res://tests/support/lesson_history.gd")
+const Trail = preload("res://tests/support/hound_history.gd")
 
 
 static func final_copy(meta: Dictionary, n: int) -> Dictionary:
@@ -26,6 +27,7 @@ func _initialize() -> void:
 	if not failures: _compare()
 	if not failures: _invalid()
 	if not failures: _pieces()
+	if not failures: _dogs()
 	print("[closed_books] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
 
@@ -140,6 +142,51 @@ func _pieces() -> void:
 			page.lessons.clear()
 			check(Books.shelf(meta)[0].lessons==r.hundred_days.lessons,"读本不改原件")
 	check(calls.size()==12,"归市十二句")
+
+
+func _dogs() -> void:
+	var meta:=State.new_meta()
+	for n in 7:
+		var run:=final_copy(meta,n+1)
+		if n in [1,3,6]: Pupil.fill(run)
+		if n in [1,4,6]: run.hundred_days.witness=[{"proof":"open","reply":"opening"}]
+		if n==5: run.seed=4294967295
+		Trail.fill(run,n,n<6,n==6)
+		var total:=0
+		for act in 5:
+			var page:=Books.Book.page(run,act)
+			var count:=int(page.counts.get("阿黄",0))
+			total+=count
+			if n==6: check(count==(6 if act==4 else 0),"第百日找完都在末幕")
+			for line in page.notes:
+				if line.category!="阿黄": continue
+				check("寻到" in line.title and line.text!="","收录找到的地方和答复")
+				if line.after!="": check(n==6 and line.after==Books.Dog.ending(run.hundred_days.hound),"六回齐了才写尾声")
+		if not check(total==n and Ledger.end_run(run,meta).settled and Books.keep(run,meta),"只收应过的 "+str(n)): return
+		var rows:=Books.shelf(Data.normalize(JSON.parse_string(JSON.stringify(meta))))
+		if not check(rows.size()==n+1,"往日的卷还能看"): return
+		var row: Dictionary=rows[0]
+		if n==0:
+			check(row.version==1 and not row.has("hound"),"找到未答复不写入旧卷")
+			continue
+		if not check(row.version==4 and row.hound.pages==run.hundred_days.hound.slice(0,n),"寻物记录跨本机归档"): return
+		run.hundred_days.hound[0].steps.clear()
+		check(Books.valid(meta.closed_books[0]),"合卷后各自独立")
+		for change in ["steps","who","missing","empty","seed","open","date","old","novel","more","extra"]:
+			var bad:=row.duplicate(true)
+			match change:
+				"steps": bad.hound.pages[0].steps=[7]
+				"who": bad.hound.pages[0].choice="lost"
+				"missing": bad.hound.erase("pages")
+				"empty": bad.hound.pages=[]
+				"seed": bad.hound.seed=4294967296
+				"open": bad.hound.pages.back().choice=""
+				"date": bad.hound.pages[0].day=12
+				"old": bad.version=3
+				"novel": bad.version=5
+				"more": bad.hound.note="x"
+				"extra": bad.reward=2
+			check(not Books.valid(bad),"拒绝坏记录 "+change)
 
 
 func _invalid() -> void:

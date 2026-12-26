@@ -16,6 +16,7 @@ func _ready() -> void:
 	if path.is_empty():
 		Game.run = Finale.ended("hold","names",true)
 		preload("res://tests/support/lesson_history.gd").fill(Game.run)
+		preload("res://tests/support/hound_history.gd").fill(Game.run)
 	else:
 		var archive := Pack.parse(FileAccess.get_file_as_string(path))
 		if not check(archive.ok,"百日终卷"): get_tree().quit(1); return
@@ -110,6 +111,14 @@ func _walkabout() -> void:
 	await click(_named("HouseAlbum"))
 	if not check(main.has_modal("house_story") and _fits(main._modals.house_story),"旧物袋"): return
 	await _capture("05-mementos")
+	if OS.get_environment("HOME_COMING_SAMPLE").is_empty():
+		var knots: Button=main._modals.house_story.find_child("HoundAlbum",true,false)
+		if not check(knots!=null and knots.text.ends_with("6 / 6"),"归市捎回六个绳结"): return
+		await click(knots)
+		if not check(main.has_modal("hound_history") and Book.Dog.ending(Book.Dog.records(Game.run)) in labels(main._modals.hound_history),"重逢时的旧事"): return
+		await _capture("05-hound")
+		await key(KEY_ESCAPE)
+		if not check(main.has_modal("house_story") and main.modal_count()==1,"合上寻物簿回旧物袋"): return
 	await click(button_named("house_story","album_visit","ward"))
 	if not await _reach("ward"): return
 	await key(KEY_ESCAPE)

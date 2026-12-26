@@ -6,6 +6,7 @@ const Story = preload("res://scripts/core/chronicle_story.gd")
 const Post = preload("res://scripts/core/post.gd")
 const Cases = preload("res://scripts/core/side_cases.gd")
 const Witness = preload("res://scripts/ui/dialogs/witness_book.gd")
+const Dog = preload("res://scripts/ui/dialogs/hound.gd")
 
 static func open() -> void:
 	if not Story.enabled(Game.run):
@@ -58,7 +59,8 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 	var cases := Cases.list_cases(run)
 	var show_atlas: bool = Post.Atlas.available(run) and Game.screen == "post" and not run.dawn_due and event.is_empty()
 	var show_craft: bool = event.is_empty() and not Post.Craft.history(run).is_empty()
-	if not pages.is_empty() or not cases.is_empty() or show_atlas or show_craft:
+	var show_dog: bool=event.is_empty() and Dog.Book.enabled(run) and Dog.Book.index(run)>0
+	if not pages.is_empty() or not cases.is_empty() or show_atlas or show_craft or show_dog:
 		var row := UI.hbox(8)
 		if not pages.is_empty():
 			row.add_child(UI.expand(UI.button("翻看旧信（%d）" % pages.size(), _open_archive)))
@@ -76,6 +78,10 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 			var archive:=UI.button("师徒旧作",preload("res://scripts/ui/dialogs/apprentice.gd").archive)
 			archive.name="ApprenticeBook"
 			row.add_child(UI.expand(archive))
+		if show_dog:
+			var knots:=UI.button("阿黄寻物",Dog.archive.bind(run))
+			knots.name="HoundAlbum"
+			row.add_child(UI.expand(knots))
 		body.add_child(row)
 	if run.get("phase") == "post" and not run.dawn_due:
 		_shifts(body,run,not event.is_empty() and not body.get_parent() is ScrollContainer)

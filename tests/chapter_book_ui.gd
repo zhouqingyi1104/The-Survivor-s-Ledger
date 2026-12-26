@@ -79,8 +79,14 @@ func _during() -> void:
 	await click(button_named("chapter_book","chapter_action","atlas"))
 	if not check(main.has_modal("atlas") and main.modal_count() == 1 and button_named("atlas","street_tab","waterline").button_pressed,"直达第一幕井巷，不留遮挡派工的上层弹窗"): return
 	UI.close_modal("atlas")
+	preload("res://tests/support/hound_history.gd").fill(Game.run,2)
 	Dialogs.chronicle()
 	await frames()
+	var rec: Button=main._modals.hundred_days.find_child("HoundAlbum",true,false)
+	if not check(rec!=null and _fits(main._modals.hundred_days),"街坊里能找到阿黄"): return
+	await click(rec)
+	if not check(main.has_modal("hound_history") and "渡头的木鱼" in labels(main._modals.hound_history) and "药包底下的字" not in labels(main._modals.hound_history),"只看到找完的两回"): return
+	await key(KEY_ESCAPE)
 	await click(button_named("hundred_days","chapter_book","letters"))
 	await click(button_named("chapter_book","chapter_action","goods"))
 	if not check(main.modal_count() == 1 and main.has_modal("lost_book") and button_named("lost_book","goods_tab","two_insoles").button_pressed,"当幕归物单"): return
@@ -93,6 +99,7 @@ func _morning(day: int, pending: bool) -> void:
 	var run := Game.run
 	if day==100:
 		preload("res://tests/support/lesson_history.gd").fill(run)
+		preload("res://tests/support/hound_history.gd").fill(run)
 		var extras := Fixture.market_day()
 		if not check(not extras.is_empty(),"三幕菜车原件"): return
 		run.hundred_days.relief = Post.Relief.book(extras).duplicate(true)
@@ -165,6 +172,8 @@ func _finish() -> void:
 	if not await _browse(4,"菜车","07-cart"): return
 	if not await _browse(4,"师徒","07-apprentice"): return
 	if not check(Post.Craft.ending(Game.run) in labels(main._modals.chapter_book),"出师记在实际收工这一幕"): return
+	if not await _browse(4,"阿黄","07-hound"): return
+	if not check(Book.Dog.ending(Book.Dog.records(Game.run)) in labels(main._modals.chapter_book),"第六回才写结尾"): return
 	await click(button_named("chapter_book","chapter_filter","全部"))
 	check(order.later in labels(main._modals.chapter_book),"恢复全部后能重读")
 	await key(KEY_ESCAPE)

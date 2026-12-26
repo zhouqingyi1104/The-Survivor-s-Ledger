@@ -78,6 +78,10 @@ static func _fill(body: VBoxContainer, desk: Dictionary) -> void:
 	var tip := "本机近八次通关。签是封面，异是回法或回音有别。"
 	if not row.has("witness"): tip += "窗灯记回信，街灯记送货。"
 	foot.add_child(UI.expand(UI.para(tip,15)))
+	if row.has("hound"):
+		var knots:=UI.button("阿黄寻物",preload("res://scripts/ui/dialogs/hound.gd").bound.bind(row))
+		knots.name="BoundHound"
+		foot.add_child(knots)
 	if row.has("lessons"):
 		var album:=UI.button("师徒旧作",preload("res://scripts/ui/dialogs/apprentice.gd").bound.bind(row))
 		album.name="BoundLessons"
