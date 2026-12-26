@@ -128,6 +128,9 @@ func _title_slip(title: String) -> Label:
 	slip.texture_margin_right = 10
 	slip.texture_margin_top = 7
 	slip.texture_margin_bottom = 8
+	# 题签上下有透明边和横线。只把纸边伸进留白，避免大字末笔压在底线上。
+	slip.expand_margin_top = 4
+	slip.expand_margin_bottom = 6
 	slip.content_margin_left = 17
 	slip.content_margin_right = 13
 	slip.content_margin_top = 0
