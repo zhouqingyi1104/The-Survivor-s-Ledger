@@ -1,6 +1,8 @@
 extends SceneTree
 ## 开荒后每天、几个关键时段都问一次。同一个时钟下不推进支线，也不能把旧局的目的地带过来。
 const Today = preload("res://scripts/core/today.gd")
+const Choices = preload("res://scripts/core/day_choices.gd")
+const Pack = preload("res://scripts/core/save_pack.gd")
 const Fixtures = preload("res://tests/chapter_book.gd")
 const Pre = Fixtures.Pre
 const Data = Fixtures.Data
@@ -50,6 +52,11 @@ func _initialize() -> void:
 				seen.append(each.kind)
 				last = each.score
 				categories[each.kind] = true
+				var page := Choices.describe(r,each)
+				check(page.place!="" and page.cost!="" and r==before,"第 %d 日看 %s 不动本局"%[day,each.key])
+				if page.minutes>0:
+					check(page.latest==Choices.Ahead.clock(Post.DUSK_AT-page.minutes) and now+page.minutes<=Post.DUSK_AT,"%s 用真实的截止时刻"%each.key)
+					check(page.energy<=State.attr(r,"energy"),"不能高估体力 "+each.key)
 				if now>=720: check(each.kind not in ["goods","patrol","atlas","meal","case"],"天黑不再劝出门 "+each.kind)
 				match each.kind:
 					"goods": check(Post.old_street_block(r,each.id)=="","能过桥")
@@ -91,9 +98,52 @@ func _initialize() -> void:
 	r.broken.append("stove")
 	check(not _has(Today.options(r),"meal"),"坏了的灶不催摆席")
 	_omens()
+	_choose()
 	print("今朝笺 100 日分时查询耗时 %d ms"%[(Time.get_ticks_usec()-began)/1000])
 	print("[today] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _choose() -> void:
+	var r := _sample(26)
+	var notes := Today.options(r)
+	var pos := notes.find_custom(func(note):return note.kind=="patrol")
+	if pos<0:
+		check(false,"第二幕应该能选雾巷")
+		return
+	var key: String = notes[pos].key
+	var before := r.duplicate(true)
+	check(not Choices.set_pin(r,25,key,true) and not Choices.set_pin(r,26,"story/ritual_ready",true) and r==before,"不接昨天和别局的笺")
+	check(Choices.set_pin(r,26,key,true) and Choices.pinned(r,notes)==pos,"记下自己选的事")
+	var original: Dictionary = r.duplicate(true)
+	original.today.erase(Choices.MARK)
+	check(original==before,"只多一条当日标记")
+	check(Choices.select(r,notes,"",0)==pos,"优先自己选的事")
+	check(Choices.select(r,notes,notes.front().key,notes.front().score)==0,"仍能主动翻别张")
+	var packed := Pack.pack({"run":r,"snapshots":{}},"0.14","2026-12-26")
+	var saved := Pack.parse(Pack.to_text(packed))
+	check(saved.ok and Choices.pinned(saved.data.run,Today.options(saved.data.run))==pos,"跨存档回读保留去处 "+str(saved.get("note","")))
+	var detail := Choices.describe(r,notes[pos])
+	check(detail.energy==Today.Patrol.ENERGY and detail.minutes==Today.Patrol.minutes(Today.Patrol.find(notes[pos].id)),"按这张图的油程报时")
+	r.attrs.water = 0
+	var urgent := Today.options(r)
+	check(Choices.select(r,urgent,key,notes.front().score)==0 and urgent.front().kind=="stock","先救渴")
+	r.attrs.water = before.attrs.water
+	check(Choices.select(r,notes,urgent.front().key,urgent.front().score)==pos,"喝完继续")
+	r.trade.debt = {"actor":Today.Plan.Brief.Trade.ACTORS.keys().front(),"due_t":25*Post.DAY+Post.DUSK_AT,"req":{"rice":1}}
+	r.t = r.trade.debt.due_t-detail.minutes-1
+	check(Choices.describe(r,notes[pos]).warning=="","还剩一分钟不说一定超时")
+	r.t += 1
+	check(Choices.describe(r,notes[pos]).warning.contains("还账") and not Choices.find(r,26,key).is_empty(),"赶得上入巷却误了还账")
+	r.t += 1
+	check(Choices.pinned(r,Today.options(r))<0 and Choices.find(r,26,key).is_empty(),"过时的标记不冒充仍然能去")
+	r = before.duplicate(true)
+	r.today[Choices.MARK] = false
+	check(Choices.pinned(r,notes)==-1 and not Choices.set_pin(r,26,key,false),"不使用无效标记")
+	check(Choices.set_pin(r,26,key,true) and Choices.set_pin(r,26,key,false) and r==before,"可主动撤下")
+	Choices.set_pin(r,26,key,true)
+	Post.begin_day(r)
+	check(not r.today.has(Choices.MARK) and Choices.find(r,26,key).is_empty(),"第二天清空，旧窗口不再可用")
 
 
 func _omens() -> void:
