@@ -102,6 +102,7 @@ static func _people(run: Dictionary, which: int, notes: Array) -> void:
 		for i in 3:
 			if flags & (1<<i): detail += row.arrivals[i]
 		if flags==7: detail += row.after
+		if rec.has("kept"): detail += Light.Cargo.receipt(row,rec,true)
 		notes.append(_note(row.day,"接灯",row.title,detail,Light.receipt(row,rec)))
 	for story in Cases.list_cases(run):
 		if index(story.day) != which or story.stage != "done": continue

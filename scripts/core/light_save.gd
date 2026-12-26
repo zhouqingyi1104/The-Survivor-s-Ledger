@@ -55,6 +55,29 @@ static func _last_gate(run: Dictionary, night: Dictionary) -> bool:
 	return true
 
 
+## 无人能替没亮灯的那一户领货。开打后的轮次锁在夜报里，收夜前不能有结果。
+static func _cart(run: Dictionary, row: Dictionary, rec: Dictionary, flags: int) -> bool:
+	if not rec.has("cargo"): return not rec.has("kept")
+	if int(run.get("version",0))<43 or not Work.integer(rec.cargo,1,2): return false
+	var idx := int(rec.cargo)
+	var box := Light.Cargo.leg(row,idx)
+	if box.is_empty() or not (flags & (1<<idx)): return false
+	if rec.has("kept")!=rec.has("gain") or not rec.get("kept",false) is bool: return false
+	if run.pday!=row.day: return true
+	var night: Dictionary = run.get("night",{})
+	if not night.is_empty():
+		if not night.get("wave") is Dictionary or not Work.integer(night.wave.get("cargo"),idx,idx): return false
+		if not Work.integer(night.wave.get("day"),row.day,row.day): return false
+	var wave: Dictionary = run.get("wave_report",{})
+	if wave.is_empty(): return true
+	if not rec.has("kept") or not wave.get("rounds") is Array or wave.rounds.size()!=3: return false
+	var rep = wave.rounds[idx]
+	if not rep is Dictionary or not rep.get("surfaces") is Dictionary: return false
+	var side = rep.surfaces.get(box.side)
+	if not side is Dictionary or not Work.integer(side.get("count"),0,2147483647) or not Work.integer(side.get("killed"),0,side.count): return false
+	return rec.kept==Light.Cargo.held(rep,box)
+
+
 static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
 	if not rec is Dictionary: return false
 	var board := Light.Path.new(row.rows)
@@ -65,16 +88,17 @@ static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
 	if days>0 or (days==0 and Post.day_minute(run)<Post.CURFEW_AT): return false
 	var flags := int(board.trace(int(rec.mask),false).lit)
 	var n := Light.number(flags)
-	if not _paid(rec,n): return false
+	if not _paid(rec,n) or not _cart(run,row,rec,flags): return false
+	var extra := int(rec.has("cargo")) + int(rec.has("kept"))
 	if rec.has("gain"):
-		if rec.size()!=4 or not _gain(rec,n): return false
+		if rec.size()!=4+extra or not _gain(rec,n): return false
 		if days<0: return true
 		var wave: Dictionary = run.get("wave_report",{})
 		if not wave.is_empty():
 			if not _arrivals(wave.get("rounds"),row,flags) or wave.rounds.size()!=3: return false
 			if not Work.integer(wave.get("day"),row.day,row.day): return false
 		return Work.integer(run.get("wave_day"),row.day,row.day) and run.get("night",{}).is_empty() and Post.day_minute(run)>=Light.Defense.round_minute(2)
-	if rec.size()!=3 or days!=0 or run.phase not in ["post","dead"]: return false
+	if rec.size()!=3+extra or days!=0 or run.phase not in ["post","dead"]: return false
 	# 未能守住的一轮没有人回院。死亡存档须能翻看，不能借此结算。
 	if run.phase=="dead": return true
 	var night = run.get("night",{})
@@ -91,6 +115,12 @@ static func _record(run: Dictionary, row: Dictionary, rec) -> bool:
 static func valid_saved(run: Dictionary) -> bool:
 	var records = run.get("hundred_days",{}).get("lights",{})
 	if not records is Dictionary: return false
+	if not run.get("night",{}) is Dictionary: return false
+	var wave = run.get("night",{}).get("wave",{})
+	if wave is Dictionary and wave.has("cargo"):
+		if not Work.integer(run.get("pday"),1,Light.State.CHRONICLE_DAYS): return false
+		var rec = records.get(str(int(run.pday)))
+		if not rec is Dictionary or not rec.has("cargo"): return false
 	if records.is_empty(): return true
 	if int(run.get("version",0))<28 or run.phase=="pre" or run.get("endless",false): return false
 	if not Work.integer(run.get("pday"),1,Light.State.CHRONICLE_DAYS) or not Work.integer(run.get("t"),0,Post.DAY*Light.State.CHRONICLE_DAYS): return false

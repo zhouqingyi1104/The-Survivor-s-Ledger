@@ -77,6 +77,7 @@ static func wave_for_run(run: Dictionary, day: int) -> Dictionary:
 	var wave: Dictionary = base.duplicate(true)
 	if run.get("hundred_days") is Dictionary and not run.get("endless", false):
 		Routes.mark(wave)
+		Routes.Cargo.mark(wave,run)
 	var effect := Mainline.wave_effect(run, day)
 	var identity_effect := Identity.wave_effect(run, day)
 	effect.count_mul = float(effect.get("count_mul", 1.0)) * float(identity_effect.get("count_mul", 1.0))
@@ -105,7 +106,7 @@ static func _count(wave: Dictionary) -> int:
 	var c := float(wave.count)
 	for m in wave.get("mods", []):
 		c *= float(Data.table("waves").mods[m].get("count_mul", 1.0))
-	return int(round(c))
+	return int(round(c))+Routes.Cargo.extra(wave)
 
 
 static func _cost(wave: Dictionary) -> float:
@@ -124,8 +125,11 @@ static func _is_dark(wave: Dictionary) -> bool:
 
 ## 来路沿用难度和身份等修正后的实际分布。
 static func approach(wave: Dictionary, first := 1) -> String:
-	if not wave.has("approach"): return ""
-	return Routes.signal_text(wave,_count(wave),split_of(wave),first)
+	var extra := Routes.Cargo.signal_text(wave,first)
+	if not wave.has("approach"): return extra
+	var base := Routes.signal_text(wave,_count(wave),split_of(wave),first)
+	if extra=="": return base
+	return extra if base=="" else base+"。"+extra
 
 
 ## 晨起时的预兆：今夜和明夜（有望楼再看一夜）。
@@ -198,7 +202,7 @@ static func rounds() -> int:
 
 ## 推演和实战都从同一份来路表算出各轮人数。
 static func round_counts(wave: Dictionary) -> Array:
-	if not wave.has("approach"): return Routes.regular_counts(_count(wave))
+	if not wave.has("approach") and not wave.has("cargo"): return Routes.regular_counts(_count(wave))
 	var out := []
 	for i in rounds():
 		var side := round_split(wave,i)

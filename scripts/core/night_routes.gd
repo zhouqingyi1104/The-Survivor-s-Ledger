@@ -1,7 +1,8 @@
 extends RefCounted
-## 来路只改变三轮、三面的分布，整夜人数仍由难度、剧情和夜象决定。
+## 来路只改变分布。自选护车的追兵另加在约定的那一轮和那一面，不受夜象二次放大。
 ## 表里每行一轮，列依次为门、窗、墙。只在开夜前认定来路，旧卷已经开打的夜晚沿用原分配。
 const Data = preload("res://scripts/core/data.gd")
+const Cargo = preload("res://scripts/core/lantern_cargo.gd")
 const SURFACES := ["gate", "window", "wall"]
 
 
@@ -35,7 +36,8 @@ static func signal_text(wave: Dictionary, total: int, sp: Dictionary, first := 1
 		var row: Array = rows[i]
 		var peak := int(row.max())
 		if peak*5 < size: continue
-		var actual := split(wave,total,i,sp)
+		# 追车的另报，不让它盖过原先那一拨。
+		var actual := _main_force(wave,total-Cargo.extra(wave),i,sp)
 		var target: String = SURFACES[row.find(peak)]
 		for sid in SURFACES:
 			if actual[sid]>actual[target]: target = sid
@@ -46,6 +48,14 @@ static func signal_text(wave: Dictionary, total: int, sp: Dictionary, first := 1
 
 ## 暖冬和剧情减量时按累计比例取整，最后一格正好用完。荒年、永夜多出的仍按原来的夜象分散到各面。
 static func split(wave: Dictionary, total: int, idx: int, sp: Dictionary) -> Dictionary:
+	var box := Cargo.load_of(wave)
+	var group := _main_force(wave,total-int(box.get("extra",0)),idx,sp)
+	if not box.is_empty() and idx==wave.cargo:
+		group[box.side] += int(box.extra)
+	return group
+
+
+static func _main_force(wave: Dictionary, total: int, idx: int, sp: Dictionary) -> Dictionary:
 	var route := pattern(wave)
 	idx = clampi(idx,0,Data.table("waves").rounds.size()-1)
 	if route.is_empty(): return _regular_split(regular_counts(total)[idx],sp)

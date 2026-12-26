@@ -4,6 +4,7 @@ const Data = preload("res://scripts/core/data.gd")
 const State = preload("res://scripts/core/state.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Defense = preload("res://scripts/core/defense.gd")
+const Cargo = Defense.Routes.Cargo
 const Path = preload("res://scripts/core/lantern_path.gd")
 const METHODS := {"bowl":"开粥锅","fire":"生火盆"}
 const MEND := 6
@@ -15,9 +16,7 @@ static func pages() -> Array:
 
 
 static func page(day: int) -> Dictionary:
-	for row in pages():
-		if row.day==day: return row
-	return {}
+	return Cargo.row(day)
 
 
 static func history(run: Dictionary) -> Dictionary:
@@ -114,6 +113,27 @@ static func commit(run: Dictionary, day: int, mask: int, how: String, expected: 
 	return ""
 
 
+## 没点亮的那户不会摸黑推车。架灯已经交过钱，捎货不再收费，定方针前还能改主意。
+static func cart_block(run: Dictionary, day: int, index: int) -> String:
+	if not run.get("plan_due",false) or not accessible(run,day): return "已经定下方针，不能再改了。"
+	var rec := record(run,day)
+	var entry := page(day)
+	if not entry.has("cargo") or not rec.has("how") or rec.has("gain"): return "今晚还没约好接灯。"
+	if index==0: return ""
+	if Cargo.leg(entry,index).is_empty(): return "这趟路不通车。"
+	if not (lit(entry,rec.mask) & (1<<index)): return "这户的窗没亮，只能托点过灯的人家。"
+	return ""
+
+
+static func cart(run: Dictionary, day: int, index: int) -> String:
+	var reason := cart_block(run,day,index)
+	if reason!="": return reason
+	var rec := record(run,day)
+	if index==0: rec.erase("cargo")
+	else: rec["cargo"] = index
+	return ""
+
+
 static func reach(run: Dictionary, report: Dictionary) -> void:
 	if run.phase!="post" or report.is_empty(): return
 	var rec := record(run,int(run.pday))
@@ -129,6 +149,7 @@ static func settle(run: Dictionary, wave: Dictionary) -> void:
 	if run.phase!="post" or wave.get("day",-1)!=int(run.pday) or wave.get("rounds",[]).size()!=3: return
 	var rec := record(run,run.pday)
 	if not rec.has("how") or rec.has("gain"): return
+	if rec.has("cargo") and (not is_same(run.wave_report,wave) or run.wave_day!=run.pday or not run.night.is_empty()): return
 	var row := page(run.pday)
 	var flags := lit(row,rec.mask)
 	for i in 3:
@@ -155,8 +176,13 @@ static func settle(run: Dictionary, wave: Dictionary) -> void:
 			State.add_attr(run,id,n*RELIEF)
 			gain[id] = State.attr(run,id)-before
 	rec.gain = gain
+	Cargo.settle(run,row,rec,wave.rounds)
 	run.night_lines.append(receipt(row,rec))
 	State.note(run,receipt(row,rec))
+	if rec.has("kept"):
+		var line := Cargo.receipt(row,rec)
+		run.night_lines.append(line)
+		State.note(run,line)
 
 
 static func receipt(row: Dictionary, rec: Dictionary) -> String:

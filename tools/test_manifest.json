@@ -795,6 +795,24 @@
       "success_regex": "(?m)^\\[fog_world\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "lantern_cargo",
+      "entry": "tests/lantern_cargo.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 160,
+      "success_regex": "(?m)^\\[lantern_cargo\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "lantern_cargo_ui",
+      "entry": "tests/lantern_cargo_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 360,
+      "success_regex": "(?m)^\\[lantern_cargo_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_lights",
       "entry": "tests/night_lights.gd",
       "kind": "script",

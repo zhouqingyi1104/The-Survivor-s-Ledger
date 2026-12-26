@@ -35,7 +35,18 @@ static func plan_row(parent: Container, run: Dictionary) -> void:
 		note = Light.METHODS[rec.how]+"，已用"+Data.describe_items(rec.cost)+"。按方针守到三轮结束，等街坊回院。"
 	elif rec.has("mask"):
 		note = "白天留的图还在，尚未架灯。直接选方针就不接人，不花物资。"
+	var page := Light.page(day)
+	if page.has("cargo"):
+		if rec.has("cargo"):
+			var box := Light.Cargo.leg(page,rec.cargo)
+			note = "已托%s捎回「%s」。%s要拦住所有扑向%s的来敌。" % [page.houses[rec.cargo],box.title,Light.Cargo.ROUNDS[rec.cargo],Light.Defense.surface_name(box.side)]
+		elif rec.has("how"):
+			note = "已用"+Data.describe_items(rec.cost)+"。选方针就只接人。想捎货可先看追兵。"
+		else:
+			note = "已有灯图。" if rec.has("mask") else "先转镜接灯。"
+			note += "点亮第二或第三户，还能托那家捎货。直接选方针就只守院。"
 	line.add_child(UI.expand(UI.para(note,15,UI.GOLD)))
+	preload("res://scripts/ui/dialogs/lantern_cargo.gd").link(line,run,day)
 	parent.add_child(line)
 
 
@@ -49,6 +60,9 @@ static func wave_row(parent: Container, run: Dictionary) -> void:
 	b.set_meta("night_lights",str(day))
 	line.add_child(b)
 	parent.add_child(line)
+	if rec.has("kept"):
+		var receipt := Light.Cargo.receipt(Light.page(day),rec)
+		parent.add_child(UI.para(receipt,16,UI.JADE if rec.kept else UI.GOLD))
 
 
 static func open(day: int) -> void:
@@ -116,6 +130,7 @@ static func _build(body: VBoxContainer, state: Dictionary) -> void:
 		if rec.has("gain"):
 			for rep in run.get("wave_report",{}).get("rounds",[]):
 				if rep.has("arrival"): right.add_child(UI.para(rep.arrival,16,UI.INK))
+			if rec.has("kept"): right.add_child(UI.para(Light.Cargo.receipt(row,rec,true),16,UI.GOLD))
 		else: right.add_child(UI.para("已用"+Data.describe_items(rec.cost)+"。合上灯图，选定守夜方针。",16,UI.INK))
 	elif run.plan_due:
 		for how in Light.METHODS:
@@ -130,6 +145,12 @@ static func _build(body: VBoxContainer, state: Dictionary) -> void:
 		right.add_child(UI.para(stock,15,UI.INK_SOFT))
 	else:
 		right.add_child(UI.para("每户备一捆柴生火，或备一份米或杂粮、一份清水开粥锅。火盆补气血心神，粥锅换修缮。现在不扣物资。",16,UI.INK))
+		if row.has("cargo"):
+			var list_carts := ["二更架灯后可托一户捎货，也能只接人。"]
+			for idx in [1,2]:
+				var box := Light.Cargo.leg(row,idx)
+				list_carts.append("%d 号窗 · %s　%s多来 %d 只" % [idx+1,box.title,Light.Defense.surface_name(box.side),box.extra])
+			right.add_child(UI.para("\n".join(list_carts),16,UI.GOLD))
 		var save := UI.seal_button("先留图，二更再决定",_save.bind(state))
 		save.set_meta("keep_lights",true)
 		right.add_child(save)
