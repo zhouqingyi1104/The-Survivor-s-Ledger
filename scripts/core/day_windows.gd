@@ -27,6 +27,10 @@ static func _until(day: int, end: int, what: String) -> Dictionary:
 static func view(run: Dictionary, note: Dictionary) -> Dictionary:
 	var day := int(run.pday)
 	match note.kind:
+		"hound":
+			var dusk:=Today.Ahead.clock(Post.DUSK_AT)
+			if day==LAST: return _when(true,"今止","今天 %s 前答复，记得留出走路的时间。"%dusk)
+			return _when(false,"可缓","白天 %s 前来找。错过的能补，最迟第百日黄昏交卷。"%dusk)
 		"well": return _until(day,Post.Well.closes(day),"这张井单收工")
 		"inlay":
 			if day==LAST: return _when(true,"今止","今天 18:00 收工。每课留 30 到 40 分钟，按次序补。")

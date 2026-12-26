@@ -18,6 +18,7 @@ const Site = preload("res://scripts/core/worksite.gd")
 const Cases = Book.Cases
 const WellJob = preload("res://scripts/core/well_job.gd")
 const Tutor = preload("res://scripts/core/apprentice_job.gd")
+const Dog = preload("res://scripts/core/hound_job.gd")
 const Witness = preload("res://scripts/core/witness_book.gd")
 const PRIORITY := 90
 
@@ -201,6 +202,7 @@ static func options(run: Dictionary) -> Array:
 		_streets(run,notes,minute)
 		_visits(run,notes)
 		_well(run,notes)
+		_hound(run,notes)
 		_lesson(run,notes)
 		_relief(run,notes)
 		_orders(run,notes)
@@ -212,6 +214,30 @@ static func options(run: Dictionary) -> Array:
 				"第 %d 日 18:00 收桌。先看大家想吃什么，菜不够也能少摆。"%until,"看席面"))
 	notes.sort_custom(func(a,b): return a.score>b.score)
 	return notes
+
+
+static func _hound(run: Dictionary, notes: Array) -> void:
+	if not Dog.Book.open(run): return
+	var day:=int(run.pday)
+	var i:=Dog.Book.index(run)
+	var first: bool=day==Dog.Book.DAYS[i]
+	if not Dog.Book.owned(run):
+		if Dog.can_feed(run):
+			notes.append(_note("hound","feed",82 if first else 18,"门外的黄狗","有根绳缠在它爪上。带点吃的去看看，留它守门还能陪它寻物。","去门口"))
+		return
+	var q:=Dog.quote(run)
+	var found:=Dog.Trail.new(i,run.seed).found(q.steps)
+	if not found and float(run.attrs.energy)<Dog.ENERGY: return
+	var title: String="阿黄 · "+Dog.Book.episodes()[i].title
+	var text:="按爪声推断藏处。每到一处扣 %d 精力，能中途放下。"%Dog.ENERGY
+	var score:=80 if first else 36
+	if found:
+		text="已经找到了，还等你拿主意。守家和认路都能学。"
+		score=83
+	elif not q.steps.is_empty():
+		text="上次到了%s。旧爪印还在，可以接着找。"%Dog.Trail.NAMES[q.steps.back()]
+		score=72
+	notes.append(_note("hound",str(i),score,title,text,"找阿黄"))
 
 
 static func _lesson(run: Dictionary, notes: Array) -> void:

@@ -10,6 +10,7 @@ const PLACES := {
 	"witness":"生死簿 · 一吊葬钱",
 	"well":"宅院 · 井边分水",
 	"inlay":"书桌 · 师徒补缺",
+	"hound":"院门 · 阿黄寻物",
 	"order":"公灶 · 开张头单",
 	"night":"院门 · 纸上推演", "light":"守夜 · 转镜接灯", "agenda":"宅院 · 排差事",
 	"stock":"宅院 · 存货", "site":"宅院 · 重修", "debt":"邻里 · 还账",
@@ -78,6 +79,17 @@ static func _field(page: Dictionary, place: String) -> void:
 static func describe(run: Dictionary, note: Dictionary) -> Dictionary:
 	var page := {"place":PLACES[note.kind],"cost":"翻看不花时辰","clock":"","warning":"","minutes":0,"energy":0,"latest":""}
 	match note.kind:
+		"hound":
+			if note.id=="feed":
+				page.cost="腊肉或炊饼一份，见到它再决定"
+				page.clock="收留后大门守力 +3。想好再喂，点阿黄或大门都能打开院图。"
+			else:
+				var ticket:=Today.Dog.quote(run)
+				if ticket.is_empty(): return page
+				var ready:=Today.Dog.Trail.new(ticket.index,run.seed).found(ticket.steps)
+				page.energy=0 if ready else Today.Dog.ENERGY
+				page.cost="只差答复，不再花精力" if ready else "每到一处扣 %d 精力"%page.energy
+				page.clock="大门或阿黄都能翻开院图。按实际脚程计时，走到以后才扣精力。"
 		"witness":
 			page.cost = "不花时辰、精力或残页"
 			page.clock = "能留到卷末再查。以后从劫余录或百日街坊翻开生死簿。"

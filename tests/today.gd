@@ -59,6 +59,9 @@ func _initialize() -> void:
 					check(page.energy<=State.attr(r,"energy"),"不能高估体力 "+each.key)
 				if now>=720: check(each.kind not in ["goods","patrol","atlas","meal","case"],"天黑不再劝出门 "+each.kind)
 				match each.kind:
+					"hound":
+						check(day>=13 and now<Post.DUSK_AT and each.id=="feed" and Today.Dog.can_feed(r),"有吃的才能在门口喂它")
+						check("炊饼" in page.cost and "大门" in page.clock and page.energy==0,"告知喂食所得")
 					"goods": check(Post.old_street_block(r,each.id)=="","能过桥")
 					"patrol": check(Post.patrol_block(r,each.id)=="","能进巷")
 					"light": check(Today.Light.accessible(r,int(each.id)),"能预先架灯")
@@ -72,7 +75,7 @@ func _initialize() -> void:
 						check(day>=27 and each.key=="inlay/0" and Today.Tutor.terms(r,"old").block=="","首课等人")
 						check(page.energy==5 and page.minutes==40 and page.latest=="17:20","书桌时限")
 					"atlas": check(Today.Atlas.phase(r,each.id) in ["route","offer","survey"],"已经读信")
-	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well","witness","inlay"]:
+	for label in ["letter","atlas","case","meal","light","night","goods","patrol","well","witness","inlay","hound"]:
 		check(categories.has(label),"能遇见 "+label)
 	var r := _sample(26)
 	r.mainline.stage = "contact"
@@ -107,9 +110,40 @@ func _initialize() -> void:
 	_choose()
 	_clues()
 	_craft()
+	_knots()
 	print("今朝笺 100 日分时查询耗时 %d ms"%[(Time.get_ticks_usec()-began)/1000])
 	print("[today] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _knots() -> void:
+	var r:=_sample(25)
+	r.home.erase("flatbread")
+	check(not _has(Today.options(r),"hound"),"空手不催收留")
+	r.home.jerky=1
+	check(Choices.set_pin(r,25,"hound/feed",true),"记下想喂狗")
+	check(Today.Dog.feed(r,25,"jerky")=="" and Choices.pinned(r,Today.options(r))==-1,"喂过就不再指向门口")
+	r.attrs.energy=1.999
+	check(Choices.find(r,25,"hound/0").is_empty(),"不够两点暂时不劝去找")
+	r.attrs.energy=4.0
+	check(Choices.set_pin(r,25,"hound/0",true),"记下找铃")
+	var t:=Today.Dog.Trail.new(0,r.seed)
+	var correct:=t.suggest(t.view([]).left)
+	var other: int=range(6).filter(func(k):return k!=correct and t.legal([],k)).front()
+	check(Today.Dog.sniff(r,Today.Dog.quote(r),other)=="","先走错一次")
+	var n:=Choices.find(r,25,"hound/0")
+	check("上次到了" in n.text and Choices.describe(r,n).energy==2,"保留上次去处")
+	var marker:=preload("res://scripts/core/resume_note.gd").make(r)
+	check("阿黄" in marker.top+marker.bottom,"书签还记得狗")
+	check(Today.Dog.sniff(r,Today.Dog.quote(r),correct)=="" and r.attrs.energy==0,"找到时耗尽精力")
+	n=Choices.find(r,25,"hound/0")
+	check("拿主意" in n.text and Choices.describe(r,n).energy==0,"零精力也能答复")
+	check(Today.Dog.settle(r,Today.Dog.quote(r),"home")=="" and Choices.pinned(r,Today.options(r))==-1,"不会悄悄改记下一回")
+	r.attrs.energy=2.0
+	r.t=24*Post.DAY+Post.DUSK_AT-1
+	check(not Choices.find(r,25,"hound/1").is_empty(),"黄昏前可起步")
+	r.t+=1
+	check(not _has(Today.options(r),"hound"),"黄昏后撤回")
 
 
 func _craft() -> void:

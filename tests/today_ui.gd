@@ -7,6 +7,7 @@ const MODALS := {
 	"witness":"witness_book",
 	"well":"well_turns",
 	"inlay":"apprentice",
+	"hound":"hound",
 	"night":"night_preview","meal":"meals","light":"night_lights","letter":"hundred_days",
 	"atlas":"atlas","goods":"lost_book","patrol":"fog_book","case":"street_cases",
 	"stock":"inventory","agenda":"agenda","story":"mainline","debt":"social_trade"
@@ -23,6 +24,7 @@ func _ready() -> void:
 	await frames(6)
 	await _play()
 	if not failed: await _lesson()
+	if not failed: await _hound()
 	print("[today_ui] %d checks, %d failures" % [checks,int(failed)])
 	if failed:
 		await leave_world()
@@ -67,7 +69,7 @@ func _open(kind: String) -> void:
 	var r := Game.run
 	var before := [r.t,r.home.duplicate(true),r.attrs.duplicate(true),r.hundred_days.duplicate(true)]
 	await click(_button("TodayAction"))
-	if kind in ["well","inlay"]:
+	if kind in ["well","inlay","hound"]:
 		for frame in 720:
 			if main.has_modal(MODALS[kind]): break
 			await get_tree().physics_frame
@@ -75,6 +77,40 @@ func _open(kind: String) -> void:
 	if not check(main.has_modal(MODALS[kind]),"到达 "+kind+" 的窗口，实际 "+str(main._modals.keys())): return
 	await key(KEY_ESCAPE)
 	check(main.modal_count()==0 and r.busy.is_empty() and before==[r.t,r.home,r.attrs,r.hundred_days],"只翻阅不花时辰、材料和精力 "+kind)
+
+
+func _hound() -> void:
+	await _start(13)
+	var r:=Game.run
+	var keys:=["hound/feed","hound/0"]
+	for i in 2:
+		await click(_button("AllToday"))
+		var b:=button_named("day_choices","choice_key",keys[i])
+		if not check(b!=null,"阿黄寻物 "+keys[i]): return
+		b.grab_focus()
+		await frames()
+		await click(b)
+		var line:=labels(main._modals.day_choices)
+		if not check(("炊饼" if i==0 else "每到一处扣 2 精力") in line and "18:00" in line,"喂食、查找要分清"): return
+		await _save("11-feed" if i==0 else "12-dog")
+		await click(main._modals.day_choices.find_child("PinChoice",true,false))
+		if not _fits("hound") or not check(_button("TodayAction").get_meta("today_id")==("feed" if i==0 else "0"),"回到手上的笺"): return
+		await _open("hound")
+		if failed: return
+		var pos: Vector3=main._screen.player.global_position
+		var stand: Vector3=main._screen._spot_info("gate" if i==0 else "hound").stand
+		if not check(Vector2(stand.x-pos.x,stand.z-pos.z).length()<0.75,"按实际进展走到门口或阿黄身边"): return
+		if i==0:
+			if not check(Game.act(Notes.Dog.feed.bind(r,r.pday,"flatbread"))=="","在门前喂狗"): return
+			await frames()
+	var before:=r.duplicate(true)
+	await click(_button("AllToday"))
+	await click(main._modals.day_choices.find_child("OpenChoice",true,false))
+	for tick in 60:
+		if main.has_modal("hound"): break
+		await get_tree().physics_frame
+	if not check(main.has_modal("hound") and r==before,"从一览打开也不自动找一处"): return
+	await key(KEY_ESCAPE)
 
 
 func _lesson() -> void:

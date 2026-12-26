@@ -10,10 +10,11 @@ const Lanes = preload("res://scripts/ui/dialogs/fog_patrol.gd")
 
 static func open(kind: String, id: String) -> void:
 	match kind:
-		"well","inlay":
+		"well","inlay","hound":
 			var screen: Node = preload("res://scripts/ui/ui_kit.gd").host.get("_screen")
 			if screen != null and screen.has_method("perform"):
 				if kind=="well": screen.perform("well","井边分水")
+				elif kind=="hound": screen.perform("gate" if id=="feed" else "hound","门外的黄狗" if id=="feed" else "阿黄")
 				else: screen.perform("desk","师徒补缺")
 		"letter": Dialogs.chronicle()
 		"witness": preload("res://scripts/ui/dialogs/witness_book.gd").open()
