@@ -181,7 +181,7 @@ static func hints(run: Dictionary, main_tag: String) -> Array:
 				if not State.has_facility(run, "cellar"):
 					out.append("地窖能把冷夜的掉温减半，这一世没修。")
 			elif bool(run.get("heat_weak", false)):
-				out.append("一捆柴只够烧半夜，后半夜还是掉了温。")
+				out.append(preload("res://scripts/core/stove.gd").WEAK_NOTE)
 		"starve":
 			var food := Inv.total(home, Inv.GRAINS) + Inv.total(home, Inv.food_ids(home))
 			if food > 0:

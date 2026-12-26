@@ -4,6 +4,9 @@ const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const State = preload("res://scripts/core/state.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
+const WEAK_GAIN := 0.5
+const WEAK_CAP := 70
+const WEAK_NOTE := "一捆柴只够烧半夜的旺火。匀着烧到天亮，回暖减半，体温最多回到 70。"
 
 
 ## 优先用柴。缺的部分让木炭顶上，每筐抵两捆，不把多出的半筐再算作柴。

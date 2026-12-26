@@ -59,7 +59,9 @@ static func _cook(body: VBoxContainer, preferred := "") -> void:
 			block = Post.can_act(run,Post.ACTIONS.cook[2])
 		if block=="":
 			var heat := Post.heat_after_cook(run,cost)
-			if heat!="": h.add_child(_heat_label(heat,rid))
+			if heat!="":
+				h.add_child(_heat_label(heat,rid))
+				if heat=="weak": h.add_child(UI.label("用量 · 回暖减半",14,UI.GOLD))
 		Kit.action(h, "下锅（%d 分钟）" % Post.ACTIONS.cook[1], func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
 		h.get_child(-1).set_meta("cook_recipe",rid)
 		body.add_child(h)
@@ -71,7 +73,7 @@ static func _heat_label(heat: String, rid: String) -> Label:
 	var mark := UI.label(words[heat],16,color)
 	mark.set_meta("stove_heat",rid)
 	mark.mouse_filter = Control.MOUSE_FILTER_PASS
-	mark.tooltip_text = "按下锅后剩下的燃料算 20:00 取暖。先用发电机和柴油，再看木炭、柴。"
+	mark.tooltip_text = Post.Stove.WEAK_NOTE if heat=="weak" else "按下锅后剩下的燃料算 20:00 取暖。先用发电机和柴油，再看木炭、柴。"
 	return mark
 
 

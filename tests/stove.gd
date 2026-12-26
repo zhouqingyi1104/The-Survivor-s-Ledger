@@ -7,9 +7,36 @@ const Stove = Post.Stove
 func _initialize() -> void:
 	_fuel()
 	_after_cooking()
+	_weak_night()
 	_stock()
 	print("[stove] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _weak_night() -> void:
+	var low := kitchen()
+	low.home.erase("charcoal")
+	low.t += 60
+	low.attrs.warmth = 35.0
+	var full := low.duplicate(true)
+	full.home.firewood = 2
+	Post._heat(low)
+	Post._heat(full)
+	check(low.heat_weak and not full.heat_weak and "回暖减半" in str(low.night_lines),"火势和过夜记录一致")
+	for hour in 10:
+		var from_low := float(low.attrs.warmth)
+		var from_full := float(full.attrs.warmth)
+		Post._tick(low,1.0)
+		Post._tick(full,1.0)
+		var half := float(low.attrs.warmth)-from_low
+		var gain := float(full.attrs.warmth)-from_full
+		check(half>0.0 and is_equal_approx(2.0*half,gain),"弱火整夜匀着烧，第 %d 小时回暖减半"%(hour+1))
+		low.t += 60
+		full.t += 60
+	low.t -= 60
+	low.attrs.warmth = 69.9
+	Post._tick(low,1.0)
+	check(is_equal_approx(low.attrs.warmth,70.0),"弱火体温上限 70")
 
 
 func _fuel() -> void:

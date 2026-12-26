@@ -73,7 +73,7 @@ static func _show(pane: VBoxContainer, draft: Dictionary, rid: String) -> void:
 	else:
 		pane.add_child(UI.label("把这几件接着排上",16,UI.GOLD))
 		for option in page.routes:
-			var heat: String = {"none":"夜里没火","weak":"仅够半夜","full":"够烧一夜","":"今晚不用备火"}[option.heat]
+			var heat: String = {"none":"夜里没火","weak":"回暖减半","full":"够烧一夜","":"今晚不用备火"}[option.heat]
 			var b := UI.button("%s　·　共 %d 分"%[option.name,option.minutes],_choose.bind(draft,option))
 			b.set_meta("meal_route",",".join(option.keys))
 			b.tooltip_text = "下锅用%s，全单约余精力 %d。"%[Data.describe_items(option.meal),option.energy]

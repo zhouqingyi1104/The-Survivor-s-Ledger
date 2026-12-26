@@ -140,14 +140,14 @@ static func lines(run: Dictionary) -> Array:
 	if cold > 0:
 		if bool(run.get("heated", false)):
 			if bool(run.get("heat_weak", false)):
-				out.append({"level": NOTE, "text": "今晚只烧了一捆柴，火势较弱。"})
+				out.append({"level": NOTE, "text": "今晚只烧了一捆柴，火势较弱。回暖减半，体温上限 %d。" % Post.Stove.WEAK_CAP})
 		elif Post.day_minute(run) >= Post.HEAT_AT:
 			out.append({"level": WARN, "text": "今晚没有生火，20:00 的取暖时刻已过。"})
 		elif not generator_ready and coal <= 0:
 			if wood <= 0:
 				out.append({"level": WARN, "text": "今夜会冷，屋里没有柴也没有炭，也没有可用的发电机柴油。"})
 			elif wood == 1:
-				out.append({"level": NOTE, "text": "只剩一捆柴，一捆柴只够烧半夜。"})
+				out.append({"level": NOTE, "text": Post.Stove.WEAK_NOTE})
 
 	# 四、断粮断水
 	var food := Inv.total(run.get("home", {}), Inv.GRAINS) + Inv.total(run.get("home", {}), Inv.food_ids(run.get("home", {})))

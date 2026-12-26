@@ -290,8 +290,8 @@ static func _tick(run: Dictionary, hours: float) -> void:
 		var cap := 60.0 if not State.has_facility(run, "cellar") else 75.0
 		if run.heated:
 			if bool(run.get("heat_weak", false)):
-				gain = RATE.warm_up * 0.5   # 一捆柴只烧半夜
-				cap = 70.0
+				gain = RATE.warm_up * Stove.WEAK_GAIN
+				cap = float(Stove.WEAK_CAP)
 			else:
 				cap = 100.0
 		run.attrs.warmth = clampf(float(run.attrs.warmth) + gain * hours, 0.0, cap)
@@ -419,8 +419,9 @@ static func _heat(run: Dictionary) -> void:
 	Inv.take_all(run.home, fuel)
 	run.heated = true
 	run.heat_weak = weak
-	run.night_lines.append("烧了%s取暖。%s" % [Data.describe_items(fuel), "柴少，火到后半夜就弱了。" if weak else ""])
-	State.note(run, "生起火盆，烧了%s。%s" % [Data.describe_items(fuel), "柴不够，只能烧半夜。" if weak else ""])
+	var detail := "匀着烧到天亮，回暖减半，体温上限 %d。" % Stove.WEAK_CAP if weak else ""
+	run.night_lines.append("烧了%s取暖。%s" % [Data.describe_items(fuel),detail])
+	State.note(run, "生起火盆，烧了%s。%s" % [Data.describe_items(fuel),detail])
 
 
 ## 6:00 天亮：结算功过格，等玩家翻页（ack_dawn）再开新的一天。

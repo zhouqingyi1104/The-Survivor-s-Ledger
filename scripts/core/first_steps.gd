@@ -236,7 +236,7 @@ static func yard(run: Dictionary) -> Dictionary:
 		var heat := Plan.firewood_options(run)
 		if not heat.is_empty():
 			var offer: Dictionary = heat.front()
-			var span := "够烧一夜" if offer.full else "只够半夜"
+			var span := "够烧一夜" if offer.full else "仅半夜用量，回暖减半"
 			return _step("agenda","试排今晚的柴","20:00 生火。%s花 %d 分钟，备到 %d 捆，%s。先排好再决定。"%[offer.name,offer.minutes,offer.after,span])
 	if day >= 3 and run.mainline.get("stage", "waiting") != "waiting":
 		return _step("main", "查尸劫来历", "查证、撤离还是留下守院，由你选。带回家的证物才算数。")

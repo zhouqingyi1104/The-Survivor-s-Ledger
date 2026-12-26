@@ -215,8 +215,9 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 		if not options.is_empty():
 			chosen.add_child(UI.para("今晚生火　·　点选试排，不开工",16,UI.GOLD))
 			for choice in options:
-				var label := "%s　%d 分　%s"%[choice.name,choice.minutes,"够一夜" if choice.full else "仅半夜"]
+				var label := "%s　%d 分　%s"%[choice.name,choice.minutes,"够一夜" if choice.full else "半夜量"]
 				var offer := _small(label,_draft_fire.bind(chosen,state,buttons,choice.keys))
+				if not choice.full: offer.tooltip_text = Post.Stove.WEAK_NOTE
 				offer.set_meta("firewood_plan",choice.id)
 				chosen.add_child(offer)
 		else:
@@ -245,7 +246,7 @@ static func _show(chosen: Control, state: Dictionary, buttons: Dictionary, error
 		var before := Plan.stock(Game.run)
 		var after := Plan.stock(plan.trial)
 		if (before.wood!=after.wood or before.coal!=after.coal) and (before.cold or after.cold):
-			var warmth := "够一夜" if not after.cold else ("仅半夜" if after.wood==1 else "不够生火")
+			var warmth := "够一夜" if not after.cold else ("仅半夜用量，回暖减半" if after.wood==1 else "不够生火")
 			var fuel := "柴 %d → %d 捆"%[before.wood,after.wood]
 			if before.coal!=after.coal: fuel += "　炭 %d → %d 筐"%[before.coal,after.coal]
 			chosen.add_child(UI.para(fuel+"　·　"+warmth,16,UI.CINNABAR if after.cold else UI.JADE))

@@ -72,11 +72,11 @@ static func _stove(r: Dictionary, q: Dictionary) -> void:
 			q.facts.append("打算%s。下锅要用%s。" % [route.name,Data.describe_items(payment)])
 			if int(route.cost.get("wood",0))>0: q.facts.append("劈一根木料添三捆柴。")
 			prompt = "按这张单做完，今晚还有多少火？"
-	var labels := {"none":"夜里没火","weak":"只能烧半夜","full":"够烧一整夜"}
+	var labels := {"none":"夜里没火","weak":"一捆烧弱火","full":"够烧一整夜"}
 	q["prompt"] = prompt
 	for key in labels: q.answers.append({"label":labels[key],"right":key==heat})
 	var after := "剩下柴 %d 捆、炭 %d 筐。" % [route.wood,route.coal] if not route.is_empty() else ""
-	q["explain"] = after + "冷夜 20:00 只用一种燃料。能开机就用一份柴油，否则烧一筐炭。没炭才烧柴，两捆一夜，一捆半夜。"
+	q["explain"] = after + "冷夜 20:00 只用一种燃料。能开机就用一份柴油，否则烧一筐炭。没炭才烧柴，两捆一夜，只有一捆就匀着烧，回暖减半。"
 	_go(q,"agenda","带去差事单" if not q.keys.is_empty() else "翻差事单")
 
 
