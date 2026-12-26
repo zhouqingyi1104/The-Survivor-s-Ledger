@@ -113,57 +113,11 @@ static func _drying(body: VBoxContainer) -> void:
 # ---------- 菜畦 ----------
 
 static func garden() -> void:
-	UI.open_modal("garden", "菜畦", _garden, true, 820)
-
-
-static func _garden(body: VBoxContainer) -> void:
-	var run: Dictionary = Game.run
-	var crops: Dictionary = Data.table("crops")
-	var water := Inv.count(run.home, "water")
-	var hint := "下种随手就行。一天之内浇过水的作物才长。浇水先取一瓢，成熟作物一起收，没水时也能只收成。"
-	if State.sky_today(run) == "rain":
-		hint = "晨雨浇透了露天的菜地，韭菜、白菜和萝卜每畦多收一份。屋里的花盆还得亲手浇。"
-	body.add_child(UI.para(hint + "家中清水 %d 瓢。" % water, 16))
-	for k in run.plots.size():
-		var plot: Dictionary = run.plots[k]
-		if not Post.plot_on_floor(run, plot):
-			continue
-		var h := UI.hbox(10)
-		var plot_name := "第 %d 畦" % (k + 1)
-		if plot.has("pot"):
-			var pot := Home.find(run, int(plot.pot))
-			plot_name = "花盆 #%d" % int(plot.pot)
-			if not pot.is_empty():
-				plot_name += "（%.1f, %.1f）" % [float(pot.x), float(pot.z)]
-		h.add_child(UI.label(plot_name, 18, UI.INK_SOFT))
-		if plot.crop == "":
-			h.add_child(UI.label("空着", 18, UI.INK_FAINT))
-			h.add_child(UI.spacer())
-			for cid in crops:
-				var n := Inv.count(run.home, crops[cid].seed)
-				if n > 0:
-					h.add_child(UI.button("种%s（%d）" % [crops[cid].name, n], func(): Kit.act(func(): return Post.plant(Game.run, k, cid))))
-		else:
-			var c: Dictionary = crops[plot.crop]
-			h.add_child(UI.label(c.name, 18))
-			h.add_child(UI.bar(minf(float(plot.days), float(c.days)), float(c.days), UI.JADE, 160))
-			var ripe := Post.crop_ripe(plot)
-			h.add_child(UI.label("可收" if ripe else "%.1f / %d 日" % [float(plot.days), int(c.days)], 16, UI.JADE if ripe else UI.INK_SOFT))
-			var dry := Post.plot_dry(run, plot)
-			var wet := "雨已浇" if Post.Garden.in_rain(run, plot) else "已浇水"
-			h.add_child(UI.tag("缺水" if dry else wet, UI.CINNABAR if dry else UI.DAI))
-		body.add_child(h)
-	body.add_child(UI.sep())
-	var block := Post.garden_block(run)
-	if block != "": body.add_child(UI.para(block, 16, UI.CINNABAR))
-	body.add_child(UI.seal_button(garden_caption(run), func(): Kit.start("garden", func(): return Post.act_garden(Game.run)), block != "", block))
+	preload("res://scripts/ui/dialogs/garden_sheet.gd").open()
 
 
 static func garden_caption(run: Dictionary) -> String:
-	var act := "浇水收成" if Inv.count(run.home, "water") > 0 else "只收成熟作物"
-	if Post.Garden.rain_enough(run): act = "雨中收菜 · 免水"
-	elif Post.helped_garden(run): act = "井班已浇 · 只收菜"
-	return "%s（%d 分钟 · 精力 %d）" % [act, Post.ACTIONS.garden[1], Post.ACTIONS.garden[2]]
+	return preload("res://scripts/ui/dialogs/garden_sheet.gd").caption(run)
 
 
 # ---------- 营造 ----------

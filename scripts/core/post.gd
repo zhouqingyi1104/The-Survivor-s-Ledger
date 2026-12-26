@@ -22,6 +22,7 @@ const SiteJourney = preload("res://scripts/core/site_journey.gd")
 const NightFight = preload("res://scripts/core/night_fight.gd")
 const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
+const Harvest = preload("res://scripts/core/harvest.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
@@ -1460,13 +1461,16 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			State.add_xp(run, "cook", 3 + (3 if first else 0))
 			State.note(run, "%s出锅，得 %d 份。" % [Data.item_name(dish), n])
 		"garden":
+			if data.has("early"):
+				Harvest.pick(run,data)
+				return
 			if Floors.current(run) == str(data.get("floor", "courtyard")):
 				# 旧存档在完工时取水；新开工的这一瓢已从存货中取出。
 				var watered: bool = data.get("watered", false)
 				if not data.has("watered") and Inv.count(run.home, "water") > 0:
 					Inv.add(run.home, "water", -1)
 					watered = true
-				_tend_garden(run, str(data.get("floor", "courtyard")), watered)
+				Harvest.tend(run, str(data.get("floor", "courtyard")), watered)
 		"build":
 			var d: Dictionary = Data.table("devices").devices[data.device]
 			var dur := int(d.dur) + (1 if State.prof_level(run, "build") >= 2 else 0)
@@ -1706,7 +1710,7 @@ static func plant(run: Dictionary, plot_idx: int, crop_id: String) -> String:
 
 
 static func crop_ripe(plot: Dictionary) -> bool:
-	return plot.crop != "" and Garden.minutes_left(plot)==0
+	return Harvest.ripe(plot)
 
 
 static func plot_dry(run: Dictionary, plot: Dictionary) -> bool:
@@ -1737,48 +1741,36 @@ static func garden_block(run: Dictionary) -> String:
 	return "没有成熟作物，家里也没有清水。先去井边打水。"
 
 
-static func act_garden(run: Dictionary) -> String:
+static func garden_water(run: Dictionary) -> bool:
+	return not Garden.rain_enough(run) and not helped_garden(run) and Inv.count(run.home,"water")>0
+
+
+static func act_garden(run: Dictionary, keep_water := false) -> String:
 	var err := garden_block(run)
 	if err != "": return err
-	var watered := not Garden.rain_enough(run) and not helped_garden(run) and Inv.count(run.home, "water") > 0
-	if watered: Inv.add(run.home, "water", -1)
-	_start(run, "garden", {"floor": Floors.current(run), "watered": watered})
+	if keep_water and not run.plots.any(func(plot): return plot_on_floor(run,plot) and crop_ripe(plot)):
+		return "这一层还没有成熟的作物。"
+	var watered := not keep_water and garden_water(run)
+	if watered: Inv.add(run.home,"water",-1)
+	_start(run,"garden",{"floor":Floors.current(run),"watered":watered})
 	return ""
 
 
-static func _tend_garden(run: Dictionary, floor_id: String, watered: bool) -> void:
-	var harvest := {}
-	var extra := 0
-	for plot in run.plots:
-		if not plot_on_floor(run, plot, floor_id) or not crop_ripe(plot):
-			continue
-		var c: Dictionary = Data.table("crops")[plot.crop]
-		var n := Rng.i(run, int(c["yield"][0]), int(c["yield"][1]))
-		n += State.prof_level(run, "farm") / 2
-		if State.has_talent(run, "shennong"):
-			n += 1
-		if c.item in Kitchen.Table.GROUPS.veg and Garden.in_rain(run, plot):
-			n += 1
-			extra += 1
-		Inv.add(run.home, c.item, n)
-		harvest[c.item] = int(harvest.get(c.item, 0)) + n
-		State.add_xp(run, "farm", 2)
-		plot.days = 0.0
-		if not c.get("regrow", false):
-			plot.crop = ""
-	if watered:
-		for plot in run.plots:
-			if plot_on_floor(run, plot, floor_id):
-				plot.watered_t = run.t
-	State.add_xp(run, "farm", 3)
-	var text := "打理完菜畦"
-	if not harvest.is_empty():
-		text += "，收了%s" % Data.describe_items(harvest)
-		if extra > 0: text += "（雨水足，多收了 %d 份菜）" % extra
-	if not watered and harvest.is_empty():
-		text += "，没有水浇，也没有成熟作物"
-	text += "。"
-	State.note(run, text)
+static func early_block(run: Dictionary, choice: Dictionary) -> String:
+	var block := can_act(run,Harvest.ENERGY)
+	if block!="": return block
+	if not run.fight.is_empty() or in_night(run): return "先守完这一轮。"
+	if day_minute(run)+Harvest.MINUTES>DUSK_AT: return "趁亮早摘，得在 18:00 前摘完。"
+	if not choice.get("plot") is int or Harvest.offer(run,choice.plot)!=choice:
+		return "长势变了，回菜畦重新看看。"
+	return ""
+
+
+static func pick_early(run: Dictionary, choice: Dictionary) -> String:
+	var block := early_block(run,choice)
+	if block!="": return block
+	Harvest.begin(run,choice)
+	return ""
 
 
 static func device_block(run: Dictionary, device_id: String, night_action := false) -> String:

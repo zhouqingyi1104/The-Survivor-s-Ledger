@@ -381,6 +381,24 @@
       "success_regex": "(?m)^\\[morning_calls\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "harvest",
+      "entry": "tests/harvest.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 160,
+      "success_regex": "(?m)^\\[harvest\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "harvest_ui",
+      "entry": "tests/harvest_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 330,
+      "success_regex": "(?m)^\\[harvest_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "garden_rain",
       "entry": "tests/garden_rain.gd",
       "kind": "script",

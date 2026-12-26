@@ -147,7 +147,7 @@ func _snapshots() -> void:
 	old.version = 39
 	old.meal_schedule = {"dishes":["congee"],"keep":1,"drink":true,"water":6}
 	var r := reload_save(old)
-	check(r.version==40 and Orders.available(r).size()==4 and Orders.book(r).is_empty() and r.home==old.home and r.meal_schedule==old.meal_schedule,"旧招牌能接头单，不代领，不改饭单")
+	check(r.version==preload("res://tests/support/save_contract.gd").CURRENT and Orders.available(r).size()==4 and Orders.book(r).is_empty() and r.home==old.home and r.meal_schedule==old.meal_schedule,"旧招牌能接头单，不代领，不改饭单")
 	_take(r,"market","grocery")
 	set_day(r,97)
 	_take(r,"smithy")

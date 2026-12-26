@@ -1,6 +1,6 @@
 extends RefCounted
 ## 独立于写档代码的确切目标版本，防止实现与测试一同误退。旧档的输入版本各由用例固定。
-const CURRENT := 40
+const CURRENT := 41
 
 
 static func upgraded(run: Dictionary) -> bool:
