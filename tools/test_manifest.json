@@ -1173,6 +1173,15 @@
       "success_regex": "(?m)^\\[hundred_days_journey\\] 百日实走 100 日，失败 0 处\\r?$"
     },
     {
+      "id": "letter_terms_ui",
+      "entry": "tests/letter_terms_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[letter_terms_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "chronicle_window",
       "entry": "tests/chronicle_window.tscn",
       "kind": "scene",

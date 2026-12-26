@@ -61,6 +61,27 @@ static func reply_block(run: Dictionary, option: Dictionary) -> String:
 	return ""
 
 
+## 回信前只算眼下要交回、领回的几样东西。新差事另列，不能把明日的工钱先算入库。
+static func reply_terms(run: Dictionary, event: Dictionary, option: Dictionary) -> Dictionary:
+	var reason := reply_block(run,option)
+	var before := {}
+	var missing := {}
+	for id in option.cost.keys() + option.gain.keys():
+		before[id] = Inv.count(run.home,id)
+		var gap := int(option.cost.get(id,0)) - int(before[id])
+		if gap>0: missing[id] = gap
+	var after := {}
+	if reason=="":
+		for id in before:
+			after[id] = before[id] - int(option.cost.get(id,0)) + int(option.gain.get(id,0))
+	var shift := ""
+	for id in SHIFTS:
+		if event.id==SHIFTS[id].event and option.id==SHIFTS[id].choice:
+			shift = id
+			break
+	return {"reason":reason,"missing":missing,"before":before,"after":after,"shift":shift}
+
+
 static func decide(run: Dictionary, event_id: String, choice_id: String) -> String:
 	var event := current_event(run)
 	if event.is_empty() or str(event.id) != event_id:
@@ -86,18 +107,19 @@ static func journal(run: Dictionary) -> Array:
 	for event in Data.table("hundred_days").events:
 		var choice := option_for(event, str(choices.get(event.id, "")))
 		if not choice.is_empty():
-			pages.append({"day": event.day, "title": event.title, "person": event.person,
+			pages.append({"id": event.id, "day": event.day, "title": event.title, "person": event.person,
 				"label": choice.label, "result": choice.result, "echo": echo(run, event)})
 	return pages
 
 
 ## 入份的人可以在白天再来当值。材料开工时交，收成只在完工时入库。
+const SHIFT_ENERGY := 5
 const SHIFTS := {
-	"well": {"event": "well_bucket", "choice": "winch", "label": "同桂娘轮值打水",
+	"well": {"event": "well_bucket", "choice": "winch", "label": "同桂娘轮值打水", "name": "井班",
 		"minutes": 40, "cost": {}, "gain": {"water": 3}},
-	"dock": {"event": "return_cargo", "choice": "berth", "label": "随货船换粮",
+	"dock": {"event": "return_cargo", "choice": "berth", "label": "随货船换粮", "name": "换粮",
 		"minutes": 90, "cost": {"firewood": 2}, "gain": {"rice": 1, "salt": 1}},
-	"kiln": {"event": "charcoal_mouth", "choice": "bank", "label": "同孟九合窑烧炭",
+	"kiln": {"event": "charcoal_mouth", "choice": "bank", "label": "同孟九合窑烧炭", "name": "合窑",
 		"minutes": 100, "cost": {"firewood": 2}, "gain": {"charcoal": 2}},
 }
 
@@ -129,7 +151,7 @@ static func begin_shift(run: Dictionary, id: String) -> void:
 		run.hundred_days.shifts = {}
 	run.hundred_days.shifts[id] = int(run.pday)
 	Inv.take_all(run.home, job.cost)
-	State.add_attr(run, "energy", -5)
+	State.add_attr(run, "energy", -SHIFT_ENERGY)
 	run.busy = {"kind": "street_shift", "label": job.label, "start": run.t,
 		"end": int(run.t) + int(job.minutes), "data": {"id": id}}
 	State.note(run, "出门当值：%s。" % job.label)

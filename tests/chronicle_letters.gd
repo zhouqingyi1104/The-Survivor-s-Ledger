@@ -50,8 +50,43 @@ func _init() -> void:
 	for job in Story.SHIFTS.values():
 		check(job.choice in seen.get(job.event, []), "差事无法解锁")
 	_test_household()
+	_check_choices(book.events)
 	print("[chronicle_letters] %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _check_choices(events: Array) -> void:
+	var run := State.new_run("scholar",State.new_meta(),20261226,"normal",[],[],[],true)
+	Pre.start_disaster(run)
+	var shifts := {}
+	for event in events:
+		run.pday = event.day
+		run.t = (event.day-1)*Post.DAY
+		for option in event.options:
+			var branch := run.duplicate(true)
+			branch.home = {"water":11,"rice":17}
+			Inv.add_all(branch.home,option.cost)
+			var original := branch.duplicate(true)
+			var terms := Story.reply_terms(branch,event,option)
+			check(branch==original and terms.reason=="" and terms.missing.is_empty(),"试算不改变这一世 "+option.id)
+			var id := str(terms.shift)
+			if id!="":
+				shifts[id] = event.id
+				check(not Story.unlocked(branch,id),"未回信不能当班 "+id)
+			check(Story.decide(branch,event.id,option.id)=="","实回信 "+option.id)
+			for item in option.cost.keys()+option.gain.keys():
+				check(terms.before[item]==Inv.count(original.home,item) and terms.after[item]==Inv.count(branch.home,item),"显示实存，不把未来当值算进去 "+item)
+			if id!="": check(Story.unlocked(branch,id),"可以当班 "+id)
+			if not option.cost.is_empty():
+				original.home = {}
+				var low := Story.reply_terms(original,event,option)
+				check(low.reason!="" and low.missing==option.cost and low.after.is_empty(),"缺物时不算到账 "+option.id)
+				check(Story.decide(original,event.id,option.id)==low.reason and original.home.is_empty(),"回信按交付时存货重新检查")
+		run.hundred_days.choices[event.id] = event.options.back().id
+	check(shifts=={"well":"well_bucket","dock":"return_cargo","kiln":"charcoal_mouth"},"三处长期差事只跟相应答复")
+	var due: Dictionary = events.filter(func(e): return e.id=="closed_toll").front()
+	run.home = {"flatbread":1}
+	check(Story.reply_terms(run,due,due.options[1]).missing=={"flatbread":1},"两张饼欠一张")
 
 
 func _test_household() -> void:

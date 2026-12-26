@@ -973,7 +973,7 @@ static func ensure_agenda(run: Dictionary) -> void:
 
 
 static func street_shift_block(run: Dictionary, id: String) -> String:
-	var blocked_reason := can_act(run, 5)
+	var blocked_reason := can_act(run, ChronicleStory.SHIFT_ENERGY)
 	if blocked_reason != "": return blocked_reason
 	if in_night(run) or not run.get("fight", {}).is_empty(): return "先守住眼前这一轮。"
 	return ChronicleStory.shift_block(run, id)
