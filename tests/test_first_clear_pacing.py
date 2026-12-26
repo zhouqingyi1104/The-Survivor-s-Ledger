@@ -20,6 +20,40 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_cargo_choices(self):
+        rows = []
+        for mode in ("skip", "hold", "manual", "order"):
+            run = sample()
+            planned = [] if mode == "skip" else [(48, 3, 14), (64, 2, 18), (80, 2, 15), (94, 3, 11), (100, 2, 16)]
+            receipts = []
+            for day, round_no, extra in planned:
+                kept = day != 64 or mode == "order"
+                action = "shift" if mode == "order" and day == 64 else ""
+                receipts.append(dict(day=day, round=round_no, extra=extra, kept=kept, action=action,
+                                     missed=int(not kept), hit=2, entered=0))
+            run.update(cargo_plan=mode, cargo_receipts=receipts)
+            run["total"].update(lit=11, cargo_trips=len(planned), cargo_orders=int(mode == "order"))
+            for act, waves, lamps in zip(run["acts"], [7, 2, 3, 3, 3], [0, 2, 3, 3, 3]):
+                group = [r for r in receipts if act["through"] - 20 < r["day"] <= act["through"]]
+                act.update(waves=waves, lit=lamps, cargo_trips=len(group), cargo_orders=sum(bool(r["action"]) for r in group))
+            rows.append(run)
+        lines = [log(row).split("[first_clear_pacing]")[0] for row in rows]
+        marker = "[cargo_journey] 100 checks, 0 failures"
+        text = "".join(lines) + marker
+        self.assertEqual(parse(text), rows)
+        self.assertEqual([estimate(r, {})["contributions_minutes"]["cargo_trips"] for r in rows], [0, 2.33, 2.33, 2.33])
+        self.assertEqual([estimate(r, {})["contributions_minutes"]["cargo_orders"] for r in rows], [0, 0, 0, .2])
+        for bad in (log(rows[1]), lines[0] + text, "".join(lines[1:]) + marker, text.replace("5001", "5002", 1),
+                    text.replace('"cargo_plan": "skip", ', ''), text.replace('"cargo_plan": "order"', '"cargo_plan": "other"'),
+                    text.replace('"day": 64', '"day": 65'), text.replace('"day": 100', '"day": 80'),
+                    text.replace('"round": 3', '"round": 2'), text.replace('"extra": 14', '"extra": 140'),
+                    text.replace('"hit": 2', '"hit": 0'), text.replace('"kept": false', '"kept": true'),
+                    text.replace('"kept": true', '"kept": 1'), text.replace('"lit": 3', '"lit": 0'),
+                    text.replace('"cargo_trips": 5', '"cargo_trips": 6'), text.replace('"shift"', '"lure2"'),
+                    text.replace('"cargo_orders": 1', '"cargo_orders": 0'), text.replace('"action": ""', '"action": "shift"')):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
     def test_spillway_and_refill(self):
         rows = []
         for below in (0, 12):

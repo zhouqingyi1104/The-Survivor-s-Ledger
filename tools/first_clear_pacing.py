@@ -41,6 +41,8 @@ SECONDS = {
     "spillway_plans": 25,
     # 比对四种用料、读口信与回执、做选择。合做只算一张，归市后话另记字数。
     "first_orders": 36,
+    # 二更读两户口信、比较风险和确认托付按 28 秒算。只计额外发出的调令，三轮演出在 waves 中。
+    "cargo_trips": 28, "cargo_orders": 12,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -49,10 +51,11 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
 ORDERS = {"skip": "不接头单", "single": "单铺各办", "pair": "两家搭伙"}
+CARGO = {"skip": "只接人", "hold": "捎货稳守", "manual": "亲守护车", "order": "亲守并发令护车"}
 MEALS = {"congee", "millet_cake", "flatbread", "veg_soup", "egg_soup", "rice_cake", "fried_rice",
          "smoked_rat", "water"}
 
@@ -199,6 +202,41 @@ def _order_counts(trace: dict) -> None:
             raise ValueError("头单数量超出当幕已开铺面或账目不符")
 
 
+def _cargo_counts(trace: dict) -> None:
+    total = trace["total"]
+    if "cargo_plan" not in trace:
+        if "cargo_receipts" in trace or total.get("cargo_trips", 0) or total.get("cargo_orders", 0):
+            raise ValueError("缺少护车走法")
+        return
+    plan, receipts = trace["cargo_plan"], trace.get("cargo_receipts")
+    if not isinstance(plan, str) or plan not in CARGO or not isinstance(receipts, list) or trace.get("route", "hold") != "hold":
+        raise ValueError("护车走法或回执错误")
+    # 和脚本预先约好的轮次、追兵数对照。没余粮或柴可以不接灯，不替空缺的夜晚计时。
+    schedule = {33: (3, 8), 48: (3, 14), 64: (2, 18), 80: (2, 15), 94: (3, 11), 100: (2, 16)}
+    if plan == "skip" and receipts:
+        raise ValueError("只接人不能捎回货物")
+    if plan != "skip" and not 5 <= len(receipts) <= len(schedule):
+        raise ValueError("护车对照路线须交付五到六次回执")
+    last = 0
+    for rec in receipts:
+        if not isinstance(rec, dict) or any(type(rec.get(k)) is not int or rec[k] < 0
+                                            for k in ("day", "round", "extra", "missed", "hit", "entered")):
+            raise ValueError("护车回执缺项或计数错误")
+        if rec["day"] <= last or schedule.get(rec["day"]) != (rec["round"], rec["extra"]):
+            raise ValueError("护车日期、轮次或追兵不符")
+        last = rec["day"]
+        if (rec.get("kept") is not (rec["missed"] == 0) or rec["missed"] > rec["hit"] + rec["entered"]
+                or rec.get("action") not in (("", "lure", "shift") if plan == "order" else ("",))):
+            raise ValueError("护车结果或调令无法与战报对账")
+    if receipts and last != 100:
+        raise ValueError("护车对照路线未走到第百夜")
+    for i, act in enumerate(trace["acts"]):
+        group = [rec for rec in receipts if (rec["day"] - 1) // 20 == i]
+        if (len(group) > min(act.get("lit", 0), act.get("waves", 0)) or len(group) != act.get("cargo_trips", 0)
+                or sum(bool(rec["action"]) for rec in group) != act.get("cargo_orders", 0)):
+            raise ValueError("接灯、护车或调令计数与当幕不符")
+
+
 def validate(trace: dict) -> None:
     route = trace.get("route", "hold")
     sailing = route == "escape"
@@ -225,6 +263,7 @@ def validate(trace: dict) -> None:
     _meal_counts(trace)
     _order_counts(trace)
     _spillway_counts(trace)
+    _cargo_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -345,6 +384,7 @@ def parse(text: str) -> list[dict]:
                 ("wish_journey", "planned_wishes", [False, True]),
                 ("well_journey", "well_plan", sorted(WELL)),
                 ("orders_journey", "order_style", sorted(ORDERS)),
+                ("cargo_journey", "cargo_plan", sorted(CARGO)),
                 ("spillway_journey", "spillway", [(0, False), (0, True), (12, False), (12, True)]),
                 ("meal_journey", "meal_plan", [(False, False), (False, True), (True, False), (True, True)]),
             ):
@@ -402,6 +442,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "well_nights": trace.get("well_nights", 0),
         "meal_plan": trace.get("meal_plan"), "later_meals": trace.get("later_meals"),
         "order_style": trace.get("order_style"), "order_receipts": trace.get("order_receipts", []),
+        "cargo_plan": trace.get("cargo_plan"), "cargo_receipts": trace.get("cargo_receipts", []),
         "spillway": trace.get("spillway"), "refill_below": trace.get("refill_below"),
         "irrigations": trace["total"].get("irrigations", 0),
         "water_jobs": trace["total"].get("pump", 0) + trace["total"].get("haul", 0) if "spillway" in trace else None,
@@ -418,7 +459,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="本轮首通、分支、心愿、井班、饭单或头单的完整百日实走日志")
+    parser.add_argument("log", type=Path, help="首通、分支、心愿、井班、饭单、头单、溢水槽或护车的完整百日实走日志")
     parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
     parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
     parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
@@ -448,6 +489,12 @@ def main() -> int:
             mode += f" · {style} · {rule} · 手动 {r['manual_uses']} 份 · 自动 {r['auto_tables']} 顿 {r['auto_uses']} 份"
         if r["order_style"] is not None:
             mode += f" · {ORDERS[r['order_style']]} · {len(r['order_receipts'])} 单"
+        if r["cargo_plan"] is not None:
+            trips = r["cargo_receipts"]
+            mode += f" · {CARGO[r['cargo_plan']]}"
+            if trips:
+                mode += f" · 护住 {sum(x['kept'] for x in trips)}/{len(trips)} 趟"
+                mode += f" · 托货当夜共挨撞 {sum(x['hit'] for x in trips)} 次 · 进院 {sum(x['entered'] for x in trips)} 只"
         if r["spillway"] is not None:
             habit = "不足十二瓢才补" if r["refill_below"] else "每日补水"
             pipe = f"引水 {r['irrigations']} 早" if r["spillway"] else "不接槽"
