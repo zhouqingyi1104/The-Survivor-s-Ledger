@@ -17,6 +17,9 @@ func _ready() -> void:
 	Game.run.door.cur = 96
 	Game.run.wall.cur = 120
 	Game.run.guard_spot = "gate"
+	Game.run.home.glutinous = 1
+	Game.run.home.dog_blood = 1
+	Game.run.home.caltrops = 1
 	Game.go("post")
 	await frames(12)
 	if await _open_table():
@@ -81,10 +84,17 @@ func _dispatch() -> void:
 	Dialogs.night_panel()
 	await frames()
 	if not check(main._modals.night.find_child("OpenWatchOrder",true,false).disabled and Orders.label(pv.order) in labels(main._modals.night),"重看不能再下令"): return
+	for action in ["repair_gate","charm_gate","repair_window","charm_window","repair_wall","charm_wall","build_rice_scatter","build_blood_sill","build_caltrop_field"]:
+		var b := button_named("night","round_action",action)
+		if not check(b!=null and b.disabled and "忙过" in b.tooltip_text and get_viewport().get_visible_rect().encloses(b.get_global_rect()),"出手后禁用并说明 "+action): return
+	check(_find_button(main._modals.night,"开门迎敌")!=null,"开关院门仍由玩家决定")
 	await _save("watch-02-wait")
 	await click(_find_button(main._modals.night,"等下一轮"))
 	if not await _next_watch(): return
 	if not check(r.night.reports[1].enter==pv.after.enter and main.has_modal("night") and not r.night.acted,"实战后重新给一次机会"): return
+	for action in ["repair_gate","charm_gate","repair_window","build_rice_scatter"]:
+		var b := button_named("night","round_action",action)
+		if not check(b!=null and not b.disabled,"下一轮恢复 "+action): return
 	await click(main._modals.night.find_child("OpenWatchOrder",true,false))
 	await _select_pick("target_wall")
 	var second := Orders.quote(r,"shift","gate","wall",0)

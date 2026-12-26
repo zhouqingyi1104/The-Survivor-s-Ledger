@@ -101,8 +101,8 @@ static func _night_panel(body: VBoxContainer) -> void:
 	var pv := Defense.preview_round(run, wave, idx)
 	var intro := UI.hbox(8)
 	body.add_child(intro)
-	var can_act := Post.night_block(run,0)==""
-	var action_note := "只够做一件事。" if can_act else "这一轮已出手。"
+	var block := Post.night_block(run,0)
+	var action_note := "只够做一件事。" if block=="" else block
 	if night.has("order"): action_note = Orders.label(night.order)+"。"
 	intro.add_child(UI.expand(UI.para("第 %d / %d 轮。这一轮要来 %d 只。离下一轮还有 %d 分钟。%s" % [
 		idx + 1, int(night.rounds), int(pv.surfaces.gate.count) + int(pv.surfaces.window.count) + int(pv.surfaces.wall.count),
@@ -141,24 +141,29 @@ static func _night_panel(body: VBoxContainer) -> void:
 		var reading := "来 %d 撞 %d 进 %d" % [s.count,s.hit,s.enter]
 		if sid=="gate" and door_open: reading = "门口迎敌 %d" % s.count
 		h.add_child(UI.fixed_width(UI.label(reading,15,UI.CINNABAR if int(s.enter)>0 else UI.INK_SOFT),126))
-		if bool(s.broken):
-			h.add_child(UI.label("已破",15,UI.CINNABAR))
-			h.add_child(UI.button("抢修",func(): _night_do(func(): return Post.night_mend(Game.run,sid),Defense.mend_block(run,sid))))
-		else:
-			h.add_child(UI.button("修缮", func(): _night_do(func(): return Post.night_mend(Game.run, sid), Defense.mend_block(run, sid))))
-			h.add_child(UI.button("贴符", func(): _charm_menu(sid)))
+		var mend := Post.night_block(run,4)
+		if mend=="": mend = Defense.mend_block(run,sid)
+		if s.broken: h.add_child(UI.label("已破",15,UI.CINNABAR))
+		var repair := UI.button("抢修" if s.broken else "修缮",
+			func(): _night_do(func(): return Post.night_mend(Game.run,sid),mend),mend!="",mend)
+		repair.set_meta("round_action","repair_"+sid)
+		h.add_child(repair)
+		if not s.broken:
+			var charm := UI.button("贴符",func(): _charm_menu(sid),block!="",block)
+			charm.set_meta("round_action","charm_"+sid)
+			h.add_child(charm)
 			if sid == "gate":
 				h.add_child(UI.button("关门" if bool(run.door_open) else "开门迎敌",
 					func(): _night_do(func(): return Post.toggle_gate(Game.run), "")))
 		body.add_child(h)
 	body.add_child(UI.sep())
 	var foot := UI.hbox(10)
-	var block := Post.night_block(run, 0)
 	if block != "":
 		foot.add_child(UI.label(block, 15, UI.CINNABAR))
 	# 布守具：只列还做得起的
 	var devices: Dictionary = Data.table("devices").devices
 	var targeted_rows := UI.vbox(4)
+	var ordinary := UI.grid(3,8,4)
 	for did in devices:
 		if str(devices[did].get("bonus_mod", "")) != "":
 			var d: Dictionary = devices[did]
@@ -173,18 +178,23 @@ static func _night_panel(body: VBoxContainer) -> void:
 			line.add_child(button)
 			targeted_rows.add_child(line)
 			continue
-		if Post.device_block(run, did) != "":
+		if Post.device_block(run,did,true)!="":
 			continue
 		if String(devices[did].get("surface", "*")) == "*":
 			continue
-		foot.add_child(UI.button("布 %s → %s" % [devices[did].name, Defense.surface_name(str(devices[did].surface))],
-			func(): _night_do(func(): return Post.night_build(Game.run, did), "")))
+		var place_block := Post.night_block(run,6)
+		var place := UI.button("布 %s → %s" % [devices[did].name, Defense.surface_name(str(devices[did].surface))],
+			func(): _night_do(func(): return Post.night_build(Game.run,did),place_block),place_block!="",place_block)
+		place.set_meta("round_action","build_"+did)
+		ordinary.add_child(place)
 	if targeted_rows.get_child_count() > 0:
 		var note := UI.para("现做的只管 2 夜。", 14, UI.INK_SOFT)
 		note.tooltip_text = "夜里现做的守具只管今夜与明夜，营造等级不加夜数；做到一半被打断，料退回，精力不退。"
 		note.mouse_filter = Control.MOUSE_FILTER_PASS
 		body.add_child(note)
 		body.add_child(targeted_rows)
+	if ordinary.get_child_count()>0: body.add_child(ordinary)
+	else: ordinary.free()
 	foot.add_child(UI.spacer())
 	foot.add_child(UI.button("等下一轮", func(): UI.close_modal("night")))
 	body.add_child(foot)
