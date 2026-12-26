@@ -9,6 +9,7 @@ extends RefCounted
 
 const Data = preload("res://scripts/core/data.gd")
 const Routes = preload("res://scripts/core/night_routes.gd")
+const Impact = preload("res://scripts/core/night_impact.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
 const Inv = preload("res://scripts/core/inv.gd")
@@ -296,7 +297,7 @@ static func surface_power(run: Dictionary, sid: String, wave := {}) -> Dictionar
 	var self_power := 0.0
 	if str(run.get("guard_spot", "")) == sid:
 		self_power = State.fight(run) * (0.5 + State.attr(run, "energy") / 200.0)
-		lines.append(["亲守", snappedf(self_power, 0.1)])
+		lines.append(["亲守", _display_power(self_power)])
 	var total := devices + extra + self_power
 	# 手脚冻僵：体温低于 15 时握不稳刀
 	if State.attr(run, "warmth") < 15:
@@ -314,6 +315,11 @@ static func surface_power(run: Dictionary, sid: String, wave := {}) -> Dictionar
 		total *= unlit
 		lines.append(["月黑无灯 ×%.2f" % unlit, 0])
 	return {"total": total, "lines": lines}
+
+
+## 只用于显示和存档。用十进制一位数除回去，JSON 往返后仍是同一个数值。实际拦截始终用未取整的守力。
+static func _display_power(value: float) -> float:
+	return roundf(value*10.0)/10.0
 
 
 ## 全场（三面加起来）的守力，给 HUD 一个总览。
@@ -355,7 +361,7 @@ static func preview_night(run: Dictionary, wave: Dictionary) -> Dictionary:
 	for sid in SURFACES:
 		var part := part_of(trial, sid)
 		out[sid] = {"name": surface_name(sid), "count": 0,
-			"power": snappedf(float(surface_power(trial, sid, wave).total), 0.1),
+			"power": _display_power(float(surface_power(trial, sid, wave).total)),
 			"cur": int(part.cur), "max": int(part.max), "broken": int(part.cur) <= 0,
 			"bonus": 0.0, "left": 0, "enter": 0, "after": int(part.cur)}
 	var start_idx := clampi(int(trial.night.get("round", 0)), 0, rounds())
@@ -412,36 +418,34 @@ static func preview_round(run: Dictionary, wave: Dictionary, idx: int, extra := 
 		n = maxi(0, n)
 		var p := float(surface_power(run, sid, wave).total)
 		var part := part_of(run, sid)
-		var broken: bool = int(part.cur) <= 0
-		var open_gate: bool = sid == "gate" and bool(run.get("door_open", false))
-		var applies: bool = n > 0 and not broken and not open_gate
-		var killed := mini(n, int(floor(p / cost))) if applies else 0
-		var left := n - killed
-		var dmg := left * leak if not broken and not open_gate else 0
-		var enter := n if broken and not open_gate else 0
-		var after := maxi(0, int(part.cur) - dmg)
-		if applies and after <= 0:
-			enter = int(ceil(left * 0.5))
-		elif applies and after < int(part.max) * 0.25:
-			enter = int(ceil(left * 0.25))
-		out.surfaces[sid] = {
-			"name": surface_name(sid), "count": n, "power": snappedf(p, 0.1),
-			"killed": killed, "left": left, "dmg": dmg, "after": after,
-			"hit": left if applies else 0, "loss": int(part.cur) - after,
-			"enter": enter, "broken": broken, "bonus": device_bonus(run, sid, wave) if applies else 0.0,
-		}
-		if applies: out.hit += left
+		var open_gate: bool = sid=="gate" and bool(run.get("door_open",false))
+		var side := Impact.face(n,floori(p/cost),int(part.cur),int(part.max),leak,open_gate)
+		side["name"] = surface_name(sid)
+		side["power"] = _display_power(p)
+		side["bonus"] = device_bonus(run,sid,wave) if n>0 and not side.broken and not open_gate else 0.0
+		out.surfaces[sid] = side
+		out.hit += int(side.hit)
 		if open_gate: out.live_gate += n
-		out.killed = int(out.killed) + killed
-		out.enter = int(out.enter) + enter
-	out.hp = _inside_hp(int(out.enter))
-	if State.has_buff(run, "ward"):
-		out.hp = int(int(out.hp) / 2.0)
+		out.killed += int(side.killed)
+		out.enter += int(side.enter)
+	out.hp = Impact.harm(int(out.enter),State.has_buff(run,"ward"))
 	return out
 
 
-static func _inside_hp(enter: int) -> int:
-	return enter * 5 if enter > 0 else 0
+## 只在实战记一次当轮开打前的上限。预报和重排均不写存档。
+static func _stance(run: Dictionary, wave: Dictionary) -> Dictionary:
+	var limits := {}
+	var trial := run.duplicate()
+	var cost := _cost(wave)
+	for sid in SURFACES:
+		var part := part_of(run,sid)
+		trial.guard_spot = ""
+		var alone := floori(float(surface_power(trial,sid,wave).total)/cost)
+		trial.guard_spot = sid
+		var led := floori(float(surface_power(trial,sid,wave).total)/cost)
+		limits[sid] = [int(part.cur),int(part.max),alone,led]
+	return {"limits":limits,"open":bool(run.get("door_open",false)),"spot":str(run.get("guard_spot","")),
+		"hp":State.attr(run,"hp"),"ward":State.has_buff(run,"ward"),"leak":leak_damage(int(run.pday),run)}
 
 
 # ---------- 夜里开打 ----------
@@ -483,6 +487,7 @@ static func resolve_round(run: Dictionary, idx: int) -> Dictionary:
 		"round": idx, "name": mod_names(wave), "count": 0, "killed": pv.killed, "left": 0,
 		"enter": pv.enter, "hp_loss": 0, "poisoned": false, "broke": [], "breached": false,
 		"surfaces": pv.surfaces, "hit": pv.hit, "live_gate": pv.live_gate,
+		"review": _stance(run,wave),
 		"sortie": run.night.get("sortie_result",{}),
 	}
 	run.night.erase("sortie_result")
@@ -502,7 +507,7 @@ static func resolve_round(run: Dictionary, idx: int) -> Dictionary:
 	if int(rep.enter) > 0:
 		var hp := int(pv.hp)
 		State.hurt(run, float(hp), "overrun")
-		rep.hp_loss = hp
+		rep.hp_loss = mini(hp,int(rep.review.hp))
 		var chance := 0.10 + 0.015 * int(rep.enter)
 		if State.is_role(run, "herbalist"):
 			chance *= 0.5
@@ -514,7 +519,8 @@ static func resolve_round(run: Dictionary, idx: int) -> Dictionary:
 	if int(rep.killed) > 0:
 		State.add_xp(run, "guard", int(int(rep.killed) / 4.0) + 1)
 	State.note(run, _round_text(rep))
-	State.check_death(run, "尸潮破门，死在第 %d 夜。" % run.pday)
+	if State.attr(run,"hp")<=0:
+		State.check_death(run,Impact.cause(int(run.pday),rep) if rep.enter>0 else DeathReport.verdict(run))
 	run.night.sortie = {}
 	return rep
 
@@ -577,7 +583,7 @@ static func finish_night(run: Dictionary) -> Dictionary:
 		"breached": not broke.is_empty(), "broke": broke, "rounds": rounds,
 		"worn": worn, "posture": "三面守夜" if not broke.is_empty() else "三面守夜·未破",
 		"lamp": bool(run.night.get("lamp", false)), "cost": _cost(run.night.wave),
-		"power": snappedf(total_power(run), 0.1), "lines": [],
+		"power": _display_power(total_power(run)), "lines": [],
 		"leak": leak_damage(int(run.pday), run), "door_dmg": 0, "win_dmg": 0,
 		"cracked": false, "broken": worn, "level_up": "",
 	}

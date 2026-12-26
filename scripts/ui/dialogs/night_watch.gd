@@ -343,6 +343,7 @@ static func _wave_report(body: VBoxContainer) -> void:
 		body.add_child(UI.para("用尽的守具：" + "、".join(w.broken), 15))
 	preload("res://scripts/ui/dialogs/night_lights.gd").wave_row(body,run)
 	var row := UI.hbox()
+	preload("res://scripts/ui/dialogs/night_review.gd").link(row)
 	row.add_child(UI.spacer())
 	row.add_child(UI.seal_button("接着守夜", func(): Kit.act(_ack_wave)))
 	body.add_child(row)

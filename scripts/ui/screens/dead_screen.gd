@@ -24,6 +24,10 @@ func build() -> void:
 	v.add_child(_recap(run))
 	if Game.reading():
 		v.add_child(UI.para("试读到此。重读会从选中的那一页开始，原卷不受影响。",17))
+		var replay := UI.hbox()
+		preload("res://scripts/ui/dialogs/night_review.gd").link(replay)
+		if replay.get_child_count()>0: v.add_child(replay)
+		else: replay.free()
 		v.add_child(Dialogs.ReadingRoom.exit_row())
 		return
 
@@ -53,6 +57,7 @@ func build() -> void:
 	# 这一页正是玩家最想吐槽的时候：顺手把这一局的取证打包，别等合卷把存档删了
 	var tail := UI.hbox(12)
 	tail.alignment = BoxContainer.ALIGNMENT_CENTER
+	preload("res://scripts/ui/dialogs/night_review.gd").link(tail)
 	tail.add_child(UI.button("导出试玩报告", _export_report, false,
 		"把这一局的种子、死因构成、最后几十条记录和存档打包成一个文件夹，方便发给开发者。"))
 	tail.add_child(choose)

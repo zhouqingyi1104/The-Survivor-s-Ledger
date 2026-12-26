@@ -127,6 +127,7 @@ static func valid_saved(run: Dictionary) -> bool:
 	if not report is Dictionary or not history is Array or not report.get("rounds",[]) is Array: return false
 	for rep in history+report.get("rounds",[]):
 		if not rep is Dictionary: return false
+		if rep.has("review") and not preload("res://scripts/core/night_review.gd").valid(rep): return false
 		if not rep.has("order"): continue
 		if int(run.get("version",0))<37: return false
 		var saved = rep.order

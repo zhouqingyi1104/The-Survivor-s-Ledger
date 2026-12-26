@@ -75,6 +75,24 @@
       "success_regex": "(?m)^\\[well_turns_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "night_review",
+      "entry": "tests/night_review.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 140,
+      "success_regex": "(?m)^\\[night_review\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "night_review_ui",
+      "entry": "tests/night_review_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 265,
+      "success_regex": "(?m)^\\[night_review_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "night_routes",
       "entry": "tests/night_routes.gd",
       "kind": "script",

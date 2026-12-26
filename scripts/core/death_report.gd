@@ -203,7 +203,7 @@ static func hints(run: Dictionary, main_tag: String) -> Array:
 				if cur <= 0:
 					gone.append(str(part[1]))
 			if not gone.is_empty():
-				out.append("%s 被砸穿到 0 之后一直没补，尸群可以直接进院子。" % "、".join(gone))
+				out.append("%s 的耐久已到 0。再有尸群从那里来，就会直接进院。" % "、".join(gone))
 		"plague":
 			out.append("尸毒每小时都在扣血——药铺的避瘟散能压住，染上当天就该去。")
 	# 只留两条：生死簿残页一行一条，多了会把版面撑破，也记不住
