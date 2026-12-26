@@ -1,4 +1,4 @@
-extends "res://tests/first_clear_pacing.gd"
+extends "res://tests/support/first_clear_plans.gd"
 ## 同身份、同种子，比较平日顺带了愿与有意为心愿留出时间。只在已持有原料和回信时行动。
 const Wishes = preload("res://scripts/core/wish_path.gd")
 const Puzzle = preload("res://tests/letter_album.gd")
@@ -20,12 +20,7 @@ func _init() -> void:
 		for extra in [false,true]:
 			aim = extra
 			selective = profile[2]
-			_reset_strategy(profile[3])
-			seen.clear()
-			surveyed.clear()
-			recorded.clear()
-			success.clear()
-			checked_letters.clear()
+			_start_wishes(profile[3])
 			var days := _journey(true,profile[0],profile[1])
 			if failures!=0: break
 			_assert_journey(days)
@@ -44,6 +39,15 @@ func _init() -> void:
 		if failures!=0: break
 	print("[wish_journey] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _start_wishes(toggle: bool) -> void:
+	_reset_strategy(toggle)
+	seen.clear()
+	surveyed.clear()
+	recorded.clear()
+	success.clear()
+	checked_letters.clear()
 
 
 func check_invariants(r: Dictionary) -> void:

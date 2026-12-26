@@ -3,7 +3,7 @@ import json
 import math
 import unittest
 
-from tools.first_clear_pacing import estimate, parse
+from tools.first_clear_pacing import _mixed_groups, estimate, parse
 
 
 def sample():
@@ -20,6 +20,25 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_mixed_same_seed(self):
+        rows = [dict(role=role, seed=seed, well_plan=well, order_style=order, guide=True,
+                     planned_wishes=True, later_meals=True, meal_plan=True, spillway=True,
+                     selective=False, refill_below=12, cargo_plan="order", cargo_receipts=[{}] * 6)
+                for seed, role in enumerate(("scholar", "escort", "herbalist", "watchman"), 5000)
+                for well in ("guard", "garden") for order in ("pair", "single")]
+        _mixed_groups(rows[::-1])
+        for bad in [rows[:-1], rows + [rows[0]], rows[1:] + [rows[1]]]:
+            with self.assertRaises(ValueError):
+                _mixed_groups(bad)
+        for field, value in [("seed", 5011), ("seed", 5000.0), ("guide", False), ("planned_wishes", 1),
+                             ("well_plan", "skip"), ("meal_plan", False), ("later_meals", False),
+                             ("order_style", "skip"), ("refill_below", 0), ("spillway", False),
+                             ("cargo_plan", "hold"), ("cargo_receipts", [{}] * 5), ("selective", True)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                _mixed_groups([rows[0] | {field: value}] + rows[1:])
+        with self.assertRaises(ValueError):
+            parse(log(sample()).replace("[first_clear_pacing]", "[mixed_journey]"))
+
     def test_cargo_choices(self):
         rows = []
         for mode in ("skip", "hold", "manual", "order"):

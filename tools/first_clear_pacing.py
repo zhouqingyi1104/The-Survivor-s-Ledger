@@ -51,7 +51,7 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey|mixed_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
 ORDERS = {"skip": "不接头单", "single": "单铺各办", "pair": "两家搭伙"}
@@ -355,6 +355,24 @@ def validate(trace: dict) -> None:
             raise ValueError("缺少托付记录")
 
 
+def _mixed_groups(rows: list[dict]) -> None:
+    """在逐局、逐幕对账之后检查完整配对。不把不同种子的差异归给一张水单。"""
+    roles = {"scholar": 5000, "escort": 5001, "herbalist": 5002, "watchman": 5003}
+    expected = {(role, seed, well, order) for role, seed in roles.items()
+                for well in ("garden", "guard") for order in ("single", "pair")}
+    for row in rows:
+        if (any(row.get(flag) is not True for flag in ("guide", "planned_wishes", "meal_plan", "later_meals", "spillway"))
+                or row.get("selective") is not False or row.get("refill_below") != 12
+                or row.get("cargo_plan") != "order" or len(row.get("cargo_receipts", [])) != 6):
+            raise ValueError("混合玩法缺少饭单、接槽、心愿或护车")
+        key = tuple(row.get(k) for k in ("role", "seed", "well_plan", "order_style"))
+        if not isinstance(key[0], str) or type(key[1]) is not int or key not in expected:
+            raise ValueError("混合玩法的身份、种子或走法重复或不符")
+        expected.remove(key)
+    if expected:
+        raise ValueError("混合玩法缺少同身份同种子的交叉对照")
+
+
 def parse(text: str) -> list[dict]:
     results = []
     current = None
@@ -380,6 +398,10 @@ def parse(text: str) -> list[dict]:
             expected = {"escape", "ritual"} if match[1] == "branch_journey" else {"hold"}
             if success or {row.get("route", "hold") for row in results} != expected:
                 raise ValueError("成功标记与实际完成的去路不符")
+            if match[1] == "mixed_journey":
+                _mixed_groups(results)
+                success = True
+                continue
             for group, field, variants in (
                 ("wish_journey", "planned_wishes", [False, True]),
                 ("well_journey", "well_plan", sorted(WELL)),
@@ -459,7 +481,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="首通、分支、心愿、井班、饭单、头单、溢水槽或护车的完整百日实走日志")
+    parser.add_argument("log", type=Path, help="首通、分支、心愿、井班、饭单、头单、溢水槽、护车或混合玩法的完整百日实走日志")
     parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
     parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
     parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
