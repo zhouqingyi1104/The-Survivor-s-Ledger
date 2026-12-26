@@ -14,6 +14,22 @@ const Defense = preload("res://scripts/core/defense.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
 
 
+## 收工前两小时才显示。按每件活的时长列出最晚能开工的时刻。
+static func _deadline(body: VBoxContainer, jobs: Dictionary) -> void:
+	var r:=Game.run
+	var limit:=Post.Agenda.work_limit(r)
+	var now:=Post.day_minute(r)
+	if now+120<limit or now>=limit: return
+	var title:="22:00 尸潮" if limit==Post.WAVE_AT else "06:00 天亮"
+	var starts:=[]
+	for kind in jobs:
+		var last:=limit-int(Post.ACTIONS[kind][1])
+		starts.append("%s %s"%[jobs[kind],Post.Mainline.Road.clock(last)])
+	var note:=UI.para("%s　·　还剩 %d 分钟　　最晚开工　%s"%[title,limit-now,"　".join(starts)],16,UI.DAI)
+	note.set_meta("work_deadline",true)
+	body.add_child(note)
+
+
 # ---------- 灶房 ----------
 
 static func cook(preferred := "") -> void:
@@ -35,6 +51,7 @@ static func _cook(body: VBoxContainer, preferred := "") -> void:
 		stove.add_child(table)
 	stove.add_child(UI.button("晒匾 · " + Post.Drying.summary(run), func(): UI.open_modal("drying", "灶边晒匾", _drying, true, 690)))
 	body.add_child(stove)
+	_deadline(body,{"cook":"下锅"})
 	var recipes: Dictionary = Data.table("recipes")
 	var ids := recipes.keys()
 	if preferred in ids:
@@ -56,7 +73,7 @@ static func _cook(body: VBoxContainer, preferred := "") -> void:
 		h.add_child(info)
 		var block := Post.recipe_block(run, rid)
 		if block == "":
-			block = Post.can_act(run,Post.ACTIONS.cook[2])
+			block = Post.paid_work_block(run,"cook")
 		if block=="":
 			var heat := Post.heat_after_cook(run,cost)
 			if heat!="":
@@ -127,6 +144,7 @@ static func build() -> void:
 
 
 static func _build(body: VBoxContainer) -> void:
+	_deadline(body,{"build":"营造","craft":"加工","repair":"修缮"})
 	var run: Dictionary = Game.run
 	var v := UI.vbox(6)
 	v.add_child(UI.label("守具", 20, UI.CINNABAR))
@@ -151,9 +169,12 @@ static func _build(body: VBoxContainer) -> void:
 		h.add_child(info)
 		var block := Post.device_block(run, did)
 		if int(d.time) > 0:
+			# 破甲钩和拦尸绳会退料，精力却不退。白天工作台也别让人白忙，轮间仍用守夜菜单。
+			if block=="": block=Post.work_time_block(run,"build")
 			Kit.action(h, "动手做", func(): Kit.start("build", func(): return Post.act_build(Game.run, did)), block)
 		else:
 			Kit.action(h, "布置", func(): Kit.act(func(): return Post.act_build(Game.run, did)), block)
+		h.get_child(-1).set_meta("house_device",str(did))
 		if bonus_mod != "":
 			h.get_child(-1).set_meta("defense_device", str(did))
 		v.add_child(h)
@@ -186,7 +207,7 @@ static func _build(body: VBoxContainer) -> void:
 		h.add_child(UI.label("%d / %d" % [p.cur, p.max], 16, UI.INK_SOFT))
 		var key: String = part[0]
 		var block := Post.repair_block(run,key)
-		Kit.action(h, "修（%d 分钟）" % Post.ACTIONS.repair[1], func(): Kit.start("build", func(): return Post.act_repair(Game.run, key)), block)
+		Kit.action(h, "修（%d 分钟 · 精力 %d）" % [Post.ACTIONS.repair[1],Post.ACTIONS.repair[2]], func(): Kit.start("build", func(): return Post.act_repair(Game.run, key)), block)
 		v.add_child(h)
 	body.add_child(UI.scroll(v, 480))
 
@@ -198,6 +219,7 @@ static func read() -> void:
 
 
 static func _read(body: VBoxContainer) -> void:
+	_deadline(body,{"read":"读书"})
 	var run: Dictionary = Game.run
 	preload("res://scripts/ui/dialogs/letter_album.gd").link(body)
 	var books := Inv.ids_in_cat(run.home, "书")
@@ -208,6 +230,7 @@ static func _read(body: VBoxContainer) -> void:
 		var it := Data.item(bid)
 		var done: bool = bid in run.read
 		h.add_child(UI.expand(UI.para("%s　%s" % [it.name, it.desc], 17, UI.INK_FAINT if done else UI.INK)))
-		var block := "读熟了" if done else Post.can_act(run)
-		Kit.action(h, "读（%d 分钟）" % Post.ACTIONS.read[1], func(): Kit.start("read", func(): return Post.act_read(Game.run, bid)), block)
+		var block := "读熟了" if done else Post.read_block(run,bid)
+		Kit.action(h, "读（%d 分钟 · 精力 %d）" % [Post.ACTIONS.read[1],Post.ACTIONS.read[2]], func(): Kit.start("read", func(): return Post.act_read(Game.run, bid)), block)
+		h.get_child(-1).set_meta("house_book",bid)
 		body.add_child(h)

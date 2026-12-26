@@ -1111,7 +1111,8 @@ func actions_for(id: String) -> Array:
 			return [["上香求签…", Dialogs.omens, ""]]
 		"desk":
 			var available := not Post.Album.entries(run).is_empty()
-			var books := [["读书 · 补旧信…" if available else "读书…", Dialogs.read, Post.can_act(run,Post.Album.ENERGY) if available else can]]
+			var energy:=mini(Post.Album.ENERGY,Post.ACTIONS.read[2]) if available else int(Post.ACTIONS.read[2])
+			var books := [["读书 · 补旧信…" if available else "读书…", Dialogs.read, Post.can_act(run,energy)]]
 			if Post.Craft.at_desk(run):
 				var tutor := preload("res://scripts/ui/dialogs/apprentice.gd")
 				books.append([tutor.caption(run),tutor.open,Post.can_act(run,0)])

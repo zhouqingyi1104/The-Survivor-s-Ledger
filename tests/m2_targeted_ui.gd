@@ -394,4 +394,7 @@ func _ready() -> void:
 
 func _finish() -> void:
 	print("[M2_TARGETED_UI] ", checks - failures, "/", checks, " failed=", failures)
-	get_tree().quit(1 if failures else 0)
+	if failures:
+		get_tree().quit(1)
+	else:
+		main.quit_game()

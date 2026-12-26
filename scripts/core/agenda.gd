@@ -116,6 +116,11 @@ static func wave_tonight(run: Dictionary) -> bool:
 	return not Defense.wave_for_run(run, int(run.pday)).is_empty() and int(run.get("wave_day", 0)) != int(run.pday)
 
 
+## 在这个时刻完工仍能拿到成果。21 时定方针只暂停，22 时尸潮和 6 时翻日才打断。
+static func work_limit(run: Dictionary) -> int:
+	return DAY_END if day_minute(run)<=DAY_END and wave_tonight(run) else DAY
+
+
 ## 最破的一面（按剩余比例）；都完好返回 ""。
 static func weakest(run: Dictionary) -> String:
 	var best := ""
@@ -342,10 +347,9 @@ static func block(run: Dictionary, idx: int) -> String:
 	var night: Dictionary = run.get("night", {})
 	if not night.is_empty() and not bool(night.get("done", false)):
 		return "尸潮还在街上"
-	if wave_tonight(run) and day_minute(run) + int(c.minutes) > DAY_END:
-		return "亥时尸潮前做不完"
-	if day_minute(run) + int(c.minutes) > DAY:
-		return "天亮前做不完"
+	var limit:=work_limit(run)
+	if day_minute(run)+int(c.minutes)>limit:
+		return "亥时尸潮前做不完" if limit==DAY_END else "天亮前做不完"
 	return ""
 
 

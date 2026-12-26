@@ -55,7 +55,8 @@ static func _row(p: Dictionary, key: String, label: String, note: String, reason
 
 static func _warning(run: Dictionary, kind: String) -> String:
 	var end := Post.day_minute(run)+int(Post.ACTIONS[kind][1])
-	if end>=Post.DAY: return "到天亮也做不完，赶不上今天的心愿。"
+	var late:=Post.work_time_block(run,kind)
+	if late!="": return late+"，赶不上今天的心愿。"
 	if Post.day_minute(run)<Post.CURFEW_AT and end>Post.CURFEW_AT: return "跨过 21:00，守夜可能打断。"
 	return ""
 
@@ -111,7 +112,7 @@ static func _dish(run: Dictionary, p: Dictionary) -> void:
 	var routes := {}
 	for item in missing: _source(run,p,item,routes)
 	if lv<int(recipe.lv) and Inv.count(run.home,"book_cook")>0 and "book_cook" not in run.read:
-		_row(p,"desk","去书桌","家里还有没读过的《山家清供》。",Post.can_act(run))
+		_row(p,"desk","去书桌","家里还有没读过的《山家清供》。",Post.read_block(run,"book_cook"))
 
 
 static func _desk(run: Dictionary, p: Dictionary) -> void:
@@ -119,7 +120,7 @@ static func _desk(run: Dictionary, p: Dictionary) -> void:
 	var opened := Post.Album.entries(run)
 	var n := opened.size()-Post.Album.pages(run).size()
 	p.note = "手里有 %d 本没读过的书。读完一本要 %d 分钟。"%[books.size(),Post.ACTIONS.read[1]]
-	var reason := Post.can_act(run)
+	var reason := Post.paid_work_block(run,"read")
 	if n>0:
 		var next: Dictionary
 		for row in opened:

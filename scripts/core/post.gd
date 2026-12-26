@@ -1208,6 +1208,22 @@ static func can_act(run: Dictionary, energy_needed := 5, allow_guest := false) -
 	return ""
 
 
+## 只拦一定会白扣的开工。夜战应急、可退料的安放和小憩有各自的中断规则。
+static func work_time_block(run: Dictionary, kind: String) -> String:
+	var end:=day_minute(run)+int(ACTIONS[kind][1])
+	if end<=WAVE_AT: return ""
+	var limit:=Agenda.work_limit(run)
+	if end<=limit: return ""
+	var when:="尸潮" if limit==WAVE_AT else "天亮"
+	return "%s前差 %d 分钟"%[when,end-limit]
+
+
+static func paid_work_block(run: Dictionary, kind: String) -> String:
+	var reason:=can_act(run,int(ACTIONS[kind][2]))
+	if reason!="": return reason
+	return work_time_block(run,kind)
+
+
 static func window_inspect_block(run: Dictionary, clue: String) -> String:
 	if not WindowWatch.CLUES.has(clue):
 		return "没有这处痕迹。"
@@ -1340,14 +1356,16 @@ static func pin_letter(run: Dictionary, id: String) -> String:
 	return Album.pin(run,id)
 
 
-static func act_read(run: Dictionary, book_id: String) -> String:
-	var err := can_act(run)
-	if err != "":
-		return err
-	if Inv.count(run.home, book_id) <= 0:
+static func read_block(run: Dictionary, book_id: String) -> String:
+	if Inv.count(run.home, book_id)<=0 or not Data.item(book_id).has("read"):
 		return "没有这本书。"
-	if book_id in run.read:
-		return "这本已经读熟了。"
+	if book_id in run.read: return "这本已经读熟了。"
+	return paid_work_block(run,"read")
+
+
+static func act_read(run: Dictionary, book_id: String) -> String:
+	var err := read_block(run,book_id)
+	if err!="": return err
 	run.read.append(book_id)
 	_start(run, "read", {"book": book_id})
 	return ""
@@ -1376,7 +1394,7 @@ static func heat_after_cook(run: Dictionary, payment: Dictionary) -> String:
 
 
 static func act_cook(run: Dictionary, recipe_id: String) -> String:
-	var err := can_act(run,ACTIONS.cook[2])
+	var err := paid_work_block(run,"cook")
 	if err != "":
 		return err
 	err = recipe_block(run, recipe_id)
@@ -1546,7 +1564,9 @@ static func device_block(run: Dictionary, device_id: String, night_action := fal
 	if not Inv.has_all(run.home, d.cost):
 		return "材料不够"
 	if int(d.time) > 0:
-		return can_act(run, (6 if night_action else 10) if targeted else 5)
+		if night_action: return can_act(run,ACTIONS.ward[2])
+		if targeted: return can_act(run,ACTIONS.build[2])
+		return paid_work_block(run,"build")
 	if run.phase != "post" or not run.explore.is_empty():
 		return "现在不能做这个。"
 	return ""
@@ -1583,7 +1603,7 @@ static func repair_cost(run: Dictionary) -> Dictionary:
 static func repair_block(run: Dictionary, target: String) -> String:
 	if target not in ["door","window","wall"]: return "这里只修门、窗或院墙。"
 	if "bench" in run.get("broken",[]): return "先修好工作台。"
-	var err := can_act(run)
+	var err := paid_work_block(run,"repair")
 	if err != "":
 		return err
 	var part: Dictionary = run[target]
@@ -1614,7 +1634,7 @@ static func furniture_fix_cost(_id: String) -> Dictionary:
 static func furniture_block(run: Dictionary, id: String) -> String:
 	if not id in run.get("broken", []):
 		return "没坏。"
-	var err := can_act(run, 8)
+	var err := paid_work_block(run,"fix_furniture")
 	if err != "":
 		return err
 	var items: Dictionary = Data.table("items")
@@ -1805,7 +1825,7 @@ static func craft_block(run: Dictionary, craft_id: String) -> String:
 		return "还不会"
 	if not Inv.has_all(run.home, c["in"]):
 		return "材料不够"
-	return can_act(run)
+	return paid_work_block(run,"craft")
 
 
 static func act_craft(run: Dictionary, craft_id: String) -> String:

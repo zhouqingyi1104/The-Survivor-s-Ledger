@@ -46,7 +46,7 @@ static func page(run: Dictionary, id: String) -> Dictionary:
 	var start := Post.day_minute(run)
 	if start<Post.CURFEW_AT and start+minutes>Post.CURFEW_AT:
 		warning = "要跨过 21:00，守夜可能打断这趟活。"
-	elif start+minutes>=Post.DAY:
+	elif start+minutes>Post.DAY:
 		warning = "到天亮也赶不完。"
 	return {"id":id,"name":PLACES[id],"uid":int(f.uid),"day":int(run.pday),"cost":cost,"rows":rows,
 		"minutes":minutes,"energy":int(Post.ACTIONS.fix_furniture[2]),"warning":warning,

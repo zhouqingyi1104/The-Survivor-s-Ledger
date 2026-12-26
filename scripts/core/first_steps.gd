@@ -146,7 +146,7 @@ static func _serving(run: Dictionary) -> Dictionary:
 
 
 static func _cook(run: Dictionary) -> Dictionary:
-	if Post.can_act(run)!="": return {}
+	if Post.paid_work_block(run,"cook")!="": return {}
 	for recipe in Data.table("recipes"):
 		if Post.recipe_block(run,recipe)=="": return _step("cook","去灶房","手上能做%s。下锅要用柴火，点下锅后等一小时。"%Data.item_name(recipe))
 	return {}
