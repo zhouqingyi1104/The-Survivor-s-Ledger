@@ -8,6 +8,10 @@ var farewell := ""
 
 
 func _init() -> void:
+	_run_crafts("craft_journey")
+
+
+func _run_crafts(label: String) -> void:
 	Data.ensure()
 	balance_active=true
 	pacing=true
@@ -15,20 +19,24 @@ func _init() -> void:
 	for profile in [["scholar",5000,false],["escort",5001,true],["herbalist",5002,false],["watchman",5003,true]]:
 		for method in ["garden","guard"]:
 			for mark in ["old","new"]:
-				signatures.clear()
-				rehearsals.clear()
-				visits_paid.clear()
-				pupils.clear()
-				verdict=""
-				price="flatbread"
-				preference=mark
-				farewell=""
+				_new_book(mark)
 				_run_both(profile,method,"single")
 				if failures: break
 			if failures: break
 		if failures: break
-	print("[craft_journey] %d checks, %d failures"%[checks,failures])
+	print("[%s] %d checks, %d failures"%[label,checks,failures])
 	quit(int(failures>0))
+
+
+func _new_book(mark: String) -> void:
+	signatures.clear()
+	rehearsals.clear()
+	visits_paid.clear()
+	pupils.clear()
+	verdict=""
+	price="flatbread"
+	preference=mark
+	farewell=""
 
 
 func choose_action(r: Dictionary) -> bool:
@@ -90,6 +98,10 @@ func _afterwards(r: Dictionary) -> void:
 	var meta:=State.new_meta()
 	check(Ledger.end_run(restored,meta).settled and Volumes.keep(restored,meta),"带着师徒旧作合卷")
 	var bound: Dictionary=Volumes.shelf(meta).front()
+	_check_binding(bound)
+
+
+func _check_binding(bound: Dictionary) -> void:
 	check(bound.version==3 and bound.lessons==pupils and bound.witness.size()==6,"按实走的落片和堂证双双封存")
 
 

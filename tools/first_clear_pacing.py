@@ -51,6 +51,9 @@ SECONDS = {
     "writ_pages": 32, "writ_sounds": 5,
     # 读题、比较取舍、看收工回话按每课 36 秒估，照一步提示选片落片按每块 7 秒估。工时归入 busy_minutes。
     "lessons": 36, "patches": 7,
+    # 每回约 180 字，加看题和选答。每处另计看图、走近和听敲击。主动喂食与灯图挑活各算一次。
+    # 阿黄应事已在 events，劈柴的游戏内工时已在 busy_minutes，均不重复计。
+    "finds": 45, "sniffs": 9, "dog_feed": 14, "bank": 12,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -59,11 +62,12 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey|mixed_journey|story_journey|water_journey|craft_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey|cargo_journey|mixed_journey|story_journey|water_journey|craft_journey|hound_journey)\] [1-9]\d* checks, 0 failures$")
 WATER_FEES = {"firewood": "柴", "flatbread": "炊饼"}
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
 ORDERS = {"skip": "不接头单", "single": "单铺各办", "pair": "两家搭伙"}
+CART_NIGHTS = {33: (3, 8), 48: (3, 14), 64: (2, 18), 80: (2, 15), 94: (3, 11), 100: (2, 16)}
 CARGO_ONLY = {"skip": "只接人", "hold": "捎货稳守", "manual": "亲守护车", "order": "亲守并发令护车"}
 CARGO = CARGO_ONLY | {"drill": "试守再护车"}
 MEALS = {"congee", "millet_cake", "flatbread", "veg_soup", "egg_soup", "rice_cake", "fried_rice",
@@ -257,7 +261,7 @@ def _cargo_counts(trace: dict) -> None:
     if not isinstance(plan, str) or plan not in CARGO or not isinstance(receipts, list) or trace.get("route", "hold") != "hold":
         raise ValueError("护车走法或回执错误")
     # 和脚本预先约好的轮次、追兵数对照。没余粮或柴可以不接灯，不替空缺的夜晚计时。
-    schedule = {33: (3, 8), 48: (3, 14), 64: (2, 18), 80: (2, 15), 94: (3, 11), 100: (2, 16)}
+    schedule = CART_NIGHTS
     if plan == "skip" and receipts:
         raise ValueError("只接人不能捎回货物")
     if plan != "skip" and not 5 <= len(receipts) <= len(schedule):
@@ -368,6 +372,65 @@ def _inlay_counts(trace: dict) -> None:
             raise ValueError("师徒课数、补片或工时不符")
 
 
+def _hound_counts(trace: dict) -> None:
+    """按寻回、应事、备料各自发生的日期对账。线索和寻回路径由存档端按种子重放。"""
+    keys = ("finds", "sniffs", "dog_feed", "dog_rescues", "bank")
+    extras = ("dog_adopted", "dog_food", "dog_meetings", "kindling")
+    if "dog_pages" not in trace:
+        if any(k in trace for k in extras) or any(trace["total"].get(k, 0) for k in keys):
+            raise ValueError("缺少阿黄寻物记录")
+        return
+    pages = trace["dog_pages"]
+    adoption, food, meetings, jobs = (trace.get(k) for k in extras)
+    if (not isinstance(pages, list) or len(pages) != 6 or type(adoption) is not int
+            or not 1 <= adoption <= 100 or food not in ("", "jerky", "flatbread")
+            or not isinstance(meetings, list) or not isinstance(jobs, list)):
+        raise ValueError("阿黄的六回寻物、收留或应事记录不全")
+    ledger = [[0] * len(keys) for _ in range(5)]
+    if food:
+        if adoption < 13:
+            raise ValueError("还不能主动出门喂狗")
+        ledger[(adoption - 1) // 20][2] = 1
+    elif not 2 <= adoption <= 14 or not trace["acts"][0].get("events"):
+        raise ValueError("清晨遇到饿犬的日期或应事记录不符")
+    learned = {}
+    last = adoption
+    for i, (rec, start) in enumerate(zip(pages, (13, 25, 45, 65, 85, 95))):
+        if (not isinstance(rec, dict) or set(rec) != {"day", "choice", "steps"}
+                or type(rec["day"]) is not int or not max(start, last) <= rec["day"] <= 100
+                or rec["choice"] != ("home", "road")[i % 2]
+                or not isinstance(rec["steps"], list) or not 1 <= len(rec["steps"]) <= 3
+                or any(type(x) is not int or not 0 <= x < 6 for x in rec["steps"])
+                or len(set(rec["steps"])) != len(rec["steps"])):
+            raise ValueError("寻回日期、脚印或约定的答复错误")
+        last = rec["day"]
+        learned.setdefault(rec["choice"], last)
+        act = ledger[(last - 1) // 20]
+        act[0] += 1
+        act[1] += len(rec["steps"])
+    skills = {"night_knock": "home", "drift_horde": "road"}
+    last = 0
+    for event in meetings:
+        if (not isinstance(event, list) or len(event) != 2 or type(event[0]) is not int
+                or not last < event[0] <= 99 or not isinstance(event[1], str)
+                or event[1] not in skills or event[0] < learned[skills[event[1]]]):
+            raise ValueError("阿黄应事早于习得、重复或不相符")
+        last = event[0]
+        ledger[(last - 1) // 20][3] += 1
+    last = 0
+    for job in jobs:
+        if (not isinstance(job, list) or any(type(x) is not int for x in job)
+                or job[1:] != [1, 60, 6] or job[0] not in CART_NIGHTS or job[0] <= last):
+            raise ValueError("护车前备柴的日期、用料、工时或精力不符")
+        last = job[0]
+        ledger[(last - 1) // 20][4] += 1
+    for act, values in zip(trace["acts"], ledger):
+        effort = act.get("inlay_minutes", 0) + act.get("water_minutes", 0) + 60 * values[4]
+        if ([act.get(k, 0) for k in keys] != values or act.get("events", 0) < values[3]
+                or act.get("busy_minutes", 0) < effort):
+            raise ValueError("寻物、喂食、应事或劈柴分幕账不符")
+
+
 def validate(trace: dict) -> None:
     route = trace.get("route", "hold")
     sailing = route == "escape"
@@ -381,7 +444,7 @@ def validate(trace: dict) -> None:
     audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes",
              "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages",
              "auto_tables", "auto_uses", "irrigations", "irrigated_beds", "pump", "haul", "paid_draws", "paid_water",
-             "inlay_minutes"}
+             "inlay_minutes", "dog_rescues"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -399,6 +462,7 @@ def validate(trace: dict) -> None:
     _cargo_counts(trace)
     _story_counts(trace)
     _inlay_counts(trace)
+    _hound_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -536,13 +600,16 @@ def parse(text: str) -> list[dict]:
             expected = {"escape", "ritual"} if match[1] == "branch_journey" else {"hold"}
             if success or {row.get("route", "hold") for row in results} != expected:
                 raise ValueError("成功标记与实际完成的去路不符")
-            if any(("stamp_plan" in row) != (match[1] == "craft_journey") for row in results):
+            craft = match[1] in ("craft_journey", "hound_journey")
+            if any(("dog_pages" in row) != (match[1] == "hound_journey") for row in results):
+                raise ValueError("寻物记录与实际组别不符")
+            if any(("stamp_plan" in row) != craft for row in results):
                 raise ValueError("师徒留印与实际组别不符")
-            trade = match[1] in ("water_journey", "craft_journey")
+            trade = craft or match[1] == "water_journey"
             if any(("trade_fee" in row) != trade for row in results):
                 raise ValueError("换工记录与实际组别不符")
             if trade or match[1] in ("mixed_journey", "story_journey"):
-                _mixed_groups(results, story=match[1] != "mixed_journey", trade=trade, craft=match[1] == "craft_journey")
+                _mixed_groups(results, story=match[1] != "mixed_journey", trade=trade, craft=craft)
                 success = True
                 continue
             for group, field, variants in (
@@ -612,6 +679,9 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "drill_nights": trace["total"].get("drill_nights", 0), "drill_tries": trace["total"].get("drill_tries", 0),
         "spillway": trace.get("spillway"), "refill_below": trace.get("refill_below"),
         "irrigations": trace["total"].get("irrigations", 0),
+        "dog_adopted": trace.get("dog_adopted"), "finds": trace["total"].get("finds", 0),
+        "sniffs": trace["total"].get("sniffs", 0), "dog_rescues": trace["total"].get("dog_rescues", 0),
+        "kindling": trace.get("kindling", []), "dog_food": trace.get("dog_food"),
         "stamp_plan": trace.get("stamp_plan"), "farewell": trace.get("farewell", ""),
         "lessons": trace["total"].get("lessons", 0), "patches": trace["total"].get("patches", 0),
         "inlay_minutes": trace["total"].get("inlay_minutes", 0),
@@ -631,7 +701,7 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="首通、分支、心愿、井班、饭单、头单、溢水槽、护车、查案试守或混合玩法的百日实走日志")
+    parser.add_argument("log", type=Path, help="首通、分支、心愿、井班、饭单、头单、溢水槽、护车、查案试守、师徒、寻物或混合玩法的百日实走日志")
     parser.add_argument("--scale", type=float, default=1.0, help="阅读和操作耗时倍率，计时规则保持原值")
     parser.add_argument("--seconds", default="{}", help="以 JSON 覆盖个别操作的秒数")
     parser.add_argument("--json", action="store_true", help="列出每一项耗时明细")
@@ -676,6 +746,9 @@ def main() -> int:
         if r["stamp_plan"] is not None:
             mode += (f" · 优先留{STAMP_PLANS[r['stamp_plan']]}，共教 {r['lessons']} 课、补 {r['patches']} 片，"
                      f"游戏内工时 {r['inlay_minutes']} 分钟")
+        if r["dog_adopted"] is not None:
+            mode += (f" · 第 {r['dog_adopted']} 日收留阿黄，走 {r['sniffs']} 处寻回 {r['finds']} 件，"
+                     f"帮忙 {r['dog_rescues']} 次，护车前劈柴 {len(r['kindling'])} 次")
         if r["trade_fee"] is not None:
             mode += f" · 不足十六瓢交{WATER_FEES[r['trade_fee']]}换水 {r['paid_draws']} 次，得 {r['paid_water']} 瓢"
         if r["planned_wishes"] is not None:

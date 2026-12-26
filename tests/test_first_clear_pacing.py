@@ -69,6 +69,58 @@ class Pacing(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse(log(sample()).replace("[first_clear_pacing]", "[craft_journey]"))
 
+    def test_hound_clock(self):
+        run = sample()
+        run.update(dog_adopted=13, dog_food="jerky", dog_meetings=[[33, "night_knock"], [67, "drift_horde"]],
+                   kindling=[[48, 1, 60, 6]], dog_pages=[
+                       dict(day=day, choice=("home", "road")[i % 2], steps=[2, 0])
+                       for i, day in enumerate([13, 25, 45, 65, 85, 95])])
+        for i, act in enumerate(run["acts"]):
+            finds = 1 if i < 4 else 2
+            act.update(finds=finds, sniffs=finds * 2, dog_rescues=i % 2, events=1)
+        run["acts"][0].update(dog_feed=1)
+        run["acts"][2].update(bank=1, busy_minutes=60)
+        run["total"].update(finds=6, sniffs=12, dog_rescues=2, events=5, dog_feed=1, bank=1, busy_minutes=860)
+        row = estimate(run, {})
+        self.assertEqual((row["finds"], row["sniffs"], row["dog_rescues"], row["dog_adopted"]), (6, 12, 2, 13))
+        # 劈柴工时和帮忙的应事已计过，只加选择备料、喂食、阅读和寻路。
+        base = estimate(run, dict(finds=0, sniffs=0, bank=0, dog_feed=0))
+        self.assertAlmostEqual(row["total_minutes"] - base["total_minutes"], (6*45+12*9+14+12)/60, delta=0.01)
+        for bad in ({"day": 12}, {"choice": "road"}, {"steps": [True]}, {"steps": [2, 2]},
+                    {"steps": [6]}, {"steps": []}, {"steps": [0, 1, 2, 3]}):
+            with self.assertRaises(ValueError):
+                estimate(run | {"dog_pages": [run["dog_pages"][0] | bad] + run["dog_pages"][1:]}, {})
+        for bad in ({"dog_adopted": 14}, {"dog_adopted": 1}, {"dog_food": "rice"},
+                    {"dog_pages": run["dog_pages"][1:]}, {"kindling": [[47, 1, 60, 6]]},
+                    {"kindling": [[48, True, 60, 6]]}, {"kindling": [[48, 1, 59, 6]]},
+                    {"kindling": [[48, 1, 60, 6]] * 2}, {"dog_meetings": [[33, "home"], [67, "drift_horde"]]},
+                    {"dog_meetings": [[33, "night_knock"], [33, "night_knock"]]},
+                    {"dog_meetings": [[23, "drift_horde"], [67, "drift_horde"]]},
+                    {"total": run["total"] | {"dog_rescues": 3}}):
+            with self.assertRaises(ValueError):
+                estimate(run | bad, {})
+        with self.assertRaises(ValueError):
+            parse(log(run))
+        with self.assertRaises(ValueError):
+            parse(log(sample()).replace("[first_clear_pacing]", "[hound_journey]"))
+        # 已经在晨间事件收留，不再单独喂食。
+        run["dog_adopted"], run["dog_food"] = 8, ""
+        run["total"]["dog_feed"] = run["acts"][0]["dog_feed"] = 0
+        self.assertEqual(estimate(run, {})["contributions_minutes"]["dog_feed"], 0)
+        run["acts"][0]["busy_minutes"], run["acts"][2]["busy_minutes"] = 801, 59
+        with self.assertRaises(ValueError):
+            estimate(run, {})
+
+    def test_missing_hound_pages(self):
+        for key, value in (("dog_adopted", 9), ("kindling", []), ("dog_meetings", []), ("dog_food", "")):
+            with self.assertRaises(ValueError):
+                estimate(sample() | {key: value}, {})
+        for key in ("finds", "sniffs", "dog_feed", "dog_rescues", "bank"):
+            run = sample()
+            run["total"][key] = run["acts"][0][key] = 1
+            with self.assertRaises(ValueError):
+                estimate(run, {})
+
     def test_inlay_clock(self):
         run = sample()
         run.update(stamp_plan="old", farewell="雁脚", inlays=[
