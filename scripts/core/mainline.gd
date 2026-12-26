@@ -309,7 +309,9 @@ static func objective(run: Dictionary, pid: String) -> Dictionary:
 	var blocked := ""
 	var on_site: bool = run.get("explore", {}).get("point", "") == pid
 	var last := Road.last(id) + (int(Road.TRAVEL[1]) if on_site else 0)
-	if int(run.get("t", 0)) > last: blocked = "来不及了：调查、回家或封阵，都得在第 19 日 18:00 前做完。"
+	if int(run.get("t", 0)) > last:
+		if id=="ritual": blocked = "赶不及在观里封阵了。仍可回院备战，守过第二十夜。"
+		else: blocked = "来不及在第 19 日 18:00 前带回证物了。仍能留守宅院。"
 	if State.attr(run, "energy") < energy: blocked = "精力不足，需要 %d。" % energy
 	if not s.work.is_empty(): blocked = "先把手头的调查做完。"
 	if int(run.get("t", 0)) < (int(s.start_day) - 1) * 1440 + 120: blocked = "道士的消息还没传来。"
@@ -421,7 +423,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 			s.route = "escape"
 			s.stage = "escape_ready"
 			var travel := _escape_spec(run)
-			return _fact(run, action, "行装备好了，定下撤离（%s）。第 %d 日 08:00 起可以动身，第 19 日 18:00 前走完（要 %d 分钟、精力 %d）；不能再破阵。" % [travel[0], 17 if s.escape_method == "convoy" else 18, int(travel[1]), int(travel[2])])
+			return _fact(run, action, "备好行装，定下撤离（%s），不能再破阵。%s 起可走，最迟%s 动身。要 %d 分钟、精力 %d。" % [travel[0], Road.stamp(Road.opens(s.escape_method)), Road.stamp(Road.last("escape",s.escape_method)), int(travel[1]), int(travel[2])])
 		"prepare_ritual", "prepare_paper_ritual":
 			if s.stage != "routes" or not s.evidence.temple: return ""
 			if action == "prepare_paper_ritual" and not _identity_cap(run, "paper_ritual"): return _fact(run, "invalid_method", "这种玩法里用不上前世的灯图经验，纸阵没备成。")

@@ -22,20 +22,20 @@ static func _fill(body: VBoxContainer) -> void:
 	head.add_child(UI.expand(UI.para("定下首卷去路" if view.stage=="routes" and run.has("hundred_days") else Story.STAGES.get(view.stage,"尸劫来历"),21,UI.GOLD)))
 	head.add_child(UI.label(Road.stamp(run.t),17,UI.INK_SOFT))
 	page.add_child(head)
-	page.add_child(UI.para(view.goal,17,UI.INK))
+	if view.objective.is_empty() and view.stage!="escape_ready":
+		page.add_child(UI.para(view.goal,17,UI.INK))
 	if not view.work.is_empty():
 		page.add_child(UI.para("正在%s · %s 做完。" % [run.get("busy",{}).get("label","调查"),Road.stamp(view.work.end_t)],17,UI.GOLD))
-	_lane(page,run,view)
+	var later: bool = view.stage in ["routes","escape_ready","ritual_ready"] and not run.mainline.has("lane_lantern")
+	if not later: _lane(page,run,view)
 	if not view.objective.is_empty(): _trip(page,run,view)
 	if view.stage=="routes": Bundle.link(page)
-	if not view.deadlines.is_empty() and view.objective.is_empty():
+	if not view.deadlines.is_empty() and view.objective.is_empty() and view.stage!="escape_ready":
 		var warning := "期限按一路顺利倒推，找路、休息和意外另留时间。"
 		if view.stage=="contact": warning = "接待有期限，错过也能自己问路。"
 		page.add_child(UI.para(warning,15,UI.INK_SOFT))
-	for item in view.options:
-		if item.id!="hold": _choice(page,run,view,item)
-	for item in view.options:
-		if item.id=="hold": _choice(page,run,view,item)
+	for item in _order(view): _choice(page,run,view,item)
+	if later: _lane(page,run,view)
 	var tools := UI.hbox(8)
 	var role := UI.button("身份与前世 · 查看专属解法",Dialogs.identity_paths)
 	role.set_meta("identity_entry",KEY)
@@ -49,6 +49,19 @@ static func _fill(body: VBoxContainer) -> void:
 	var scroll := UI.scroll(page,mini(470,maxi(210,int(UI.host.get_viewport().get_visible_rect().size.y)-210)))
 	scroll.name = "MainlineDetailsScroll"
 	body.add_child(scroll)
+
+
+## 先看当下能走的路。保留普通和身份办法的相对顺序，不因费用低就替人选坚守。
+static func _order(view: Dictionary) -> Array:
+	if view.stage!="routes": return view.options
+	var ready := []
+	var short := []
+	var stay := []
+	for item in view.options:
+		if item.id=="hold": stay.append(item)
+		elif item.block=="": ready.append(item)
+		else: short.append(item)
+	return ready+short+stay
 
 
 static func _guide(page: VBoxContainer, run: Dictionary) -> void:
@@ -89,7 +102,9 @@ static func _choice(page: VBoxContainer, run: Dictionary, view: Dictionary, item
 	var buttons := UI.vbox(6)
 	var id := str(item.id)
 	var block := str(item.block)
-	info.add_child(UI.para(item.cost,16,UI.INK))
+	var fee := str(item.cost)
+	if id=="escape": fee = "%s · %s" % [Road.escape(view.escape_method)[0],fee]
+	info.add_child(UI.para(fee,16,UI.INK))
 	info.add_child(UI.para(item.effect,16))
 	var clock := Plan.limit(run,id)
 	if clock!="": info.add_child(UI.para(clock,16,UI.GOLD))

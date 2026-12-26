@@ -43,6 +43,10 @@ func _routes() -> void:
 	if not await _visit(r): return
 	var details := labels(main._modals[PAGE])
 	if not check(button_named(PAGE,"mainline_action","prepare_light_escape")!=null,"这一世能轻装过更道"): return
+	var scroll: ScrollContainer = main._modals[PAGE].find_child("MainlineDetailsScroll",true,false)
+	var light := button_named(PAGE,"mainline_action","prepare_light_escape")
+	if not check(scroll.scroll_vertical==0 and scroll.get_global_rect().encloses(light.get_global_rect()),"不翻页就能找到唯一备得齐的出路"): return
+	if not check(light.global_position.y<button_named(PAGE,"mainline_action","prepare_escape").global_position.y,"可走的路排在缺料的路前"): return
 	for expected in ["14:30","16:00","13:29","15:29","16:29","13:30","15:30","还缺","料已齐","第 21 日"]:
 		if not check(expected in details,"比较时有 "+expected): return
 	if not check(details.count("90 分钟 · 精力 8")==1 and "道士离开" not in details,"不叠印行动与接待期限"): return
@@ -82,6 +86,7 @@ func _last_step() -> void:
 	if not check(main.has_modal(PAGE) and r.explore.is_empty() and r.home==before and State.attr(r,"energy")==energy,"旧按钮不能误出发或关掉页"): return
 	depart = button_named(PAGE,"mainline_depart","taoist_temple")
 	if not check(depart.disabled and depart.tooltip_text!="" and depart.tooltip_text in labels(main._modals[PAGE]),"过一分钟解释失约"): return
+	if not check("在观里" in depart.tooltip_text and "回家" not in depart.tooltip_text,"过时只按封阵，不把回程算进去"): return
 	await _save("route-late")
 	var map := button_named(PAGE,"mainline_map","true")
 	await click(map)
