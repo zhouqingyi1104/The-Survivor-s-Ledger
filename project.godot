@@ -28,6 +28,11 @@ Dialogs="*res://scripts/ui/dialogs.gd"
 Sfx="*res://scripts/autoload/audio.gd"
 StoryDirector="*res://scripts/autoload/story_director.gd"
 
+[editor]
+
+; Windows 冷导入时 Ogg 并行读取偶发 Unicode 解析错误。只调整编辑器导入，游戏照常多线程运行。
+import/use_multiple_threads.windows=false
+
 [input]
 
 move_up={
