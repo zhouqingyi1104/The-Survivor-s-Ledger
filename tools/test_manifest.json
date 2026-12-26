@@ -138,6 +138,15 @@
       "success_regex": "(?m)^\\[well_trade_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "apprentice",
+      "entry": "tests/apprentice.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 180,
+      "success_regex": "(?m)^\\[apprentice\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "inlay_board",
       "entry": "tests/inlay_board.gd",
       "kind": "script",

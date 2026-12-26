@@ -25,6 +25,7 @@ const Home = preload("res://scripts/core/home.gd")
 const Garden = preload("res://scripts/core/garden.gd")
 const Harvest = preload("res://scripts/core/harvest.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
+const Craft = preload("res://scripts/core/apprentice.gd")
 const Spillway = preload("res://scripts/core/spillway.gd")
 const WellTrade = preload("res://scripts/core/well_trade.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
@@ -88,6 +89,7 @@ const SLEEP_RATE := 150.0
 ## 行动：[名称, 分钟, 精力消耗]
 const ACTIONS := {
 	"well_turn": ["井边分水", Well.MINUTES, Well.ENERGY],
+	Craft.KIND: [Craft.TITLE, Craft.MINUTES, Craft.ENERGY],
 	"window_inspect": ["查验破窗", 6, 1],
 	"cook": ["做饭", 60, 6], "garden": ["打理菜畦", 45, 8], "build": ["营造", 90, 10], "repair": ["修缮", 60, 8],
 	"fix_furniture": ["重修家具", 90, 8],
@@ -1254,6 +1256,8 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 
 
 static func _cancel_work(run: Dictionary) -> void:
+	if run.busy.get("kind") == Craft.KIND:
+		Craft.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "well_turn":
 		Well.cancel(run, run.busy.data)
 	if run.busy.get("kind") == "shared_meal":
@@ -1333,6 +1337,8 @@ static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
 			Kitchen.finish(run, data)
 		"well_turn":
 			Well.finish(run, data)
+		Craft.KIND:
+			Craft.finish(run, data)
 		"cycle_inquiry":
 			var result := Cycle.complete(run, data)
 			if result != "": Director.note_choice(run, "轮回调查 · 工作完成", result)

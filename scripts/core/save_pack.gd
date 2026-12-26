@@ -156,6 +156,7 @@ static func _playable_run(value: Dictionary) -> bool:
 	if not preload("res://scripts/core/witness_book.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/watch_order.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/well_save.gd").valid_saved(value): return false
+	if not preload("res://scripts/core/apprentice_job.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/harvest_save.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/meal_schedule.gd").valid_saved(value): return false
 	if not preload("res://scripts/core/spillway.gd").valid_saved(value): return false

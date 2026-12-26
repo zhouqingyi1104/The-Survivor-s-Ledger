@@ -53,6 +53,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v45：葬钱案只记已经落笔的证词与所用回信，旧卷不补证、不代选。
 ## v46：贴符也可写成轮间调令，旧卷沿用已贴的守力，不代写调令也不再扣料。
 ## v47：井班换工只从玩家留牌的次日起结算。旧卷不补汲，不预扣工钱。
+## v48：师徒补缺保留逐次留印与补片位置，旧卷可从第一课补起。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {
@@ -247,5 +248,10 @@ static func upgrade(run: Dictionary) -> Dictionary:
 			run.hundred_days.erase("well_deliveries")
 		if run.get("today") is Dictionary and run.today.get("actions") is Array:
 			run.today.actions.erase("well_trade")
+	if v < 48:
+		if run.get("hundred_days") is Dictionary: run.hundred_days.erase("lessons")
+		if run.get("today") is Dictionary and run.today.get("actions") is Array:
+			run.today.actions = run.today.actions.filter(func(kind): return kind != "inlay")
+		if run.get("busy") is Dictionary and run.busy.get("kind")=="inlay": run.busy = {}
 	run.version = VERSION
 	return run
