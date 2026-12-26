@@ -20,6 +20,7 @@ func _ready() -> void:
 	if not failed: await _jobs()
 	if not failed: await _changed_stock()
 	if not failed: await _second_dish()
+	if not failed: await _short_of_vegetables()
 	print("[cook_plan_ui] %d checks, %d failures"%[checks,int(failed)])
 	if failed:
 		await leave_world()
@@ -35,6 +36,36 @@ func _menu(rid: String) -> bool:
 	for b in main._modals.cook_plan.find_children("*","Button",true,false):
 		if not check(view.encloses(b.get_global_rect()),"菜单完整可见 "+b.text): return false
 	return not failed
+
+
+func _short_of_vegetables() -> void:
+	await _reset()
+	var r := Game.run
+	r.pday = 3
+	r.t = (r.pday-1)*Post.DAY
+	r.wish = {"id":"veg_soup","done":false}
+	r.home = {"rice":7,"firewood":1,"water":15,"millet":1}
+	r.agenda.day = r.pday
+	r.agenda.items = []
+	for id in ["gather_twigs","pull_rafters"]:
+		r.agenda.items.append({"id":id,"kind":"chore","done":false})
+	Game.refresh()
+	await frames(8)
+	if not await _open_day(): return
+	var before := r.duplicate(true)
+	await click(button_named("agenda","day_cook","true"))
+	var congee := button_named("cook_plan","dish","congee")
+	var soup := button_named("cook_plan","dish","veg_soup")
+	if not check(congee.button_pressed and congee.global_position.y<soup.global_position.y and "缺料" in soup.text,"进场选中能做的粥，菜汤仍能翻看"): return
+	var text := labels(main._modals.cook_plan)
+	if not check("夜里没火" in text and "回暖减半" in text and "够烧一夜" in text,"三种取舍都能看到"): return
+	for b in main._modals.cook_plan.find_children("*","Button",true,false):
+		if not check(get_viewport().get_visible_rect().encloses(b.get_global_rect()),"三条路都在屏内 "+b.text): return
+	await _save("13-fire")
+	await click(soup)
+	check("白菜" in labels(main._modals.cook_plan) and r==before,"能查到缺什么且未扣料")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
 
 
 func _choose() -> void:

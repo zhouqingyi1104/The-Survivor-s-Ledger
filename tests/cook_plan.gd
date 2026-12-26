@@ -5,10 +5,41 @@ const Menu = preload("res://scripts/core/cook_plan.gd")
 
 func _initialize() -> void:
 	_choices()
+	_menu()
 	_caution()
 	_combinations()
 	print("[cook_plan] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
+
+
+func _menu() -> void:
+	var r := sample()
+	r.wish = {"id":"veg_soup","done":false}
+	r.home = {"rice":2,"firewood":2,"millet":1,"water":3}
+	for has_veg in [false,true]:
+		if has_veg: r.home.radish = 1
+		for done in [false,true]:
+			r.wish.done = done
+			for keys in [[],["cook/congee"],["cook/millet_cake"],["water","cook/congee"]]:
+				var copy := r.duplicate(true)
+				var pages := Menu.menu(r,keys)
+				check(r==copy and Menu.menu(r,keys)==pages,"翻菜谱不耗时、扣料或改种子")
+				var ids := []
+				var past := false
+				for row in pages:
+					check(row.id not in ids and row.page==Menu.page(r,keys,row.id),"每道菜只有一处，按同一队列核对 "+row.id)
+					ids.append(row.id)
+					if row.page.routes.is_empty(): past = true
+					else: check(not past and row.tag in ["心愿","可排"],"能做的排在前头")
+					if "cook/"+row.id in keys: check(row.tag=="已排","不鼓励重复选同一道")
+				check(ids.size()==Menu.Data.table("recipes").size(),"不藏缺料和未学的菜")
+				if keys.is_empty():
+					check(ids[0]==("veg_soup" if has_veg and not done else "congee"),"只优先能做且尚未完成的心愿")
+					if has_veg and not done: check(pages[0].tag=="心愿" and pages[0].page.need.has("radish"),"萝卜替白菜成得了心愿")
+					if not has_veg: check(pages[ids.find("veg_soup")].tag=="缺料","缺白菜留提示")
+	r.home = {}
+	var blocked := Menu.menu(r,[])
+	check(blocked.size()==8 and blocked.all(func(d): return not d.page.reason.is_empty()),"做不成时八道菜都能查看缘由")
 
 
 func _choices() -> void:

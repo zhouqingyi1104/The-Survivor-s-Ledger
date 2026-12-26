@@ -10,11 +10,7 @@ const KEY := "cook_plan"
 
 static func open(keys: Array, picked: Callable) -> void:
 	if not UI.host.has_modal("agenda") or keys.size()>=Choices.Work.LIMIT: return
-	var preferred := "congee"
-	var wish: Dictionary = Data.table("wishes").get(Game.run.get("wish",{}).get("id",""),{})
-	if wish.get("target","") in Data.table("recipes") and not Game.run.wish.done:
-		preferred = wish.target
-	var draft := {"selected":preferred,"day":int(Game.run.pday),"run":Game.run,"keys":keys.duplicate(),"picked":picked}
+	var draft := {"selected":"","day":int(Game.run.pday),"run":Game.run,"keys":keys.duplicate(),"picked":picked}
 	UI.open_modal(KEY,"添一道菜",_fill.bind(draft),true,862)
 
 
@@ -32,13 +28,18 @@ static func _fill(root: VBoxContainer, draft: Dictionary) -> void:
 	columns.add_child(UI.fixed_width(list,211))
 	var pane := UI.vbox(10)
 	columns.add_child(UI.expand(pane))
-	var recipes: Dictionary = Data.table("recipes")
+	var menu := Choices.menu(Game.run,draft.keys)
+	if draft.selected=="": draft.selected = menu.front().id
 	var group := ButtonGroup.new()
-	for rid in recipes:
+	for row in menu:
+		var rid: String = row.id
 		var line := UI.hbox(8)
 		list.add_child(line)
 		line.add_child(UI.icon(rid,40))
-		var b := UI.button(Data.item_name(rid),_show.bind(pane,draft,rid))
+		var b := UI.button(Data.item_name(rid)+"　"+row.tag,_show.bind(pane,draft,rid))
+		b.add_theme_font_size_override("font_size",16)
+		b.tooltip_text = row.page.reason if row.page.routes.is_empty() else "最快共 %d 分，点开对照余水和柴火。"%row.page.routes.front().minutes
+		if row.page.routes.is_empty(): b.add_theme_color_override("font_color",UI.INK_SOFT)
 		b.set_meta("dish",rid)
 		b.toggle_mode = true
 		b.button_group = group
@@ -46,18 +47,18 @@ static func _fill(root: VBoxContainer, draft: Dictionary) -> void:
 		b.add_theme_stylebox_override("pressed",UI._box(Color("#36524a"),Color("#c3a263"),1,3,9,6))
 		b.add_theme_color_override("font_pressed_color",Color("#fff1c9"))
 		line.add_child(UI.expand(b))
-	_show(pane,draft,draft.selected)
+	_show(pane,draft,draft.selected,menu.front().page if menu.front().id==draft.selected else {})
 	root.add_child(UI.sep())
 	root.add_child(UI.para("各项工时含已排的活，没算走路。点一种排法回到差事单，仍可撤下。心神低于 20 时，饭有可能烧焦。",15,UI.INK_SOFT))
 
 
-static func _show(pane: VBoxContainer, draft: Dictionary, rid: String) -> void:
+static func _show(pane: VBoxContainer, draft: Dictionary, rid: String, first: Dictionary = {}) -> void:
 	if not is_instance_valid(pane) or not is_same(Game.run,draft.run): return
 	var old := UI.dark
 	UI.use_dark(true)
 	UI.clear(pane)
 	draft.selected = rid
-	var page := Choices.page(Game.run,draft.keys,rid)
+	var page := Choices.page(Game.run,draft.keys,rid) if first.is_empty() else first
 	var recipe: Dictionary = Data.table("recipes")[rid]
 	var servings := Post.cook_servings(Game.run,rid)
 	pane.add_child(UI.heading("%s　·　通常得 %d 份"%[recipe.name,servings],23))

@@ -10,6 +10,25 @@ const FIRE := ["chore/chop_wood","chore/gather_twigs","chore/pull_rafters"]
 const WATER := ["water","chore/haul_water","chore/melt_snow"]
 
 
+## 可排的心愿菜在前，其余可做的按菜谱原序排。排不上的仍能翻看缺料、手艺或冲突原因。
+static func menu(run: Dictionary, tasks: Array) -> Array:
+	var wish: Dictionary = run.get("wish",{})
+	var target := "" if wish.get("done",false) else str(Data.table("wishes").get(wish.get("id",""),{}).get("target",""))
+	var ready := []
+	var rest := []
+	for id in Data.table("recipes"):
+		var dish := page(run,tasks,id)
+		var ok: bool = not dish.routes.is_empty()
+		var tag := "可排" if ok else ("暂缓" if dish.missing.is_empty() else "缺料")
+		if "cook/"+id in tasks: tag = "已排"
+		if ok and id==target: tag = "心愿"
+		var row := {"id":id,"tag":tag,"page":dish}
+		var group := ready if ok else rest
+		if id==target: group.push_front(row)
+		else: group.append(row)
+	return ready+rest
+
+
 ## 只枚举今天确实可见且有用的前置。打水和添柴可交叉，先拆旧料才能劈柴。
 static func _preparations(r: Dictionary, tasks: Array, missing: Dictionary, fuel: int) -> Array:
 	var available := {}
