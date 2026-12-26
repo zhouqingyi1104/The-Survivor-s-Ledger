@@ -167,7 +167,7 @@ func _heat() -> void:
 	check(not page.add_job("chop_wood") and "木料" in page.message and page.spent==0,"还没取到木料")
 	check(page.add_job("pull_rafters") and not page.add_job("pull_rafters"),"同一根椽子只拆一次")
 	check(not page.add_job("strip_planks") and "18:00" in page.message and page.stock=={"firewood":2},"赶不及不扣时")
-	check(page.add_job("melt_snow") and not page.done and "半夜" in page.message and "撤" in page.hint(),"化雪要扣一捆柴")
+	check(page.add_job("melt_snow") and not page.done and "弱火到天亮，回暖减半" in page.message and "撤" in page.hint(),"化雪要扣一捆柴")
 	check(page.undo() and page.stock=={"firewood":2} and "挑" in page.hint(),"提示跟着已排工序变")
 	check(page.add_job("haul_water") and page.done and page.spent==240 and not page.add_job("strip_planks"),"先拆再挑，暖一夜")
 	check(page.undo() and not page.done and page.undo() and page.order.is_empty(),"做对后仍能另试")

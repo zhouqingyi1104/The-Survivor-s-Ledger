@@ -62,7 +62,7 @@ func _apply(ids: Array) -> bool:
 	elif water==0 and fire>=2: message = "柴有了。化雪也得烧柴，井边挑水则要多花时间。"
 	elif water==0 and Inv.count(stock,"wood")>0: message = "留下木料能修门，劈开才是柴。"
 	elif water==0: message = "水缸还空着。"
-	elif fire==1: message = "一捆柴只够半夜。换个取水办法，或再添柴。"
+	elif fire==1: message = "一捆柴能烧"+Post.Stove.WEAK_SHORT+"。换个取水办法，或再添柴。"
 	elif not done: message = "水够了，还要给夜里留两捆柴。"
 	else: message = "20:00 火盆点着了。"
 	return true

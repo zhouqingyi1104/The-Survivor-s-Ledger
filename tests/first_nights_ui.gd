@@ -393,7 +393,7 @@ func _prepare_fire() -> bool:
 	if not await _follow("agenda") or not check(main.has_modal("agenda"),"打开差事"): return false
 	var short := button_named("agenda","firewood_plan","gather_twigs")
 	var full := button_named("agenda","firewood_plan","pull_rafters")
-	if not check(short!=null and full!=null and "够一夜" in full.text and "半夜" in short.text,"看清多久能换来一夜的柴"): return false
+	if not check(short!=null and full!=null and "够一夜" in full.text and "整夜弱火" in short.text and "体温最多回到 70" in short.tooltip_text,"看清多久能换来一夜的柴"): return false
 	await _snap("18a-heat")
 	await click(full)
 	if not check(before==r and "柴 0 → 2 捆" in labels(main._modals.agenda),"确认前仍可改主意"): return false

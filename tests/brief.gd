@@ -124,14 +124,14 @@ func test_cold_without_fuel() -> void:
 	var joined := _join(Brief.lines(run))
 	check(joined.contains("没有柴也没有炭"), "冷夜缺燃料没说：%s" % joined)
 
-	# 还有一捆：从"要命"降成"提醒"，并且说清一捆只够烧半夜
+	# 还有一捆：从"要命"降成"提醒"，并且说清一捆柴烧弱火到天亮
 	var few := _cold_day()
 	few.home = {"firewood": 1}
 	few.heated = false
 	var lines := Brief.lines(few)
 	var hit := false
 	for l in lines:
-		if str(l.text).contains("只够烧半夜"):
+		if str(l.text).contains("一捆柴能烧弱火到天亮，回暖减半，体温最多回到 70"):
 			hit = true
 			check(int(l.level) == Brief.NOTE, "只剩一捆时不该是最高级")
 	check(hit, "只剩一捆柴时没提醒：%s" % _join(lines))
@@ -186,12 +186,12 @@ func test_no_food_or_water() -> void:
 	check(_join(Brief.lines(empty_oil)).contains("没有柴也没有炭"), "发电机无油且无柴炭应提醒")
 	var coal := _cold_day()
 	coal.home = {"rice": 1, "water": 1, "charcoal": 1}
-	check(not _join(Brief.lines(coal)).contains("只够烧半夜"), "一块炭足够整夜，不能说一捆柴")
+	check(not _join(Brief.lines(coal)).contains("弱火") and not _join(Brief.lines(coal)).contains("只够烧半夜"), "一块炭足够整夜，不能说一捆柴")
 	Post._heat(coal)
 	check(coal.heated and not coal.heat_weak, "实际烧炭应是整夜的强火")
 	var one_wood := _cold_day()
 	one_wood.home = {"rice": 1, "water": 1, "firewood": 1}
-	check(_join(Brief.lines(one_wood)).contains("只够烧半夜"), "只有一捆柴应提示弱火")
+	check(_join(Brief.lines(one_wood)).contains("弱火到天亮，回暖减半") and not _join(Brief.lines(one_wood)).contains("只够烧半夜"), "只有一捆柴应提示弱火")
 	Post._heat(one_wood)
 	check(one_wood.heated and one_wood.heat_weak, "实际烧一捆柴应是弱火")
 	one_wood.t = (int(one_wood.pday) - 1) * Post.DAY + Post.HEAT_AT

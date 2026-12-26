@@ -202,11 +202,11 @@ func test_hints() -> void:
 	check(joined.contains("地窖"), "没修地窖该提一句：%s" % joined)
 	check(hints.size() <= 2, "提醒超过两条，会把残页撑破：%s" % str(hints))
 
-	# 生了火但只烧半夜：不说"没生火"，改说一捆柴不够
+	# 生了火但火势弱：不说"没生火"，改说一捆柴不够
 	var half := _run()
 	half.heated = true
 	half.heat_weak = true
-	check(" / ".join(DeathReport.hints(half, "freeze")).contains("只够烧半夜"), "一捆柴只烧半夜没说出来")
+	check(" / ".join(DeathReport.hints(half, "freeze")).contains("一捆柴能烧弱火到天亮，回暖减半，体温最多回到 70"), "一捆柴升温的时长、速度和上限要说清")
 
 	# 主因与提醒必须同源：判词说冻死，提醒就不该讲饿
 	var tie := _run()

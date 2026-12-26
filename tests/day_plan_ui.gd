@@ -175,10 +175,10 @@ func _firewood() -> void:
 	var before := run.duplicate(true)
 	if not await _open_day(): return
 	var twig := button_named("agenda","firewood_plan","gather_twigs")
-	if not check(twig!=null and "半夜" in twig.text and "够一夜" in button_named("agenda","firewood_plan","pull_rafters").text,"能比较捡枝与拆椽"): return
+	if not check(twig!=null and "整夜弱火" in twig.text and "回暖减半" in twig.tooltip_text and "够一夜" in button_named("agenda","firewood_plan","pull_rafters").text,"能比较捡枝与拆椽"): return
 	await _save("06-heat")
 	await click(twig)
-	if not check("柴 0 → 1 捆" in labels(main._modals.agenda) and "仅半夜" in labels(main._modals.agenda),"捡一捆不承诺够整夜"): return
+	if not check("柴 0 → 1 捆" in labels(main._modals.agenda) and "弱火到天亮，回暖减半" in labels(main._modals.agenda),"捡一捆不承诺烧旺火"): return
 	await click(button_named("agenda","queue_remove","chore/gather_twigs"))
 	await click(button_named("agenda","firewood_plan","chop_wood"))
 	var panel := main._modals.agenda.find_child("DayQueue",true,false) as Control

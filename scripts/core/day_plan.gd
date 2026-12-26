@@ -75,7 +75,7 @@ static func stock(run: Dictionary) -> Dictionary:
 
 
 ## 从今日已有工序挑出可办的几种生火办法。只预演，不选中，不预支物资。
-## 够一夜时先看不费木料的，再看节约时间的。凑不齐两捆也可先烧半夜。
+## 够一夜时先看不费木料的，再看节约时间的。只有一捆就烧弱火。
 static func firewood_options(run: Dictionary) -> Array:
 	if not heat_short(run) or Post.day_minute(run)>=Post.DUSK_AT or Post.is_busy(run) or danger(run)!="": return []
 	var ids := {}

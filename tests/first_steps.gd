@@ -114,7 +114,7 @@ func _hearth() -> void:
 	Post.Neighbor.state(r).stage="closed"
 	var old := r.duplicate(true)
 	var first := Guide.yard(r)
-	check(first.id=="agenda" and "90 分钟" in first.hint and "半夜" in first.hint and r==old,"仅一捆柴不夸大")
+	check(first.id=="agenda" and "90 分钟" in first.hint and "弱火到天亮，回暖减半" in first.hint and r==old,"仅一捆柴不夸大")
 	r.agenda.items.append({"id":"pull_rafters","kind":"chore","done":false})
 	var next := Guide.yard(r)
 	check(next.id=="agenda" and "拆偏厦旧椽" in next.hint and "够烧一夜" in next.hint,"能烧一夜时先教长短取舍")

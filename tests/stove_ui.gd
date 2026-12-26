@@ -36,7 +36,7 @@ func _check_kitchen() -> void:
 	await frames()
 	if not check(main.has_modal("cook"),"从灶台打开菜谱"): return
 	if not check("回暖减半" in labels(main._modals.cook),"解释一捆柴怎样匀到天亮"): return
-	check(_mark("stove_heat","congee")=="够烧一夜" and _mark("stove_heat","eight_treasure")=="只够半夜","同一份库存，两种取暖结果")
+	check(_mark("stove_heat","congee")=="够烧一夜" and _mark("stove_heat","eight_treasure")=="弱火到天亮","同一份库存，两种取暖结果")
 	check("木炭 ×1" in _mark("stove_cost","eight_treasure") and "柴 ×1" in _mark("stove_cost","congee"),"用料显示实际点火")
 	for rid in Post.Data.table("recipes"):
 		var button := button_named("cook","cook_recipe",rid)
@@ -63,7 +63,7 @@ func _check_kitchen() -> void:
 	if not check(main.modal_count()==0 and r.busy.get("kind")=="cook" and r.home.firewood==1 and not r.home.has("charcoal"),"只扣一筐炭，留柴给夜里"): return
 	main._screen.advance(60)
 	await frames()
-	check(r.busy.is_empty() and r.home.has("eight_treasure") and r.heated and r.heat_weak,"菜出锅，留下的柴烧半夜")
+	check(r.busy.is_empty() and r.home.has("eight_treasure") and r.heated and r.heat_weak,"菜出锅，留下的柴烧弱火")
 	Dialogs.cook()
 	await frames()
 	check(_mark("stove_heat","congee")=="","过八点不再预报今晚")

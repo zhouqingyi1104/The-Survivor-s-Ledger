@@ -61,14 +61,14 @@ static func _cook(body: VBoxContainer, preferred := "") -> void:
 			var heat := Post.heat_after_cook(run,cost)
 			if heat!="":
 				h.add_child(_heat_label(heat,rid))
-				if heat=="weak": h.add_child(UI.label("用量 · 回暖减半",14,UI.GOLD))
+				if heat=="weak": h.add_child(UI.label("回暖减半",14,UI.GOLD))
 		Kit.action(h, "下锅（%d 分钟）" % Post.ACTIONS.cook[1], func(): Kit.start("cook", func(): return Post.act_cook(Game.run, rid)), block)
 		h.get_child(-1).set_meta("cook_recipe",rid)
 		body.add_child(h)
 
 
 static func _heat_label(heat: String, rid: String) -> Label:
-	var words := {"none":"今晚没火","weak":"只够半夜","full":"够烧一夜"}
+	var words := {"none":"今晚没火","weak":"弱火到天亮","full":"够烧一夜"}
 	var color := UI.JADE if heat=="full" else (UI.GOLD if heat=="weak" else UI.CINNABAR)
 	var mark := UI.label(words[heat],16,color)
 	mark.set_meta("stove_heat",rid)

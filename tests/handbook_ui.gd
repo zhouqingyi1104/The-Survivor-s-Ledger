@@ -78,7 +78,7 @@ func _from_title() -> void:
 	await _do(["work_chop_wood"])
 	if not check(not _lesson().done and "木料" in _lesson()._status.text and _lesson().board.trial.spent==0,"没有木料不扣工时"): return
 	await _do(["work_pull_rafters","work_melt_snow"])
-	if not check(not _lesson().done and _lesson()._next.disabled and "半夜" in _lesson()._status.text,"看见少一捆柴的后果"): return
+	if not check(not _lesson().done and _lesson()._next.disabled and "弱火到天亮，回暖减半" in _lesson()._status.text,"看见少一捆柴的后果"): return
 	await _take("19-half")
 	await _do(["work_undo","hint"])
 	if not check("挑" in _lesson()._status.text,"提示另一种取水办法"): return
