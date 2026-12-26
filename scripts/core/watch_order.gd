@@ -111,8 +111,32 @@ static func _shape(order) -> bool:
 	return order.kind=="lure" and order.source in SIDES and order.amount>=1 and order.amount<=Defense.LURE_MAX
 
 
+## 方针落笔时最多抄两道调令，只存意图，实战仍需按当时的守位、精力和来敌重新确认。
+static func valid_plan(orders, day: int) -> bool:
+	if not orders is Array or orders.is_empty() or orders.size()>=Defense.rounds(): return false
+	var previous := 0
+	for order in orders:
+		if not _shape(order) or order.day!=day or order.round<=previous: return false
+		previous = int(order.round)
+	return true
+
+
+static func reminder(run: Dictionary) -> Dictionary:
+	if run.get("night_policy")!="manual" or run.get("night",{}).get("acted",false): return {}
+	var plan = run.get("today",{}).get("watch_plan")
+	if not valid_plan(plan,int(run.pday)): return {}
+	for order in plan:
+		if order.round==run.night.get("round"):
+			return {"order":order.duplicate(),"reason":_block(run,order.kind,order.source,order.target,int(order.amount))}
+	return {}
+
+
 ## 每张生死簿快照也过同一入口。旧卷不用补字段，已结算的调度只供战报回看。
 static func valid_saved(run: Dictionary) -> bool:
+	var today = run.get("today")
+	if today is Dictionary and today.has("watch_plan"):
+		if int(run.get("version",0))<44 or run.get("night_policy")!="manual" or run.get("plan_due",false): return false
+		if not _whole(run.get("pday")) or not valid_plan(today.watch_plan,int(run.pday)): return false
 	var night = run.get("night",{})
 	if not night is Dictionary: return false
 	var current = night.get("wave",{})

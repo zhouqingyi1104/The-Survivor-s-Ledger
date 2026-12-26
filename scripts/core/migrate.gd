@@ -49,6 +49,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v41：早摘只在新开的菜畦工单中出现。旧卷正在浇水或等收成的，仍按原来整层照看。
 ## v42：自家溢水槽只在玩家亲手留水后启用。旧卷和回溯页不扣水，不补浇。
 ## v43：接灯可另托一趟货。旧灯图与交手中的波次不追加追兵，不补发货物。
+## v44：试守后手抄的轮间调令只保留到当夜。旧局不代写、不自动下令。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {
@@ -235,5 +236,6 @@ static func upgrade(run: Dictionary) -> Dictionary:
 				entry.erase("cargo")
 				entry.erase("kept")
 		if run.get("night") is Dictionary and run.night.get("wave") is Dictionary: run.night.wave.erase("cargo")
+	if v < 44 and run.get("today") is Dictionary: run.today.erase("watch_plan")
 	run.version = VERSION
 	return run

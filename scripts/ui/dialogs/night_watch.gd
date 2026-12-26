@@ -10,6 +10,7 @@ const Cargo = Defense.Routes.Cargo
 const Orders = preload("res://scripts/core/watch_order.gd")
 const Ahead = preload("res://scripts/core/day_ahead.gd")
 const WatchTable = preload("res://scripts/ui/widgets/watch_table.gd")
+const Drill = preload("res://scripts/ui/dialogs/night_drill.gd")
 
 
 # ---------- 守夜方针（21:00） ----------
@@ -32,7 +33,12 @@ static func _night_plan(body: VBoxContainer) -> void:
 	var omen := UI.para("%s今夜要来 %d 只%s，分三轮撞门、窗、院墙。" % [
 		warning,total, ("（%s）" % mods) if mods != "" else ""], 18, UI.GOLD if call!="" else UI.INK)
 	omen.name = "NightApproach"
-	body.add_child(omen)
+	var opening := UI.hbox(8)
+	opening.add_child(omen)
+	var rehearse := UI.button("试守三轮",Drill.open,false,"用今晚的灯油、柴和守具，试两次换防或引尸。")
+	rehearse.name = "TryNightDrill"
+	opening.add_child(rehearse)
+	body.add_child(opening)
 	body.add_child(UI.para("每撞一下扣 %d 点耐久，剩不到四分之一就可能挤进院。估算未计轮间修补、迎击和精力变化。" % Defense.leak_damage(int(run.pday), run), 16))
 	var forecast := Defense.preview_night(run, wave)
 	var bonuses := []
@@ -118,6 +124,9 @@ static func _night_panel(body: VBoxContainer) -> void:
 	var block := Post.night_block(run,0)
 	var action_note := "只够做一件事。" if block=="" else block
 	if night.has("order"): action_note = Orders.label(night.order)+"。"
+	var reminder := Orders.reminder(run)
+	if not reminder.is_empty():
+		action_note = "纸上写着%s，待你下令。"%Orders.label(reminder.order) if reminder.reason=="" else "原调令用不了。"+reminder.reason
 	var call := Defense.approach(wave,idx)
 	var lead := "第 %d / %d 轮" % [idx+1,night.rounds] if call=="" else call
 	var amount: int = pv.surfaces.gate.count + pv.surfaces.window.count + pv.surfaces.wall.count
@@ -269,7 +278,10 @@ static func _order_table(body: VBoxContainer, run: Dictionary) -> void:
 		return
 	var table := WatchTable.new()
 	body.add_child(table)
-	table.setup(run,_issue.bind(run))
+	var note := Orders.reminder(run)
+	if not note.is_empty() and note.reason!="":
+		body.add_child(UI.para("试排时想%s。%s请当场改排。"%[Orders.label(note.order),note.reason],16,UI.CINNABAR))
+	table.setup(run,_issue.bind(run),"shift",note.get("order",{}))
 
 
 static func _issue(offer: Dictionary, run: Dictionary) -> void:

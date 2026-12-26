@@ -24,11 +24,13 @@ var _outcome: Label
 var _cart: Label
 var _why: Label
 var _confirm: Button
+var _practice := false
 
 
-func setup(run: Dictionary, commit: Callable, initial := "shift") -> void:
+func setup(run: Dictionary, commit: Callable, initial := "shift", note: Dictionary = {}, practice := false) -> void:
 	_run = run.duplicate(true)
 	_commit = commit
+	_practice = practice
 	_dark = UI.dark
 	_mode = initial
 	_counts = Defense.round_split(run.night.wave,run.night.round)
@@ -85,11 +87,20 @@ func setup(run: Dictionary, commit: Callable, initial := "shift") -> void:
 	add_child(UI.sep())
 	var foot := UI.hbox(12)
 	add_child(foot)
-	foot.add_child(UI.expand(UI.para("确认后，这一轮就不能再修补、贴符或布守具。",15,UI.INK_SOFT)))
+	var hint := "在纸上试排。回到方针页前都可改动，不扣精力。" if practice else "确认后，这一轮就不能再修补、贴符或布守具。"
+	foot.add_child(UI.expand(UI.para(hint,15,UI.INK_SOFT)))
 	_confirm = UI.seal_button("",_accept)
 	_confirm.name = "ConfirmOrder"
 	foot.add_child(_confirm)
 	_choose_defaults()
+	if not note.is_empty() and Orders.valid_plan([note],int(run.pday)) and note.round==run.night.round:
+		var proposed := Orders.quote(_run,note.kind,note.source,note.target,int(note.amount))
+		if proposed.reason=="":
+			_mode = note.kind
+			_source = note.source
+			_target = note.target
+			_amount = int(note.amount)
+			if not practice: _how.text += "　·　已按试排选好，可改"
 	_draw_state()
 
 
@@ -191,7 +202,7 @@ func _draw_state() -> void:
 			cell.text = str(old) if after==old else "%d → %d"%[old,after]
 			cell.add_theme_color_override("font_color",color)
 	_confirm.disabled = not ok
-	_confirm.text = "确认下令"
+	_confirm.text = "试一下" if _practice else "确认下令"
 	if _cart!=null: _draw_cart(before,_offer.after if ok else {})
 	if ok:
 		var after: Dictionary = _offer.after
@@ -209,6 +220,7 @@ func _draw_state() -> void:
 		advice.append("左为不动，右为下令后。暂按眼前情形估算，途中可能遇事。" if not after.advanced else "左为不动，右为下令后。两边都算到下轮来时。")
 		_why.text = " ".join(advice)
 		_confirm.text = "%s　·　精力 −%d"%[Orders.label(_offer.order),_offer.cost]
+		if _practice: _confirm.text = "试排　"+_confirm.text
 	else:
 		_outcome.text = _offer.reason if _target!="" else "没有能接应的守处。"
 		_outcome.add_theme_color_override("font_color",UI.CINNABAR)
