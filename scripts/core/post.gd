@@ -26,6 +26,7 @@ const Well = preload("res://scripts/core/well_turns.gd")
 const Album = preload("res://scripts/core/letter_album.gd")
 const Drying = preload("res://scripts/core/food_drying.gd")
 const Stove = preload("res://scripts/core/stove.gd")
+const Meals = preload("res://scripts/core/meal_schedule.gd")
 const Expansion = preload("res://scripts/core/home_expansion.gd")
 const Floors = preload("res://scripts/core/home_floor.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -218,6 +219,9 @@ static func advance(run: Dictionary, minutes: int) -> String:
 			return "event"
 		var m := day_minute(run)
 		var step := mini(TICK, left)
+		# 午饭夹在两个日程节点之间。按点取用，但不打断等候，也不改变未留单的时钟。
+		if run.has("meal_schedule") and m<Meals.TIMES[1]:
+			step = mini(step,Meals.TIMES[1]-m)
 		# Finish work at its actual minute, even after split advances. Otherwise a
 		# valid finish just before a crisis deadline can be rounded into the crisis.
 		var work_end := int(run.busy.get("end", 0))
@@ -318,7 +322,22 @@ static func _tick(run: Dictionary, hours: float) -> void:
 			plot.days = float(plot.days) + hours / 24.0
 
 
+static func _table_meal(run: Dictionary, minute: int) -> void:
+	if not Meals.due(run,minute): return
+	if can_act(run,0)!="" or not run.fight.is_empty() or in_night(run): return
+	var meal := Meals.select(run,run.meal_schedule)
+	if meal.is_empty(): return
+	# 只列家中实物，取用时仍然记入当天吃过的东西、心愿和日志。
+	var served := []
+	for id in meal:
+		if use_item(run,id)=="": served.append(id)
+	if served.is_empty(): return
+	run.today.get_or_add("served",[]).append({"minute":minute,"meal":served})
+	State.note(run,"按点吃饭 · " + Meals.receipt(minute,served))
+
+
 static func _checkpoint(run: Dictionary, m: int) -> String:
+	if run.has("meal_schedule") and m in Meals.TIMES: _table_meal(run,m)
 	# 夜战：到点结算下一轮
 	if in_night(run) and m == Defense.round_minute(int(run.night.round)):
 		return "wave_round"

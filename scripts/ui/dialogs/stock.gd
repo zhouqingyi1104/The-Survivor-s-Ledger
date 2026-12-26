@@ -30,7 +30,11 @@ static func open() -> void:
 static func _build(body: VBoxContainer) -> void:
 	var run: Dictionary = Game.run
 	var ledger := UI.vbox(12)
-	ledger.add_child(label("物资簿  ·  家中收藏", 16, Color("#765044")))
+	var head := UI.hbox(8)
+	head.add_child(label("物资簿  ·  家中收藏",16,Color("#765044")))
+	head.add_child(UI.spacer())
+	preload("res://scripts/ui/dialogs/meal_schedule.gd").link(head,run)
+	ledger.add_child(head)
 	if run.get("phase")=="post" and Post.Mainline.Bundle.chosen(run)!="":
 		preload("res://scripts/ui/dialogs/road_bundle.gd").link(ledger)
 	var categories: Array[String] = ["全部"]

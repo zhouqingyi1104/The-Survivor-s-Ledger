@@ -44,6 +44,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v36：补信册按本卷实答记录开页。旧卷不代拼，回过的信可以随时取来补。
 ## v37：亲自调度记下本轮换防或引尸。旧卷保留原来守位与行动次数，不代下令。
 ## v38：井班水单仅在玩家亲手解出并交付后入册。旧卷从当旬接手，不补发过去的帮工或守力。
+## v39：按点吃饭只在玩家亲手留单后启用。旧局和快照不预选，也不补吃。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {
@@ -213,5 +214,8 @@ static func upgrade(run: Dictionary) -> Dictionary:
 			run["last_hurt"] = {}
 	if v < 22:
 		run.erase("hundred_days")
+	if v < 39:
+		run.erase("meal_schedule")
+		if run.get("today") is Dictionary: run.today.erase("served")
 	run.version = VERSION
 	return run

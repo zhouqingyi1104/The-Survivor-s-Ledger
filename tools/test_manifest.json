@@ -228,6 +228,24 @@
       "success_regex": "(?m)^\\[worksite_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "meal_schedule",
+      "entry": "tests/meal_schedule.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[meal_schedule\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "meal_schedule_ui",
+      "entry": "tests/meal_schedule_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[meal_schedule_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "stove",
       "entry": "tests/stove.gd",
       "kind": "script",
