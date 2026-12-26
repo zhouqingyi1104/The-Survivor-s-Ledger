@@ -103,7 +103,7 @@ func _ready() -> void:
 		var file := FileAccess.open(dst.path_join("cameras.json"), FileAccess.WRITE)
 		file.store_string(JSON.stringify(marks, "\t"))
 	print("[courtyard_work_ui] checks=%d failures=0" % checks)
-	get_tree().quit()
+	main.quit_game()
 
 
 func gate(prefix: String) -> bool:

@@ -218,6 +218,5 @@ func _ready() -> void:
 		await push_escape(false)
 	check(confirmed == 0 and leaked == 0, "设置中的 Esc 穿透到底层")
 	print("弹窗 Esc 验收：%d 项检查，%d 处失败" % [checks, failures])
-	main.queue_free()
-	await frames()
-	get_tree().quit(0 if failures == 0 else 1)
+	if failures > 0: get_tree().quit(1)
+	else: main.quit_game()

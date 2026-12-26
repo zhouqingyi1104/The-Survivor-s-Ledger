@@ -118,6 +118,12 @@ func _ready() -> void:
 		for i in 4: await get_tree().physics_frame
 	_paths(world, "three chairs")
 	_check_grounding(world, player, run)
+	# 这里只搭院子，不经过 Main。收掉仍在播放的脚步，再给混音线程留出真实时间。
+	world.queue_free()
+	Sfx.end_session()
+	var until := Time.get_ticks_msec()+240
+	while Time.get_ticks_msec()<until: await get_tree().process_frame
+	check(Sfx._streams.is_empty() and Sfx._pool.all(func(p): return not p.playing and p.stream == null), "footsteps released")
 	print("[C2_NAV] ", checks - failed, "/", checks, " failed=", failed)
 	get_tree().quit(1 if failed else 0)
 

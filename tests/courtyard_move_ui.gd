@@ -183,4 +183,5 @@ func _ready() -> void:
 	SaveFile.forget(Game.save_path)
 	SaveFile.forget(Game.meta_path)
 	print("C2 viewport: %d checks, %d failures" % [checks, failures])
-	get_tree().quit(1 if failures > 0 else 0)
+	if failures > 0: get_tree().quit(1)
+	else: main.quit_game()
