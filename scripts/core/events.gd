@@ -7,6 +7,7 @@ extends RefCounted
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Consumables = preload("res://scripts/core/consumables.gd")
+const Goods = preload("res://scripts/core/event_goods.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
 const Neighbor = preload("res://scripts/core/neighbor.gd")
@@ -89,10 +90,11 @@ static func choice_block(run: Dictionary, choice: Dictionary) -> String:
 	return ""
 
 
-static func choose(run: Dictionary, idx: int) -> String:
+static func choose(run: Dictionary, idx: int, ticket = null) -> String:
 	var id: String = run.pending_event
 	if id == "":
 		return ""
+	if ticket!=null and (id.begins_with("world:") or id.begins_with("n_") or id.begins_with(Calls.PREFIX)): return Goods.CHANGED
 	if id.begins_with("world:"): return Director.choose(run, idx)
 	var e: Dictionary = entry(run)
 	if e.is_empty() or idx < 0 or idx >= e.choices.size():
@@ -102,16 +104,16 @@ static func choose(run: Dictionary, idx: int) -> String:
 		Explore.capture_if_due(run)
 		return result
 	var choice: Dictionary = e.choices[idx]
+	if ticket!=null and not Goods.matches(run,choice,ticket): return Goods.CHANGED
 	if not choice_ok(run, choice):
 		return "做不到。"
 	var req: Dictionary = choice.get("req", {})
 	for k in req:
 		var n := int(req[k])
 		match k:
-			"any_food":
-				Inv.take_any(run.home, Inv.food_ids(run.home), n)
-			"any_grain":
-				Inv.take_any(run.home, Inv.GRAINS, n)
+			"any_food","any_grain":
+				if ticket!=null: Inv.take_all(run.home,ticket.items)
+				else: Inv.take_any(run.home, Inv.food_ids(run.home) if k=="any_food" else Inv.GRAINS,n)
 			"silver":
 				run.silver -= n
 			_:

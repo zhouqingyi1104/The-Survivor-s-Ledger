@@ -12,14 +12,15 @@ const Neighbor = preload("res://scripts/core/neighbor.gd")
 const Director = preload("res://scripts/core/director.gd")
 const Kit = preload("res://scripts/ui/dialogs/kit.gd")
 const Clock = preload("res://scripts/core/return_clock.gd")
+const Goods = preload("res://scripts/ui/dialogs/event_goods.gd")
 
 
 static func open() -> void:
 	var run: Dictionary = Game.run
-	UI.open_modal("event", Events.entry(run).get("title", "邻里来信"), _build.bind(run.pending_event), false, 720)
+	UI.open_modal("event", Events.entry(run).get("title", "邻里来信"), _build.bind(run.pending_event,{}), false, 720)
 
 
-static func _build(body: VBoxContainer, opening: String) -> void:
+static func _build(body: VBoxContainer, opening: String, drafts: Dictionary) -> void:
 	var run: Dictionary = Game.run
 	if run.pending_event == "":
 		body.add_child(UI.para(run.event_result, 19, UI.INK))
@@ -55,10 +56,13 @@ static func _build(body: VBoxContainer, opening: String) -> void:
 		var text: String = c.text
 		if not c.get("req", {}).is_empty():
 			text += "　［需：%s］" % req_text(c.req)
-		var b := UI.button(text, _answer.bind(run,run.pending_event,k), not ok, block)
+		var bill = Goods.ticket(run,c,drafts,k)
+		var b := UI.button(text, _answer.bind(run,run.pending_event,k,bill), not ok, block)
 		if e.has("appointment"): b.name = "VisitorReply%d"%k
+		elif bill!=null: b.name = "EventReply%d"%k
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		body.add_child(b)
+		if bill!=null: Goods.attach(body,run,c,k,drafts,bill)
 		if c.get("hint", "") != "":
 			body.add_child(UI.para(c.hint, 15, UI.INK_SOFT))
 		if str(run.pending_event).begins_with("world:"):
@@ -94,9 +98,9 @@ static func _reserve(run: Dictionary) -> void:
 	Kit.act(Neighbor.prepare_pry.bind(run))
 
 
-static func _answer(run: Dictionary, id: String, k: int) -> void:
-	if not is_same(run,Game.run) or id!=Game.run.pending_event or not UI.has_modal("event"): return
-	Kit.act(func(): return Events.choose(run,k))
+static func _answer(run: Dictionary, id: String, k: int, bill = null) -> void:
+	if not is_same(run,Game.run) or id!=Game.run.pending_event or not UI.has_modal("event") or UI.has_modal(Goods.KEY): return
+	Kit.act(func(): return Events.choose(run,k,bill))
 
 
 static func _guest(body: VBoxContainer, e: Dictionary) -> void:

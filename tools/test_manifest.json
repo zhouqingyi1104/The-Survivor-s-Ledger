@@ -1533,6 +1533,24 @@
       "success_regex": "(?m)^\\[field_time_ui\\] checks=[1-9][0-9]* completed=(?P<count>[1-9][0-9]*)/(?P=count) failures=0\\r?$"
     },
     {
+      "id": "event_goods",
+      "entry": "tests/event_goods.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 120,
+      "success_regex": "(?m)^\\[event_goods\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
+      "id": "event_goods_ui",
+      "entry": "tests/event_goods_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 260,
+      "success_regex": "(?m)^\\[event_goods_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "offline_events",
       "entry": "tests/offline_events.gd",
       "kind": "script",

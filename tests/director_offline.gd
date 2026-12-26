@@ -31,10 +31,13 @@ func _ready() -> void:
 
 	StoryDirector.offline_override = -1
 	Game.run = {}
-	main.queue_free()
-	await frames(4)
 	print("[director_offline] %d 项检查，失败 %d 处" % [checks, failures])
-	get_tree().quit(0 if failures == 0 else 1)
+	if failures:
+		main.queue_free()
+		await frames(4)
+		get_tree().quit(1)
+	else:
+		main.quit_game()
 
 
 func test_rule() -> void:
