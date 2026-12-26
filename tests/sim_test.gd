@@ -67,6 +67,8 @@ var balance_active := false
 var balance_finished := false
 var bot_chores := false
 var bot_max_trips := 1
+## 百日对照可在家里水足时不再汲水。负数保留逢井必打的原打法。
+var bot_refill_below := -1
 var balance_first_error := ""
 ## B4 只记真实完成的事件决定；不把弹窗出现或失败尝试计作收益。
 var balance_events: Array = []
@@ -639,7 +641,7 @@ func choose_action(run: Dictionary) -> bool:
 		return Post.sleep(run) == ""
 	if State.attr(run, "energy") < 25:
 		return Post.act_rest(run) == ""
-	if not run.well_used and Post.draw_water(run) == "":
+	if not run.well_used and (bot_refill_below<0 or Inv.count(run.home,"water")<bot_refill_below) and Post.draw_water(run) == "":
 		return true
 	var wave_soon := wave_tonight or not Defense.wave_for_day(run.pday + 1).is_empty()
 	if wave_soon and not "no_door" in vows_picked and int(run.door.cur) < int(run.door.max) - 30 and Inv.count(run.home, "wood") > 0:

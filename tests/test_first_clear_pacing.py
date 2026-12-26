@@ -20,6 +20,40 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_spillway_and_refill(self):
+        rows = []
+        for below in (0, 12):
+            for enabled in (False, True):
+                r = sample()
+                r.update(spillway=enabled, refill_below=below, irrigated=[[22, 2], [99, 1]] if enabled else [],
+                         home={"water": 2, "garden": 1})
+                for part in (r["total"], r["acts"][0]):
+                    part.update(pump=3, haul=1, water_minutes=135)
+                if enabled:
+                    r["acts"][1].update(spillway_plans=1, irrigations=1, irrigated_beds=2)
+                    r["acts"][4].update(irrigations=1, irrigated_beds=1)
+                    r["total"].update(spillway_plans=1, irrigations=2, irrigated_beds=3)
+                rows.append(r)
+        lines = [log(row).split("[first_clear_pacing]")[0] for row in rows]
+        marker = "[spillway_journey] 32 checks, 0 failures"
+        text = "".join(lines) + marker
+        self.assertEqual(parse(text), rows)
+        model = estimate(rows[1], {})
+        self.assertEqual((model["water_jobs"], model["garden_jobs"], model["irrigations"]), (4, 1, 2))
+        self.assertEqual(model["contributions_minutes"]["spillway_plans"], 0.42)
+        self.assertEqual(estimate(rows[1], {"spillway_plans": 0})["total_minutes"], estimate(rows[0], {})["total_minutes"])
+        for bad in (log(rows[0]), lines[0]+text, "".join(lines[1:])+marker, text.replace("5001", "5002", 1),
+                    text.replace('"refill_below": 12', '"refill_below": 0'), text.replace('"spillway": false', '"spillway": 0'),
+                    text.replace("[22, 2]", "[21, 2]"), text.replace("[99, 1]", "[22, 1]"),
+                    text.replace("[22, 2]", "[22, 9]"), text.replace("[22, 2]", "[22, true]"),
+                    text.replace("[99, 1]", "[99]"), text.replace("[99, 1]", "[49, 1]"),
+                    text.replace('"haul": 1', '"haul": 0'), text.replace('"pump": 3', '"pump": 2'),
+                    text.replace('"water": 2', '"water": false'), text.replace('"garden": 1', '"garden": -1'),
+                    text.replace('"irrigated_beds": 2', '"irrigated_beds": 1'), text.replace('"spillway": true, ', ''),
+                    text.replace("spillway_journey", "well_journey"), text.replace('"spillway_plans": 1', '"spillway_plans": 0')):
+            with self.assertRaises(ValueError):
+                parse(bad)
+
     def test_first_order_receipts(self):
         names = ["market", "grocery", "smithy", "pawnshop"]
         rows = []

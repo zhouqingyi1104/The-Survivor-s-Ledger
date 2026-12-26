@@ -37,6 +37,8 @@ SECONDS = {
     "well_orders": 30, "well_pours": 6,
     # 第五日翻存货，设置一次顺序、余量和饮水。自动吃喝不计为手动取用。
     "meal_plans": 30,
+    # 只为接槽时的读说明、对照饭单和选择留水刻度计时。日后清晨自行引水不计操作。
+    "spillway_plans": 25,
     # 比对四种用料、读口信与回执、做选择。合做只算一张，归市后话另记字数。
     "first_orders": 36,
 }
@@ -47,7 +49,7 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey|meal_journey|orders_journey|spillway_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
 WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
 ORDERS = {"skip": "不接头单", "single": "单铺各办", "pair": "两家搭伙"}
@@ -124,6 +126,42 @@ def _well_counts(trace: dict) -> None:
         raise ValueError("井班帮工次数不符")
 
 
+def _spillway_counts(trace: dict) -> None:
+    total = trace["total"]
+    if "spillway" not in trace:
+        if "irrigated" in trace or "refill_below" in trace or any(
+            total.get(k, 0) for k in ("spillway_plans", "irrigations", "irrigated_beds", "pump", "haul")
+        ):
+            raise ValueError("溢水槽记录缺少对照方式")
+        return
+    on, refill, records = trace["spillway"], trace.get("refill_below"), trace.get("irrigated")
+    home = trace.get("home")
+    if (type(on) is not bool or type(refill) is not int or refill not in (0, 12)
+            or not isinstance(records, list) or bool(records) != on or not isinstance(home, dict)
+            or any(type(home.get(k)) is not int or home[k] < 0 for k in ("water", "garden"))
+            or total.get("pump", 0) != home["water"] + 1):
+        raise ValueError("接槽、打水方式或家务记录有误")
+    # 只检验这组从第 21 日接槽、次晨起引水的对照。提前为井班分水另测。
+    previous = 21
+    dates = {}
+    for line in records:
+        if not isinstance(line, list) or len(line) != 2 or any(type(v) is not int for v in line):
+            raise ValueError("引水收据缺少日期或畦数")
+        day, beds = line
+        if not previous < day <= 100 or not 1 <= beds <= 8:
+            raise ValueError("引水日期或畦数不符")
+        dates[day] = beds
+        previous = day
+    for i, act in enumerate(trace["acts"]):
+        beds = [v for day, v in dates.items() if (day - 1) // 20 == i]
+        if (act.get("irrigations", 0) != len(beds) or act.get("irrigated_beds", 0) != sum(beds)
+                or act.get("spillway_plans", 0) != int(i == 1 and on)):
+            raise ValueError("引水收据与分幕统计不符")
+        # 井边的普通汲水与多挑一担使用不同的工时。含首日教学。
+        if act.get("pump", 0) * 15 + act.get("haul", 0) * 90 != act.get("water_minutes", 0):
+            raise ValueError("打水次数与工时不符")
+
+
 def _order_counts(trace: dict) -> None:
     total = trace["total"]
     ep = trace.get("epilogue", {})
@@ -173,7 +211,7 @@ def validate(trace: dict) -> None:
         raise ValueError("缺少来信或守夜记录")
     audit = {"visitors", "right", "kites", "supply_rounds", "consumed", "water_minutes", "idle_minutes",
              "played", "street_runs", "labor", "stock", "wishes_met", "wish_meals", "album_pages",
-             "auto_tables", "auto_uses"}
+             "auto_tables", "auto_uses", "irrigations", "irrigated_beds", "pump", "haul"}
     for key in ((SECONDS | FIXED).keys() | audit) - {"prep", "day"}:
         counts = [act.get(key, 0) for act in trace["acts"]]
         if type(total.get(key, 0)) is not int or any(type(v) is not int or v < 0 for v in counts) or sum(counts) != total.get(key, 0):
@@ -186,6 +224,7 @@ def validate(trace: dict) -> None:
     _well_counts(trace)
     _meal_counts(trace)
     _order_counts(trace)
+    _spillway_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -306,6 +345,7 @@ def parse(text: str) -> list[dict]:
                 ("wish_journey", "planned_wishes", [False, True]),
                 ("well_journey", "well_plan", sorted(WELL)),
                 ("orders_journey", "order_style", sorted(ORDERS)),
+                ("spillway_journey", "spillway", [(0, False), (0, True), (12, False), (12, True)]),
                 ("meal_journey", "meal_plan", [(False, False), (False, True), (True, False), (True, True)]),
             ):
                 if any((field in row) != (match[1] == group) for row in results):
@@ -315,7 +355,11 @@ def parse(text: str) -> list[dict]:
                 groups = {}
                 for row in results:
                     key = row["role"], row["seed"], row["guide"], row["selective"]
-                    variant = (row["later_meals"], row[field]) if group == "meal_journey" else row[field]
+                    variant = row[field]
+                    if group == "meal_journey":
+                        variant = (row["later_meals"], variant)
+                    if group == "spillway_journey":
+                        variant = (row["refill_below"], variant)
                     groups.setdefault(key, []).append(variant)
                 if any(sorted(records) != variants for records in groups.values()):
                     raise ValueError(f"{group} 缺少同身份同种子的对照组，或走法重复")
@@ -358,6 +402,10 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "well_nights": trace.get("well_nights", 0),
         "meal_plan": trace.get("meal_plan"), "later_meals": trace.get("later_meals"),
         "order_style": trace.get("order_style"), "order_receipts": trace.get("order_receipts", []),
+        "spillway": trace.get("spillway"), "refill_below": trace.get("refill_below"),
+        "irrigations": trace["total"].get("irrigations", 0),
+        "water_jobs": trace["total"].get("pump", 0) + trace["total"].get("haul", 0) if "spillway" in trace else None,
+        "garden_jobs": trace.get("home", {}).get("garden") if "spillway" in trace else None,
         "manual_uses": trace["total"].get("consumed", 0), "auto_tables": trace["total"].get("auto_tables", 0),
         "auto_uses": trace["total"].get("auto_uses", 0), "auto_items": trace.get("auto_items", {}),
         "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
@@ -400,6 +448,10 @@ def main() -> int:
             mode += f" · {style} · {rule} · 手动 {r['manual_uses']} 份 · 自动 {r['auto_tables']} 顿 {r['auto_uses']} 份"
         if r["order_style"] is not None:
             mode += f" · {ORDERS[r['order_style']]} · {len(r['order_receipts'])} 单"
+        if r["spillway"] is not None:
+            habit = "不足十二瓢才补" if r["refill_below"] else "每日补水"
+            pipe = f"引水 {r['irrigations']} 早" if r["spillway"] else "不接槽"
+            mode += f" · {habit} · {pipe} · 汲水 {r['water_jobs']} 次 · 打理 {r['garden_jobs']} 次"
         if r["planned_wishes"] is not None:
             style = "专程" if r["planned_wishes"] else "顺带"
             mode += f" · {style}了愿 {r['wishes_met']} · 补信 {r['album_pages']}"
