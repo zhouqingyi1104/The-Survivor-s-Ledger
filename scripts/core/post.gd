@@ -55,6 +55,7 @@ const SideCases = preload("res://scripts/core/side_cases.gd")
 const Identity = preload("res://scripts/core/identity_paths.gd")
 const Cycle = preload("res://scripts/core/cycle_inquiry.gd")
 const DeathReport = preload("res://scripts/core/death_report.gd")
+const Work = preload("res://scripts/core/work_results.gd")
 const Agenda = preload("res://scripts/core/agenda.gd")
 
 const DAY := 1440
@@ -1257,17 +1258,7 @@ static func _start(run: Dictionary, kind: String, data := {}) -> void:
 
 
 static func _cancel_work(run: Dictionary) -> void:
-	if run.busy.get("kind") == Craft.KIND:
-		Craft.cancel(run, run.busy.data)
-	if run.busy.get("kind") == "well_turn":
-		Well.cancel(run, run.busy.data)
-	if run.busy.get("kind") == "shared_meal":
-		Kitchen.cancel(run, run.busy.data)
-	if run.busy.get("kind") == "street_run":
-		Atlas.cancel(run, run.busy.data)
-	if run.busy.get("kind") == "garden" and run.busy.get("data", {}).get("watered", false):
-		Inv.add(run.home, "water", 1)
-	run.busy = {}
+	Work.cancel(run)
 
 
 ## 做事做到一半的进度（0..1）。
@@ -1279,174 +1270,10 @@ static func busy_progress(run: Dictionary) -> float:
 
 
 static func _check_busy(run: Dictionary) -> void:
-	if run.busy.is_empty() or int(run.t) < int(run.busy.end):
-		return
-	var b: Dictionary = run.busy
-	run.busy = {}
-	_complete(run, b.kind, b.data)
-	run.today.actions.append(b.kind)
-	Ledger.check_wish(run, "action", b.kind)
-	if b.kind == "mainline" and run.get("hundred_days") is Dictionary and run.hundred_days.get("first_route") == "escape" and int(run.pday) < 21:
+	var kind := Work.settle(run)
+	if kind == "mainline" and run.get("hundred_days") is Dictionary and run.hundred_days.get("first_route") == "escape" and int(run.pday) < 21:
 		run.pday = State.STORY_DAYS
 		begin_day(run)
-
-
-## 做完了，见成果。
-static func _complete(run: Dictionary, kind: String, data: Dictionary) -> void:
-	match kind:
-		"window_inspect":
-			WindowWatch.record_clue(run, str(data.get("clue", "")))
-		"travel":
-			if run.get("phase", "") != "post": return
-			if str(data.get("direction", "")) == "return":
-				run.erase("neighbor_travel")
-				State.note(run, "返程走完，回到宅院。")
-				SideCases.finish_return(run, data)
-				Atlas.finish_return(run, data)
-			else:
-				State.note(run, "已抵达，可以开始搜寻。")
-		"neighbor_wall":
-			NeighborHome.complete(run)
-		"attic_build":
-			if Floors.finish_attic(run):
-				State.note(run, "阁楼施工完成。")
-		"expansion_clear", "expansion_build":
-			var expected := "survey" if kind == "expansion_clear" else "ready"
-			if expected == "ready" and _side_passage_blocked(run):
-				State.note(run, "侧院通路被家具挡住，先挪开再施工；已备材料仍在。")
-			elif Expansion.finish(run, expected):
-				State.note(run, "侧院已清理，可以备料。" if expected == "survey" else "东侧小院施工完成。")
-		"chore":
-			Agenda.complete(run, data)
-		"street_shift":
-			ChronicleStory.finish_shift(run, str(data.get("id", "")))
-		Found.OUT:
-			Found.arrive(run,data.id)
-		Found.BACK:
-			Found.finish(run,data)
-		Patrol.OUT:
-			Patrol.arrive(run,data)
-		Patrol.BACK:
-			Patrol.finish(run,data)
-		"case_search":
-			SideCases.finish_search(run, data)
-		"case_work":
-			SideCases.finish_work(run, data)
-		"street_run":
-			Atlas.finish(run, data)
-		"shared_meal":
-			Kitchen.finish(run, data)
-		"well_turn":
-			Well.finish(run, data)
-		Craft.KIND:
-			Craft.finish(run, data)
-		"cycle_inquiry":
-			var result := Cycle.complete(run, data)
-			if result != "": Director.note_choice(run, "轮回调查 · 工作完成", result)
-		"identity":
-			var result := Identity.complete(run, data)
-			if result != "": Director.note_choice(run, "身份解法完成", result)
-		"mainline":
-			var result := Mainline.complete(run, data)
-			if result != "": Director.note_choice(run, "主线行动完成", result)
-			if str(data.get("action", "")).begins_with("return_"):
-				SideCases.finish_return(run, data)
-				Atlas.finish_return(run, data)
-		"crisis":
-			var result := Crisis.complete(run, data)
-			if result != "": Director.note_choice(run, "危机行动完成", result)
-		"cook":
-			var rid: String = data.recipe
-			var n := cook_servings(run, rid)
-			var dish := rid
-			if State.attr(run, "mood") < 20 and Rng.chance(run, 0.35):
-				dish = "burnt"
-			Inv.add(run.home, dish, n)
-			var first: bool = not ("cooked_" + rid) in run.flags
-			run.flags["cooked_" + rid] = true
-			State.add_xp(run, "cook", 3 + (3 if first else 0))
-			State.note(run, "%s出锅，得 %d 份。" % [Data.item_name(dish), n])
-		"garden":
-			if data.has("early"):
-				Harvest.pick(run,data)
-				return
-			if Floors.current(run) == str(data.get("floor", "courtyard")):
-				# 旧存档在完工时取水；新开工的这一瓢已从存货中取出。
-				var watered: bool = data.get("watered", false)
-				if not data.has("watered") and Inv.count(run.home, "water") > 0:
-					Inv.add(run.home, "water", -1)
-					watered = true
-				Harvest.tend(run, str(data.get("floor", "courtyard")), watered)
-		"build":
-			var d: Dictionary = Data.table("devices").devices[data.device]
-			var dur := int(d.dur) + (1 if State.prof_level(run, "build") >= 2 else 0)
-			run.devices.append({"id": data.device, "dur": dur})
-			State.add_xp(run, "build", 3)
-			State.note(run, "%s做好了。" % d.name)
-		"repair":
-			var part: Dictionary = run[data.target]
-			var amount := repair_gain(run,data.target)
-			part.cur = mini(int(part.max), int(part.cur) + amount)
-			State.add_xp(run, "build", 2)
-			var label := "门" if data.target == "door" else ("窗" if data.target == "window" else "院墙")
-			State.note(run, "修补了%s，耐久 +%d。" % [label, amount])
-			if amount>0: Ledger.check_wish(run,"action","build")
-		"mend":
-			NightPolicy.tend(run, str(data.surface))
-			State.add_xp(run, "build", 2)
-		"fix_furniture":
-			var id := str(data.target)
-			if id not in run.broken: return
-			run.broken.erase(id)
-			State.add_xp(run, "build", 6)
-			State.note(run, "把%s重新做了起来。" % Home.data(id).get("name", "家具"))
-			Ledger.check_wish(run,"action","build")
-		"furnish":
-			var fid := str(data.id)
-			Home.add(run, fid, float(data.x), float(data.z), int(data.rot), str(data.get("floor", "courtyard")))
-			State.add_xp(run, "build", 3)
-			State.note(run, "%s摆好了。" % Home.data(fid).get("name", "家具"))
-		"ward":
-			var wd: Dictionary = Data.table("devices").devices[data.device]
-			run.devices.append({"id": data.device, "dur": int(wd.dur)})
-			State.add_xp(run, "build", 2)
-			State.note(run, "趁着间隙布下了%s。" % wd.name)
-		"bind_letter":
-			if Album.finish(run,data):
-				Ledger.check_wish(run,"action","read")
-		"read":
-			var r: Dictionary = Data.item(data.book).read
-			if r.has("prof"):
-				State.add_xp(run, r.prof, int(r.xp) * (2 if State.is_role(run, "scholar") else 1))
-			if r.has("merit"):
-				run.today["merit"] = int(run.today.merit) + int(r.merit)
-			if r.has("mood"):
-				State.add_attr(run, "mood", r.mood)
-			State.add_attr(run, "mood", 3)
-			State.note(run, "读完了%s。" % Data.item_name(data.book))
-		"craft":
-			var c: Dictionary = Data.table("devices").crafts[data.craft]
-			if c.has("identity") and Identity.craft_block(run, str(data.craft)) != "":
-				State.note(run, "身份配方的今世条件已经失效，未得到产物；已投入的材料和精力不退。")
-				return
-			Inv.add_all(run.home, c.out)
-			State.note(run, "%s，得%s。" % [c.name, Data.describe_items(c.out)])
-		"rest":
-			State.add_attr(run, "mood", 4)
-			match Atlas.branch(run, "ward"):
-				"stock": State.add_attr(run, "hp", 6)
-				"labor": State.add_attr(run, "energy", 12)
-			State.note(run, "小憩醒来，精神好些了。")
-		"water":
-			var blocked_well := Crisis.well_block(run)
-			if blocked_well != "":
-				run.well_used = false # An unsuccessful attempt must not consume a successful draw.
-				State.note(run, blocked_well + "这次没有打到水；修复后仍可重新打水。")
-				return
-			var n := water_yield(run)
-			var frozen := int(State.weather(run).cold) >= 25
-			Inv.add(run.home, "water", n)
-			State.note(run, "从井里打上来 %d 瓢水。%s" % [n, "井口结了冰，凿了半天。" if frozen else ""])
 
 
 # ---------- 行动 ----------
@@ -1744,11 +1571,7 @@ static func act_build(run: Dictionary, device_id: String) -> String:
 
 
 static func repair_gain(run: Dictionary, target := "") -> int:
-	var amount := 35 + 5 * State.prof_level(run,"build")
-	if Atlas.branch(run,"kiln")=="stock": amount += 12
-	if target=="": return amount
-	var part: Dictionary = run[target]
-	return clampi(int(part.max)-int(part.cur),0,amount)
+	return Work.House.repair_gain(run, target)
 
 
 static func repair_cost(run: Dictionary) -> Dictionary:
@@ -1815,29 +1638,12 @@ static func act_fix_furniture(run: Dictionary, id: String) -> String:
 
 ## 家具尚未落成就被夜袭打断时，只退回本次投入；先清 busy 防重复结算。
 static func _interrupt_furnish(run: Dictionary, reason := "夜袭") -> void:
-	if str(run.busy.get("kind", "")) != "furnish":
-		return
-	var data: Dictionary = run.busy.get("data", {})
-	var cost = data.get("paid_cost", Home.data(str(data.get("id", ""))).get("cost", {}))
-	run.busy = {}
-	if cost is Dictionary:
-		Inv.add_all(run.home, cost)
-	State.note(run, "%s打断了家具安放，材料已退回。" % reason)
+	Work.House.interrupt_furnish(run, reason)
 
 
 ## 只对新增针对守具返还实际投入；先清除 busy，重复中断不能再次退款。
 static func _interrupt_targeted_device(run: Dictionary) -> void:
-	var busy: Dictionary = run.get("busy", {})
-	if str(busy.get("kind", "")) not in ["build", "ward"]:
-		return
-	var data: Dictionary = busy.get("data", {})
-	if str(data.get("device", "")) not in ["armor_hook", "horde_rope"]:
-		return
-	var paid = data.get("paid_cost", {})
-	run.busy = {}
-	if paid is Dictionary:
-		Inv.add_all(run.home, paid)
-	State.note(run, "守具没做完就被打断，料退了回来，精力不退。")
+	Work.House.interrupt_targeted_device(run)
 
 
 ## 夜袭将人送回院层前，不能让室内工作在返回后跨空间完成。
@@ -1874,16 +1680,6 @@ static func _interrupt_room_work(run: Dictionary) -> void:
 			if result != "": Director.note_choice(run, "风声与危机", result)
 
 
-## 门洞与其两端通路在旧布局中可能已有家具。
-static func _side_passage_blocked(run: Dictionary) -> bool:
-	for f in run.get("furniture", []):
-		if str(f.get("floor", "courtyard")) != "courtyard":
-			continue
-		if Home.rect_of(str(f.id), float(f.x), float(f.z), int(f.rot)).intersects(Home.SIDE_PASSAGE):
-			return true
-	return false
-
-
 ## 侧院每一阶段都经同一个入口：施工中断后保留已备材料，重新投入工时。
 static func expansion_block(run: Dictionary) -> String:
 	var current := Expansion.stage(run)
@@ -1895,7 +1691,7 @@ static func expansion_block(run: Dictionary) -> String:
 	var err := can_act(run, energy)
 	if err != "":
 		return err
-	if current == "ready" and _side_passage_blocked(run):
+	if current == "ready" and Work.House.side_passage_blocked(run):
 		return "侧院通路有家具，先挪开再施工。"
 	if current == "cleared" and not Inv.has_all(run.home, Expansion.COST):
 		return "备料不足（%s）。" % Data.describe_items(Expansion.COST)
@@ -2023,9 +1819,7 @@ static func act_craft(run: Dictionary, craft_id: String) -> String:
 
 
 static func water_yield(run: Dictionary) -> int:
-	var n := 2 + Home.water_bonus(run)
-	if Atlas.branch(run,"waterline") == "stock": n += 1
-	return maxi(1,n-1) if int(State.weather(run).cold) >= 25 else n
+	return Work.House.water_yield(run)
 
 
 static func water_block(run: Dictionary) -> String:
