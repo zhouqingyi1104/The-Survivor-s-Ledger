@@ -386,6 +386,16 @@ static func end_day(run: Dictionary) -> String:
 	return ""
 
 
+## 营造坊和收工清点共用。同一局若不再添货，照常卸车、交工并走到灾后第一日早晨。
+static func preview_arrival(run: Dictionary) -> Dictionary:
+	if run.get("phase")!="pre" or int(run.get("day",0)) not in range(1,State.PRE_DAYS+1): return {}
+	var copy := run.duplicate(true)
+	for i in State.PRE_DAYS:
+		if copy.phase!="pre": break
+		end_day(copy)
+	return copy
+
+
 static func start_disaster(run: Dictionary) -> void:
 	run.phase = "post"
 	run.loc = "home"

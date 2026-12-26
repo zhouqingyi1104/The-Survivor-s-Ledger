@@ -65,7 +65,8 @@ static func cook_servings(run: Dictionary, recipe_id: String) -> int:
 	return n
 
 
-static func recipe_block(run: Dictionary, recipe_id: String) -> String:
+## 分开查食材与火候，收工前才能知道这批米是缺料还是只差生火。
+static func kitchen_block(run: Dictionary, recipe_id: String) -> String:
 	if not Data.table("recipes").has(recipe_id): return "没有这道菜。"
 	if "stove" in run.get("broken",[]): return "先修好灶台。"
 	var r: Dictionary = Data.table("recipes")[recipe_id]
@@ -73,6 +74,13 @@ static func recipe_block(run: Dictionary, recipe_id: String) -> String:
 		return "庖厨 %d 级才会做" % r.lv
 	if not Inv.has_all(run.home, recipe_inputs(run.home, recipe_id)):
 		return "食材不够"
+	return ""
+
+
+static func recipe_block(run: Dictionary, recipe_id: String) -> String:
+	var reason := kitchen_block(run,recipe_id)
+	if reason!="": return reason
+	var r: Dictionary = Data.table("recipes")[recipe_id]
 	if fuel(run.home, int(r.fuel)).is_empty():
 		return "柴火不够"
 	return ""

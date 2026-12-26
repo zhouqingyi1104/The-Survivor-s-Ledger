@@ -21,10 +21,8 @@ static func preset(run: Dictionary, key: String) -> Array:
 	return result
 
 
-static func _arrival(trial: Dictionary) -> Dictionary:
-	for day in State.PRE_DAYS:
-		if trial.phase != "pre": break
-		Pre.end_day(trial)
+static func _arrival(run: Dictionary) -> Dictionary:
+	var trial := Pre.preview_arrival(run)
 	var result := {
 		"door":int(trial.door.max), "window":int(trial.window.max),
 		"power":Defense.total_power(trial), "plots":trial.plots.size(),
@@ -63,7 +61,7 @@ static func quote(run: Dictionary, selected: Array) -> Dictionary:
 	trial.silver = maxi(total,int(run.silver))
 	for id in ids:
 		if Pre.order(trial,id)!="": return {}
-	var before := _arrival(run.duplicate(true))
+	var before := _arrival(run)
 	var after := _arrival(trial) if not ids.is_empty() else before.duplicate()
 	var remain := int(run.silver)-total
 	return {"ids":ids, "cost":total, "remain":remain, "day":int(run.day), "hour":int(run.hour),

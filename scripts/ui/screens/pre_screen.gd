@@ -132,23 +132,29 @@ func _walk_to_work(place: String) -> void:
 	go_to(place, true)
 
 
-## 结束这一日。还剩不少时辰、或者今夜就是尸劫，先确认一下。
+## 点目的地可跳过赶路。等到店再收工，避免到店时铺面盖住当天的确认。
 func end_day() -> void:
 	var run: Dictionary = Game.run
+	if run.phase!="pre" or modal_open() or world.walking: return
 	var left := Pre.hours_left(run)
 	var last: bool = int(run.day) >= State.PRE_DAYS
+	if FirstSteps.showing() and (last or left>=2):
+		preload("res://scripts/ui/dialogs/packing_check.gd").open(run,_do_end_day,_revisit)
+		return
 	var text := ""
 	if last:
-		text = "今夜尸劫降临，之后就再也买不到东西了。\n手里还有 %s，车上的货会一并带回家。" % Pre.money(int(run.silver))
-		if FirstSteps.showing():
-			var rows := FirstSteps.Guide.supplies(run)
-			text += "\n家里连同车上有 %d 斗米粮、%d 份柴火。煮一锅粥用一斗米、一瓢水、一份柴。冷夜另留两份柴。" % [rows[0].have, rows[1].have]
+		text = "今夜尸劫降临，城里的铺子就要关了。\n手里还有 %s，车上的货会一并带回家。" % Pre.money(int(run.silver))
 	elif left >= 2:
 		text = "离宵禁还有 %d 个时辰，确定今天就歇下？" % left
 	if text == "":
 		_do_end_day()
 	else:
 		Dialogs.confirm("熬到天黑" if last else "回家歇息", text, "就这样吧", _do_end_day)
+
+
+func _revisit(place: String, work: bool) -> void:
+	if work and Game.run.loc==place: _open_work()
+	else: go_to(place,work)
 
 
 func _do_end_day() -> void:
@@ -187,7 +193,7 @@ func build_hud() -> void:
 	corner_panel(top, Control.PRESET_TOP_RIGHT)
 	corner_panel(UI.log_lines(run.log, 3, 15, 520), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
 	var last: bool = int(run.day) >= State.PRE_DAYS
-	var end := UI.seal_button("熬到天黑 · 尸劫降临" if last else "回家歇息，明日再说", end_day)
+	var end := UI.seal_button("熬到天黑 · 尸劫降临" if last else "回家歇息，明日再说", end_day, world.walking)
 	end.custom_minimum_size = Vector2(260, 52)
 	var evening := UI.vbox(6)
 	evening.add_child(Marks.on_button(UI.button("备荒杂事", _open_work, world.walking), &"pack"))
