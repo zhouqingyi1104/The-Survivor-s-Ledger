@@ -35,6 +35,9 @@ func _ready() -> void:
 func _through() -> void:
 	for i in [1,2]:
 		Game.run = Collection.final_copy(Game.meta,i)
+		if i==2:
+			Collection.Pupil.fill(Game.run)
+			Game.run.hundred_days.witness=[{"proof":"open","reply":"opening"}]
 		Game.go("ending")
 		await frames(12)
 		if not check(Volumes.shelf(Game.meta).size()==i-1,"看到结局还没结算"): return
@@ -65,6 +68,17 @@ func _through() -> void:
 	if not check(town._panels==Volumes.landscape(keep.closed_books[0]) and town._active==0,"按补过的封面打开第一幕"): return
 	if not check("井下的两声响" in labels(modal) and "两人倒手提桶" in labels(modal) and "拿木料换掉裂鼓" in labels(modal),"两卷同页对读"): return
 	await _save("volumes-02-first")
+	if not check(_button("BoundLessons")!=null and _button("BoundCase")!=null and _fits(modal),"旧证与旧作并列"): return
+	await click(_button("BoundLessons"))
+	if not check(main.has_modal("inlay_history") and main.modal_count()==2 and Game.run.is_empty(),"从标题翻旧作，不开续卷"): return
+	var book:=main._modals.inlay_history as Control
+	if not check(Volumes.Craft.pupil({"role":"scholar","hundred_days":{}}).endings.mixed in labels(book),"末课与出师合订"): return
+	if not _fits(book): return
+	await _save("volumes-02-apprentice")
+	await click(book.find_child("Lesson0",true,false))
+	if not check("旧街名" in labels(book) and "猫坐在第三家" not in labels(book),"只读当时留下的印"): return
+	await key(KEY_ESCAPE)
+	if not check(main.has_modal(KEY) and not main.has_modal("inlay_history") and Game.run.is_empty(),"合上回原卷"): return
 	await click(_button("CompareAnother"))
 	if not check("头桶给谁" in labels(modal) and "的回音" in labels(modal),"直接对读第四十九日回音"): return
 	await _save("volumes-03-echo")
@@ -72,6 +86,7 @@ func _through() -> void:
 	if not check(Volumes.House.rows().ward.answer in labels(modal),"末信写明前屋归宿"): return
 	await _save("volumes-04-house")
 	await click(_button("OlderVolume"))
+	if not check(_button("BoundLessons")==null and _button("BoundCase")==null,"旧卷不凭空添旧作"): return
 	if not check(_button("OlderVolume").disabled and "钥匙留在手中" in labels(modal),"只记曾经交过的钥匙"): return
 	await click(_button("NewerVolume"))
 	if not check(_button("NewerVolume").disabled and "井下的两声响" in labels(modal),"再回封面"): return

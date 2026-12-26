@@ -296,6 +296,7 @@ func _afterwards(run: Dictionary) -> void:
 		check(Visit.arrive(end,Visit.record(end).place,person)=="","到店 "+person)
 		recap.visits+=1
 		recap.chars+=scene.opening.length()+scene.memory.length()+scene.street.length()+scene.last.length()
+		recap.chars+=scene.pupil.length()
 		if scene.visitor!="":
 			recap.news+=1
 			recap.chars+=scene.visitor.length()

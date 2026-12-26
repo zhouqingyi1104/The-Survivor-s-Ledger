@@ -15,6 +15,7 @@ func _ready() -> void:
 	var path := OS.get_environment("HOME_COMING_SAMPLE")
 	if path.is_empty():
 		Game.run = Finale.ended("hold","names",true)
+		preload("res://tests/support/lesson_history.gd").fill(Game.run)
 	else:
 		var archive := Pack.parse(FileAccess.get_file_as_string(path))
 		if not check(archive.ok,"百日终卷"): get_tree().quit(1); return
@@ -121,6 +122,17 @@ func _walkabout() -> void:
 	await key(KEY_ESCAPE)
 	if not await _reach("market"): return
 	if not check(button_named("market_reunion","give_key","market")==null,"交给一人后不能再交"): return
+	if OS.get_environment("HOME_COMING_SAMPLE")=="":
+		var answer:=Home.Craft.reunion(Game.run,"market")
+		if not check("宋拾" in answer and answer in labels(main._modals.market_reunion),"出师后在市口来接"): return
+		var pieces:=main._modals.market_reunion.find_child("RecallLessons",true,false) as Button
+		if not check(pieces!=null,"看旧作入口"): return
+		await _capture("07-pupil")
+		var home:=Game.run.duplicate(true)
+		await click(pieces)
+		if not check(main.has_modal("inlay_history") and Home.Craft.ending(Game.run) in labels(main._modals.inlay_history),"翻回当年的板"): return
+		await key(KEY_ESCAPE)
+		if not check(main.has_modal("market_reunion") and Game.run==home,"合上仍在归市原处"): return
 	await key(KEY_ESCAPE)
 	if not await _reach("home"): return
 	if not check(rec.heard.size()==5 and "回家节" in labels(main._modals.house_story),"五件齐全"): return

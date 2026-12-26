@@ -62,6 +62,14 @@ static func archive() -> void:
 	UI.open_modal(BOOK,"师徒补缺　·　"+Craft.pupil(r).name+"的旧作",_past.bind(r,{"i":n-1}),true,852)
 
 
+## 标题页只读已封存的副本，不能访问或替换当前续档。
+static func bound(row: Dictionary) -> void:
+	if not UI.has_modal("closed_books") or not row.has("lessons"): return
+	var r:={"role":row.role,"pday":Craft.State.CHRONICLE_DAYS,"phase":"ending","hundred_days":{"lessons":row.lessons}}
+	var title: String="第 %d 世　·　%s的旧作"%[row.life,Craft.pupil(r).name]
+	UI.open_modal(BOOK,title,_past.bind(r,{"i":row.lessons.size()-1,"bound":true}),true,852)
+
+
 static func _turn(box: VBoxContainer, r: Dictionary, focus: Dictionary, i: int, dark: bool) -> void:
 	if not is_instance_valid(box) or not box.is_inside_tree(): return
 	focus.i=i
@@ -76,7 +84,8 @@ static func _turn(box: VBoxContainer, r: Dictionary, focus: Dictionary, i: int, 
 
 static func _past(box: VBoxContainer, r: Dictionary, focus: Dictionary) -> void:
 	var i: int=focus.i
-	if not is_same(Game.run,r) or Craft.record(r,i).is_empty():
+	var present:=UI.has_modal("closed_books") if focus.get("bound",false) else is_same(Game.run,r)
+	if not present or Craft.record(r,i).is_empty():
 		UI.close_modal(BOOK)
 		return
 	var n:=Craft.history(r).size()
@@ -127,7 +136,7 @@ static func _past(box: VBoxContainer, r: Dictionary, focus: Dictionary) -> void:
 		box.add_child(UI.wrap_line("出师以后　·　"+row.end,18,UI.GOLD,852))
 	elif i<n-1:
 		box.add_child(UI.label("后来　·　"+who.lessons[i+1].title,17,UI.GOLD))
-	elif not Craft.at_desk(r) or int(r.pday)==100 and Job.Post.day_minute(r)>=Job.Post.DUSK_AT:
+	elif r.get("phase")!="post" or not Craft.at_desk(r) or int(r.pday)==100 and Job.Post.day_minute(r)>=Job.Post.DUSK_AT:
 		box.add_child(UI.label("这一卷的旧作都收在这里。",17,UI.GOLD))
 	elif n<4 and int(r.pday)<Craft.DAYS[n]:
 		box.add_child(UI.label("第 %d 日，%s会再来上课。忙时可以以后再教。"%[Craft.DAYS[n],who.name],17,UI.GOLD))

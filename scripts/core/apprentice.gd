@@ -41,11 +41,43 @@ static func minutes(rows: Array, i: int, keep: String) -> int:
 	return PRACTICED if i>0 and rows[i-1].keep==keep else MINUTES
 
 
-static func ending(run: Dictionary) -> String:
+## 活卷、工单和封存的旧作都用当时的行当与课次验板。每块最多六步，无须枚举答案。
+static func valid_piece(rec, role: String, i: int, first: int, last: int) -> bool:
+	if i<0 or i>=DAYS.size() or role not in Data.table("apprentices"): return false
+	if not rec is Dictionary or rec.size()!=4 or rec.get("role")!=role: return false
+	if not rec.get("keep") is String or rec.keep not in Board.MARKS: return false
+	var d=rec.get("day")
+	if typeof(d) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(d)): return false
+	if d<maxi(DAYS[i],first) or d>mini(last,State.CHRONICLE_DAYS) or d!=int(d): return false
+	var board:=Board.new(Data.table("apprentices")[role].lessons[i],rec.keep)
+	return board.restore(rec.get("steps"))
+
+
+static func valid_lessons(rows, role: String, last: int) -> bool:
+	if not rows is Array or rows.is_empty() or rows.size()>DAYS.size(): return false
+	var day:=0
+	for i in rows.size():
+		if not valid_piece(rows[i],role,i,day,last): return false
+		day=int(rows[i].day)
+	return true
+
+
+static func _branch(run: Dictionary) -> String:
 	var rows := history(run)
 	if rows.size()!=DAYS.size(): return ""
 	var n := rows.filter(func(r):return r.keep=="old").size()
-	return pupil(run).endings["old" if n>2 else ("new" if n<2 else "mixed")]
+	return "old" if n>2 else ("new" if n<2 else "mixed")
+
+
+static func ending(run: Dictionary) -> String:
+	var path:=_branch(run)
+	return "" if path=="" else pupil(run).endings[path]
+
+
+static func reunion(run: Dictionary, id: String) -> String:
+	var path:=_branch(run)
+	if path=="" or pupil(run).place!=id: return ""
+	return pupil(run)["return"][path]
 
 
 ## 已经办的才能翻底，未到日子的标题也不预告。

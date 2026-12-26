@@ -19,7 +19,7 @@ const Well = Post.Well
 const Cart = Post.Relief
 const Orders = Post.FirstOrders
 const ACT := ["第一幕","第二幕","第三幕","第四幕","第五幕"]
-const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯"]
+const TOPICS := ["回信","串门","旧约","同行","街图","归物","引路","公灶","分水","菜车","头单","接灯","师徒"]
 const ROUTE := {"hold":"守住宅院","escape":"送船离城","ritual":"七灯俱熄"}
 
 
@@ -151,6 +151,20 @@ static func _supplies(run: Dictionary, which: int, notes: Array) -> void:
 		notes.append(_note(line.day,"头单",tale.title+"　·　"+Orders.title(line.stalls),tale.ask+bill,after))
 
 
+static func _lessons(run: Dictionary, which: int, notes: Array) -> void:
+	var rows:=Post.Craft.history(run)
+	for i in rows.size():
+		if index(rows[i].day)!=which or rows[i].day>run.pday: continue
+		var who:=Post.Craft.pupil(run)
+		var row:=Post.Craft.record(run,i)
+		var head: String="%s　·　第 %d 课　%s"%[who.name,i+1,row.title]
+		var line: String="留「%s」，%s。%s，回礼%s。"%[row.mark,row.effect,Post.Craft.pay(row.spent),Data.describe_items(row.gift)]
+		var after: String=row.after
+		if i<rows.size()-1: after+="　"+row.echo
+		if row.end!="": after+="　出师以后，"+row.end
+		notes.append(_note(row.day,"师徒",head,line,after))
+
+
 static func page(run: Dictionary, which: int) -> Dictionary:
 	if which < 0 or which > current(run): return {}
 	var chapter: Dictionary = chapters()[which]
@@ -161,6 +175,7 @@ static func page(run: Dictionary, which: int) -> Dictionary:
 	_routes(run,id,notes)
 	_people(run,which,notes)
 	_supplies(run,which,notes)
+	_lessons(run,which,notes)
 	notes.sort_custom(func(a,b): return a.day > b.day)
 	var count := {}
 	for note in notes: count[note.category] = int(count.get(note.category,0))+1

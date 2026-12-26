@@ -2,6 +2,7 @@ extends "res://tests/homecoming.gd"
 ## 结局本身不封卷。只把最后一次采纳的答复、街灯和寄托留下，不抄私有账页或奖励。
 const Books = preload("res://scripts/core/closed_books.gd")
 const Archive = preload("res://scripts/core/life_memory_file.gd")
+const Pupil = preload("res://tests/support/lesson_history.gd")
 
 
 static func final_copy(meta: Dictionary, n: int) -> Dictionary:
@@ -24,6 +25,7 @@ func _initialize() -> void:
 	_seal()
 	if not failures: _compare()
 	if not failures: _invalid()
+	if not failures: _pieces()
 	print("[closed_books] %d checks, %d failures"%[checks,failures])
 	quit(int(failures>0))
 
@@ -83,6 +85,61 @@ func _compare() -> void:
 	check(0 in diff and 29 in diff and 14 in diff,"第一日回信改变第四十九日的回音")
 	check(Books.changes(old,old).is_empty() and Books.changes(pages,[])==[],"不凭空推断另一路")
 	check(Books.changes(old,pages)==diff and 1 not in diff,"对照方向不影响异同")
+
+
+func _pieces() -> void:
+	var calls:=[]
+	for role in Data.table("roles"):
+		var meta:=State.new_meta()
+		for n in range(1,7):
+			var r:=final_copy(meta,n)
+			r.role=role
+			var stamps:=["old","new","new","old"].slice(0,n)
+			if n==5: stamps=["old","old","new","old"]
+			if n==6: stamps=["new","new","old","new"]
+			Pupil.fill(r,stamps,n==5)
+			if n%2==0: r.hundred_days.witness=[{"proof":"open","reply":"opening"}]
+			var who:=Books.Craft.pupil(r)
+			var meet:=Home.page(r,who.place)
+			if n<=3: check(meet.pupil.is_empty(),"未出师不写归市重逢")
+			else:
+				check(not meet.pupil.is_empty() and who.name in meet.pupil and not meet.pupil in calls,"重逢对应三种出师法")
+				calls.append(meet.pupil)
+			for id in Home.rows():
+				if id!=who.place: check(Home.page(r,id).pupil.is_empty(),"只在一处重逢")
+			var expected: Dictionary={}
+			for rec in r.hundred_days.lessons:
+				var act:=Books.Book.index(rec.day)
+				expected[act]=expected.get(act,0)+1
+			for i in 5:
+				var panel:=Books.Book.page(r,i)
+				check(panel.counts.get("师徒",0)==expected.get(i,0),"按实际收工日入卷")
+				for line in panel.notes:
+					if line.category=="师徒": check(who.name in line.title and "回礼" in line.text,"有头有尾")
+			check(Ledger.end_run(r,meta).settled and Books.keep(r,meta),"师徒合卷")
+			var rows:=Books.shelf(JSON.parse_string(JSON.stringify(meta)))
+			if not check(rows.size()==n and rows[0].version==3,"新旧版本兼容"): return
+			var page: Dictionary=rows[0]
+			check(page.has("witness")==bool(n%2==0) and Data.normalize(page.lessons)==r.hundred_days.lessons,"每一片和顺序都保留")
+			check(not page.has("home") and not JSON.stringify(page).contains(who.lessons[0].body),"不抄库存和原文")
+			for key in ["missing","empty","age","other","steps","duplicate","origin","field","future","extra","clear"]:
+				var bad:=page.duplicate(true)
+				match key:
+					"missing": bad.erase("lessons")
+					"empty": bad.lessons.clear()
+					"age": bad.lessons[0].day=26
+					"other": bad.lessons[0].role="any"
+					"steps": bad.lessons[0].steps[0][2]=99
+					"duplicate": bad.lessons[0].steps[1]=bad.lessons[0].steps[0]
+					"origin": bad["version"]=2
+					"field": bad.lessons[0].gift={}
+					"future": bad.lessons.back().day=101
+					"extra": bad.lessons.append(bad.lessons.back())
+					"clear": bad.witness=[]
+				check(not Books.valid(bad),"拒绝旧卷坏板 "+key)
+			page.lessons.clear()
+			check(Books.shelf(meta)[0].lessons==r.hundred_days.lessons,"读本不改原件")
+	check(calls.size()==12,"归市十二句")
 
 
 func _invalid() -> void:

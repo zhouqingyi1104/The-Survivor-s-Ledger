@@ -114,6 +114,7 @@ func _reunion(body: VBoxContainer, id: String) -> void:
 	body.add_child(UI.para(info.street,16,UI.INK_SOFT))
 	if info.reunion!="": body.add_child(UI.para(info.reunion,17,UI.JADE))
 	if info.visitor!="": body.add_child(UI.para(info.visitor,17,UI.GOLD))
+	if info.pupil!="": body.add_child(UI.para(info.pupil,17,UI.DAI))
 	if info.last!="":
 		body.add_child(UI.sep())
 		body.add_child(UI.heading("前屋 · "+info.house,19,UI.GOLD))
@@ -130,6 +131,10 @@ func _reunion(body: VBoxContainer, id: String) -> void:
 	var onward := UI.button(label,_follow.bind(next))
 	onward.name = "VisitNext"
 	more.add_child(UI.expand(onward))
+	if info.pupil!="":
+		var pieces:=UI.button("师徒旧作",preload("res://scripts/ui/dialogs/apprentice.gd").archive)
+		pieces.name="RecallLessons"
+		more.add_child(pieces)
 	more.add_child(UI.button("再逛逛",UI.close_modal.bind(MEET)))
 	body.add_child(more)
 

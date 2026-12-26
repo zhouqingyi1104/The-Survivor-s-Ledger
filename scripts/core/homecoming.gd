@@ -7,6 +7,7 @@ const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Found = preload("res://scripts/core/found_goods.gd")
 const Promises = preload("res://scripts/core/old_promises.gd")
 const Calls = preload("res://scripts/core/morning_calls.gd")
+const Craft = preload("res://scripts/core/apprentice.gd")
 const Cargo = preload("res://scripts/core/lantern_cargo.gd")
 const INTRO := {
 	"table":"长桌散了，家家提着自家的碗往回走。你收起空碗，摸到袖里还有一把前屋的钥匙。",
@@ -95,6 +96,7 @@ static func page(run: Dictionary, id: String) -> Dictionary:
 	return {"id":id,"shop":shop,"shop_name":Data.table("shops")[shop].name,"person":district.person,
 		"opening":details.opening,"memory":details.memory.get(pick,""),"street":details.street[street]+Cargo.finale(run,id),
 		"house":details.house,"object":details.object,"icon":details.icon,"last":last,"reunion":Promises.reunion(run,id),
+		"pupil":Craft.reunion(run,id),
 		"heard":id in record(run).get("heard",[]),"chosen":who==id,"visitor":Calls.last_word(run,id)}
 
 

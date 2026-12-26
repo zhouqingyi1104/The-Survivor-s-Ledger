@@ -92,6 +92,7 @@ func _morning(day: int, pending: bool) -> void:
 	Game.run = Fixture.populated(day)
 	var run := Game.run
 	if day==100:
+		preload("res://tests/support/lesson_history.gd").fill(run)
 		var extras := Fixture.market_day()
 		if not check(not extras.is_empty(),"三幕菜车原件"): return
 		run.hundred_days.relief = Post.Relief.book(extras).duplicate(true)
@@ -162,6 +163,8 @@ func _finish() -> void:
 	var order := Post.FirstOrders.tale(Post.FirstOrders.book(Game.run).front())
 	if not check(order.later in labels(main._modals.chapter_book),"结局读到头单后话"): return
 	if not await _browse(4,"菜车","07-cart"): return
+	if not await _browse(4,"师徒","07-apprentice"): return
+	if not check(Post.Craft.ending(Game.run) in labels(main._modals.chapter_book),"出师记在实际收工这一幕"): return
 	await click(button_named("chapter_book","chapter_filter","全部"))
 	check(order.later in labels(main._modals.chapter_book),"恢复全部后能重读")
 	await key(KEY_ESCAPE)
