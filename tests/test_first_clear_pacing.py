@@ -20,6 +20,38 @@ def log(trace):
 
 
 class Pacing(unittest.TestCase):
+    def test_well_triplets(self):
+        rows = []
+        for mode in ("skip", "garden", "guard"):
+            n = 0 if mode == "skip" else 10
+            run = sample()
+            receipts = [[9 + i * 10, 2 + i] for i in range(n)]
+            run.update(well_plan=mode, receipts=receipts, paid_meals={"cabbage": n} if n else {},
+                       well_mornings=26 if mode == "garden" else 0, well_nights=10 if mode == "guard" else 0)
+            run["total"].update(well_orders=n, well_pours=65 if n else 0)
+            for i, act in enumerate(run["acts"]):
+                act.update(busy_minutes=160, well_orders=2 if n else 0, well_pours=5 + 4*i if n else 0)
+            rows.append(run)
+        loglines = [log(row).split("[first_clear_pacing]")[0] for row in rows]
+        marker = "[well_journey] 123 checks, 0 failures"
+        text = "".join(loglines) + marker
+        self.assertEqual(parse(text), rows)
+        base, watered, guard = rows
+        self.assertEqual(estimate(watered, {})["contributions_minutes"]["well_pours"], 6.5)
+        self.assertEqual(estimate(guard, {})["contributions_minutes"]["well_orders"], 5)
+        self.assertEqual(estimate(watered, {"well_orders": 0, "well_pours": 0})["total_minutes"],
+                         estimate(base, {})["total_minutes"])
+        for bad in (log(guard), loglines[1]+marker, loglines[0]+text, text.replace("5001", "5002", 1),
+                    text.replace('"well_nights": 10', '"well_nights": 11'), text.replace("[99, 11]", "[98, 11]"),
+                    text.replace("[99, 11]", "[100, 11]"), text.replace("[9, 2]", "[9, 3]"),
+                    text.replace('"cabbage": 10', '"water": 10'), text.replace('"well_mornings": 26','"well_mornings": 29')):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        missing = dict(guard)
+        del missing["well_plan"]
+        with self.assertRaises(ValueError):
+            estimate(missing, {})
+
     def test_optional_wish_pairs(self):
         no, yes = sample(), sample()
         no.update(planned_wishes=False, fulfilled={"rest": 1})

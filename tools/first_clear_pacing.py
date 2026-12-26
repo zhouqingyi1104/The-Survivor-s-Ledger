@@ -32,6 +32,9 @@ SECONDS = {
     # 顺带完成不给额外时间。只计主动翻出的页面、后话和另起的炉火；吃饭已逐份计算。
     "wish_views": 6, "wish_stories": 6, "wish_cooks": 8,
     "album_started": 12, "pieces": 4, "flips": 3,
+    # 公水按一单约 90 字加挑目标、谢饭及确认计 30 秒。每次成功倒水另假设 6 秒。
+    # 这组脚本走最短路。工时落在 busy_minutes，井班代打水不算玩家点击。
+    "well_orders": 30, "well_pours": 6,
 }
 # 通关后的自愿归市。以新读短句字数、走访个数和一次托付估算，回顾的旧句不重复计。
 AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
@@ -40,8 +43,54 @@ AFTERWARDS = {"chars": 1 / 6, "visits": 14, "stalls": 12, "keeper": 26}
 # 外出现场需等时钟的调查另记。案情调查走 40 倍，主线调查每秒 4 分钟，只补两者之差。
 FIXED = {"walk_minutes": 1 / 4, "busy_minutes": 1 / 40, "sleep_minutes": 1 / 150, "fog_seconds": 1,
          "water_extra_ms": 1 / 1000, "field_minutes": 1 / 40, "slow_field_minutes": 1 / 4 - 1 / 40}
-MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey)\] [1-9]\d* checks, 0 failures$")
+MARK = re.compile(r"^\[(first_clear_pacing|branch_journey|wish_journey|well_journey)\] [1-9]\d* checks, 0 failures$")
 ROUTES = {"hold": "守院", "escape": "乘船", "ritual": "封阵"}
+WELL = {"skip": "未接水单", "garden": "浇菜", "guard": "守窗"}
+
+
+def _well_counts(trace: dict) -> None:
+    plan = trace.get("well_plan")
+    if "well_plan" not in trace:
+        if any(k in trace for k in ("receipts", "well_mornings", "well_nights", "paid_meals")) or any(
+            trace["total"].get(k, 0) for k in ("well_orders", "well_pours")
+        ):
+            raise ValueError("分水走法未记载")
+        return
+    if not isinstance(plan, str) or plan not in WELL or trace.get("route", "hold") != "hold":
+        raise ValueError("未知的井班水单组")
+    orders = trace.get("receipts")
+    n = 0 if plan == "skip" else 10
+    if not isinstance(orders, list) or len(orders) != n:
+        raise ValueError("旬次不全")
+    count = [[0, 0] for _ in range(5)]
+    mornings = set()
+    for i, entry in enumerate(orders):
+        if not isinstance(entry, list) or len(entry) != 2 or any(type(x) is not int for x in entry):
+            raise ValueError("水单应含日期与实走步数")
+        day, steps = entry
+        if not 9 + 10*i <= day <= min(18 + 10*i, 100) or not 1 <= steps <= 12:
+            raise ValueError("日期越旬或超过本组求解步数")
+        act = count[(day - 1)//20]
+        act[0] += 1
+        act[1] += steps
+        if plan == "garden":
+            for dawn in range(day + 1, min(day + 3, 100) + 1):
+                if dawn in mornings:
+                    raise ValueError("重复浇菜")
+                mornings.add(dawn)
+            if day == 100:
+                raise ValueError("最后一天不能约浇菜")
+    for act, (jobs, pours) in zip(trace["acts"], count):
+        if (act.get("well_orders", 0), act.get("well_pours", 0)) != (jobs, pours) or act.get("busy_minutes", 0) < jobs * 30:
+            raise ValueError("水单次数、工时或步数与当幕记录不符")
+    paid = trace.get("paid_meals")
+    if not isinstance(paid, dict) or set(paid) - {"cabbage", "radish", "flatbread", "millet_cake"} or any(
+            type(x) is not int or x <= 0 for x in paid.values()) or sum(paid.values()) != n:
+        raise ValueError("谢饭次数与水单不符")
+    helped, guarded = trace.get("well_mornings"), trace.get("well_nights")
+    if (type(helped) is not int or type(guarded) is not int or not (20 if plan == "garden" else 0) <= helped <= len(mornings)
+            or guarded != (10 if plan == "guard" else 0)):
+        raise ValueError("井班帮工次数不符")
 
 
 def validate(trace: dict) -> None:
@@ -65,6 +114,7 @@ def validate(trace: dict) -> None:
             raise ValueError("实走天数不符")
         if route != "hold" and (total.get("commitments", 0) < 2 or not total.get("slow_field_minutes")):
             raise ValueError("分支缺少实地调查或选择")
+    _well_counts(trace)
     planned = trace.get("planned_wishes")
     if "planned_wishes" in trace:
         fulfilled = trace.get("fulfilled")
@@ -183,6 +233,15 @@ def parse(text: str) -> list[dict]:
                 raise ValueError("成功标记与实际完成的去路不符")
             if any(("planned_wishes" in row) != (match[1] == "wish_journey") for row in results):
                 raise ValueError("心愿组标记不符")
+            if any(("well_plan" in row) != (match[1] == "well_journey") for row in results):
+                raise ValueError("水单组标记不符")
+            if match[1] == "well_journey":
+                groups = {}
+                for row in results:
+                    key = row["role"], row["seed"], row["guide"], row["selective"]
+                    groups.setdefault(key, []).append(row["well_plan"])
+                if any(sorted(group) != sorted(WELL) for group in groups.values()):
+                    raise ValueError("缺少同身份同种子的井班对照组，或走法重复")
             if match[1] == "wish_journey":
                 pairs = {}
                 for row in results:
@@ -225,6 +284,8 @@ def estimate(trace: dict, weights: dict, scale: float = 1.0) -> dict:
         "route": trace.get("route", "hold"), "days": trace["days"],
         "planned_wishes": trace.get("planned_wishes"), "wishes_met": trace["total"].get("wishes_met"),
         "album_pages": trace["total"].get("album_pages", 0),
+        "well_plan": trace.get("well_plan"), "well_mornings": trace.get("well_mornings", 0),
+        "well_nights": trace.get("well_nights", 0),
         "seed": trace["seed"], "prep_minutes": round(parts["prep"] / 60, 2), "acts_minutes": minutes,
         "total_minutes": round(first_clear / 60, 2),
         "epilogue_minutes": round(extra / 60, 2),
@@ -257,6 +318,8 @@ def main() -> int:
     for r in rows:
         guide = "按手记" if r["guide"] else "自选"
         mode = "择做" if r["selective"] else "常参与"
+        if r["well_plan"] is not None:
+            mode += f" · {WELL[r['well_plan']]} · 代打水 {r['well_mornings']} · 守夜 {r['well_nights']}"
         if r["planned_wishes"] is not None:
             style = "专程" if r["planned_wishes"] else "顺带"
             mode += f" · {style}了愿 {r['wishes_met']} · 补信 {r['album_pages']}"
