@@ -36,8 +36,12 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 		head.add_child(b)
 	body.add_child(head)
 	var note := "试排一次准备。稳守时亲守院门，亲战或亲自调度会挑吃紧的一面。21:00 才定方针。"
+	if not base.approach.is_empty():
+		note = base.approach + "。稳守守门，亲自调度能在轮间换防或引尸。"
 	if base.missing_oil: note += " 月黑，家里缺灯油。"
-	body.add_child(UI.wrap_line(note,16,UI.INK_SOFT,958))
+	var hint := UI.wrap_line(note,16,UI.GOLD if base.approach!="" else UI.INK_SOFT,958)
+	hint.name = "PreviewApproach"
+	body.add_child(hint)
 	body.add_child(UI.sep())
 	var columns := UI.hbox(18)
 	var actions := UI.vbox(6)

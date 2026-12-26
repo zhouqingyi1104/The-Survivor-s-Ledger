@@ -39,6 +39,7 @@ static func forecast(run: Dictionary, day: int, mode: String) -> Dictionary:
 	out["dark"] = Defense._is_dark(wave)
 	out["missing_oil"] = out.dark and not State.is_role(trial,"watchman") and Inv.count(trial.home,"lamp_oil") == 0
 	out["mods"] = Defense.mod_names(wave)
+	out["approach"] = Defense.approach(wave)
 	out["risk"] = 0
 	out["weak"] = ""
 	out["breaks"] = 0

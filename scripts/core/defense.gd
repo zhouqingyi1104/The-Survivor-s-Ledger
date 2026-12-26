@@ -8,6 +8,7 @@ extends RefCounted
 ## 玩家在轮与轮之间修缮、布守具、贴符，或者提刀出门迎战（`sortie`）。
 
 const Data = preload("res://scripts/core/data.gd")
+const Routes = preload("res://scripts/core/night_routes.gd")
 const Atlas = preload("res://scripts/core/street_atlas.gd")
 const Well = preload("res://scripts/core/well_turns.gd")
 const Inv = preload("res://scripts/core/inv.gd")
@@ -21,7 +22,7 @@ const Tally = preload("res://scripts/core/night_tally.gd")
 ## 每次撞击扣除的耐久。门窗损伤后是否进院另算。
 const LEAK_BASE := 5
 const LEAK_STEP_DAYS := 4
-const SURFACES := ["gate", "window", "wall"]
+const SURFACES := Routes.SURFACES
 ## 每轮之间隔多久（分钟）；尸潮在 22:00（当天第 960 分钟）开始
 const WAVE_AT := 960
 const ROUND_GAP := 40
@@ -78,6 +79,8 @@ static func wave_for_run(run: Dictionary, day: int) -> Dictionary:
 		base = wave_for_day(day, mul)
 	if base.is_empty(): return {}
 	var wave: Dictionary = base.duplicate(true)
+	if run.get("hundred_days") is Dictionary and not run.get("endless", false):
+		Routes.mark(wave)
 	var effect := Mainline.wave_effect(run, day)
 	var identity_effect := Identity.wave_effect(run, day)
 	effect.count_mul = float(effect.get("count_mul", 1.0)) * float(identity_effect.get("count_mul", 1.0))
@@ -123,6 +126,12 @@ static func _is_dark(wave: Dictionary) -> bool:
 	return false
 
 
+## 来路沿用难度和身份等修正后的实际分布。
+static func approach(wave: Dictionary, first := 1) -> String:
+	if not wave.has("approach"): return ""
+	return Routes.signal_text(wave,_count(wave),split_of(wave),first)
+
+
 ## 晨起时的预兆：今夜和明夜（有望楼再看一夜）。
 static func forecast(run: Dictionary) -> Array:
 	var out := []
@@ -135,6 +144,8 @@ static func forecast(run: Dictionary) -> Array:
 		var omen: String = Data.table("waves").omen_plain
 		if not w.mods.is_empty():
 			omen = Data.table("waves").mods[w.mods[0]].omen
+		var route := Routes.pattern(w)
+		if not route.is_empty(): omen = route.omen + approach(w) + "。"
 		if "blood_moon" in w.mods:
 			if run.get("endless",false):
 				omen = "月色殷红如血。守过这一夜，还得为以后的日子留些余粮。"
@@ -189,18 +200,13 @@ static func rounds() -> int:
 	return Data.table("waves").rounds.size()
 
 
-## 三轮各来多少只（按 rounds 比例分，余数给最后一轮）。
+## 推演和实战都从同一份来路表算出各轮人数。
 static func round_counts(wave: Dictionary) -> Array:
-	var total := _count(wave)
-	var w: Array = Data.table("waves").rounds
+	if not wave.has("approach"): return Routes.regular_counts(_count(wave))
 	var out := []
-	var acc := 0
-	for i in w.size():
-		var n := int(round(total * float(w[i])))
-		if i == w.size() - 1:
-			n = total - acc
-		acc += n
-		out.append(maxi(0, n))
+	for i in rounds():
+		var side := round_split(wave,i)
+		out.append(side.gate+side.window+side.wall)
 	return out
 
 
@@ -213,28 +219,9 @@ static func split_of(wave: Dictionary) -> Dictionary:
 	return Data.table("waves").split[key]
 
 
-## 第 idx 轮三面各来多少只（按最大余数分配，不会把零头全塞给院门）。
+## 还没出门迎击或敲梆引尸时的位置。
 static func round_split(wave: Dictionary, idx: int) -> Dictionary:
-	var counts := round_counts(wave)
-	var n := int(counts[clampi(idx, 0, counts.size() - 1)])
-	var sp := split_of(wave)
-	var out := {}
-	var rema := []
-	var acc := 0
-	for sid in SURFACES:
-		var exact := float(n) * float(sp.get(sid, 0.0))
-		out[sid] = int(floor(exact))
-		acc += int(out[sid])
-		rema.append([exact - floor(exact), sid])
-	var left := n - acc
-	rema.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
-	var i := 0
-	while left > 0 and rema.size() > 0:
-		var sid: String = rema[i % rema.size()][1]
-		out[sid] = int(out[sid]) + 1
-		left -= 1
-		i += 1
-	return out
+	return Routes.split(wave,_count(wave),idx,split_of(wave))
 
 
 static func round_minute(idx: int) -> int:
@@ -581,8 +568,11 @@ static func finish_night(run: Dictionary) -> Dictionary:
 			if not sid in broke:
 				broke.append(sid)
 	var total := int(run.night.get("total", 0))
+	var title := mod_names(run.night.wave)
+	var approach := Routes.pattern(run.night.wave)
+	if not approach.is_empty(): title += " · " + str(approach.name)
 	var report := {
-		"name": mod_names(run.night.wave), "count": total, "killed": killed,
+		"name": title, "count": total, "killed": killed,
 		"left": total - killed, "enter": enter, "hp_loss": hp, "poisoned": poisoned,
 		"breached": not broke.is_empty(), "broke": broke, "rounds": rounds,
 		"worn": worn, "posture": "三面守夜" if not broke.is_empty() else "三面守夜·未破",

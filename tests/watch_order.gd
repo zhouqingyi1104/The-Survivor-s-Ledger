@@ -109,6 +109,20 @@ func _table() -> void:
 						check(not picked.night.has("order") and not picked.night.acted,"下一轮可再调度 "+label)
 						check(Defense.ordered_split(picked,wave,2)==Defense.round_split(wave,2),"引尸只管一轮 "+label)
 						if shift: check(picked.guard_spot==target,"守位一直保留")
+					elif picked.phase=="dead":
+						# 西巷分流末轮，把门前那一只也往墙根引，刚好把剩下的 70 点气血耗完。
+						check(day==87 and kind=="lure" and source=="gate" and target=="wall" and n==1,"只允许已知的致命调令 "+label)
+						check(rep.enter==14 and rep.hp_loss==70 and offer.after.remaining==0 and picked.wave_report.is_empty(),"阵亡不结清胜报 "+label)
+						check(picked.night.done and picked.night.reports.size()==3 and picked.night.reports[2]==rep and rep.order==offer.order,"末轮原报保留调令 "+label)
+						check(not picked.night.has("order") and picked.waves_survived==r.waves_survived and Orders.available(picked)!="","不算守过也不能再下令 "+label)
+						# 同一调令加护身，按原标准核对活着收夜后的整夜战报。
+						var protected := r.duplicate(true)
+						protected.buffs.append("ward")
+						var safe := Orders.quote(protected,kind,source,target,n)
+						check(safe.order==offer.order and Orders.issue(protected,safe)=="","加护身后同一调令可重走 "+label)
+						var last := _to_next(protected)
+						check(last.enter==rep.enter and last.hp_loss==35 and State.attr(protected,"hp")==35,"护身只减伤 "+label)
+						check(protected.wave_report.rounds[2].order==offer.order,"整夜能查到调度 "+label)
 					else:
 						check(picked.wave_report.rounds[2].order==offer.order,"整夜能查到调度 "+label)
 			if idx==1: _to_next(night)

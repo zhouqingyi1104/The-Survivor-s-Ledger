@@ -115,6 +115,13 @@ static func _shape(order) -> bool:
 static func valid_saved(run: Dictionary) -> bool:
 	var night = run.get("night",{})
 	if not night is Dictionary: return false
+	var current = night.get("wave",{})
+	if not current is Dictionary: return false
+	if current.has("approach"):
+		if int(run.get("version",0))<38 or not run.get("hundred_days") is Dictionary or run.get("endless",false): return false
+		if not _whole(current.get("day")) or current.day!=run.pday or Defense.Routes.pattern(current).is_empty(): return false
+		if not _whole(current.get("count")) or current.count<=0 or not current.get("mods") is Array: return false
+		if current.mods!=Defense.CHRONICLE_WAVES[int(current.day)][1]: return false
 	var history = night.get("reports",[])
 	var report = run.get("wave_report",{})
 	if not report is Dictionary or not history is Array or not report.get("rounds",[]) is Array: return false

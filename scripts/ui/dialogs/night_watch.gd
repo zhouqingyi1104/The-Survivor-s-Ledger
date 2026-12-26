@@ -24,8 +24,13 @@ static func _night_plan(body: VBoxContainer) -> void:
 	var wave := Defense.wave_for_run(run, int(run.pday))
 	var total := Defense._count(wave)
 	var mods := Defense.mod_names(wave)
-	body.add_child(UI.para("更鼓敲过二更。街那头铜锣响了，门缝里透进一片火把的光——今夜要来 %d 只%s，分三轮撞门、窗、院墙。" % [
-		total, ("（%s）" % mods) if mods != "" else ""], 18, UI.INK))
+	var call := Defense.approach(wave)
+	var warning := "更鼓敲过二更。街那头铜锣响了，门缝里透进一片火把的光。"
+	if call!="": warning = call+"。"
+	var omen := UI.para("%s今夜要来 %d 只%s，分三轮撞门、窗、院墙。" % [
+		warning,total, ("（%s）" % mods) if mods != "" else ""], 18, UI.GOLD if call!="" else UI.INK)
+	omen.name = "NightApproach"
+	body.add_child(omen)
 	body.add_child(UI.para("每撞一下扣 %d 点耐久，剩不到四分之一就可能挤进院。估算未计轮间修补、迎击和精力变化。" % Defense.leak_damage(int(run.pday), run), 16))
 	var forecast := Defense.preview_night(run, wave)
 	var bonuses := []
@@ -104,9 +109,13 @@ static func _night_panel(body: VBoxContainer) -> void:
 	var block := Post.night_block(run,0)
 	var action_note := "只够做一件事。" if block=="" else block
 	if night.has("order"): action_note = Orders.label(night.order)+"。"
-	intro.add_child(UI.expand(UI.para("第 %d / %d 轮。这一轮要来 %d 只。离下一轮还有 %d 分钟。%s" % [
-		idx + 1, int(night.rounds), int(pv.surfaces.gate.count) + int(pv.surfaces.window.count) + int(pv.surfaces.wall.count),
-		maxi(0, Defense.round_minute(idx) - Post.day_minute(run)),action_note], 17)))
+	var call := Defense.approach(wave,idx)
+	var lead := "第 %d / %d 轮" % [idx+1,night.rounds] if call=="" else call
+	var amount: int = pv.surfaces.gate.count + pv.surfaces.window.count + pv.surfaces.wall.count
+	var minutes := maxi(0,Defense.round_minute(idx)-Post.day_minute(run))
+	var incoming := UI.para("%s。这轮 %d 只，%d 分钟后到。%s" % [lead,amount,minutes,action_note],17)
+	incoming.name = "RoundApproach"
+	intro.add_child(UI.expand(incoming))
 	if run.night_policy=="manual":
 		var reason := Orders.available(run)
 		var open := UI.button("换防 · 敲梆",_open_order,reason!="",reason)
