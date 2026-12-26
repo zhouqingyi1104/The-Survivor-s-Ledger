@@ -51,6 +51,7 @@ const Floors = preload("res://scripts/core/home_floor.gd")
 ## v43：接灯可另托一趟货。旧灯图与交手中的波次不追加追兵，不补发货物。
 ## v44：试守后手抄的轮间调令只保留到当夜。旧局不代写、不自动下令。
 ## v45：葬钱案只记已经落笔的证词与所用回信，旧卷不补证、不代选。
+## v46：贴符也可写成轮间调令，旧卷沿用已贴的守力，不代写调令也不再扣料。
 const VERSION := preload("res://scripts/core/state.gd").SAVE_VERSION
 ## v2 新加的字段
 const ADDED := {

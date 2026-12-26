@@ -136,7 +136,8 @@ static func _night_panel(body: VBoxContainer) -> void:
 	intro.add_child(UI.expand(incoming))
 	if run.night_policy=="manual":
 		var reason := Orders.available(run)
-		var open := UI.button("换防 · 敲梆",_open_order,reason!="",reason)
+		var caption := "照纸条贴符" if reminder.get("order",{}).get("kind")=="charm" and reminder.reason=="" else "换防 · 敲梆"
+		var open := UI.button(caption,_open_order,reason!="",reason)
 		open.name = "OpenWatchOrder"
 		intro.add_child(open)
 	var door_open := bool(run.door_open)
@@ -264,21 +265,26 @@ static func _wait(body: Control, run: Dictionary, tick: int, index: int, minutes
 	screen.wait_turn()
 
 
-static func _open_order() -> void:
+static func _open_order(charm_side := "") -> void:
 	var err := Orders.available(Game.run)
 	if err!="":
 		Game.toast.emit(err)
 		return
-	UI.open_modal("watch_order","轮间调度",_order_table.bind(Game.run),true,860)
+	UI.open_modal("watch_order","轮间调度",_order_table.bind(Game.run,charm_side),true,860)
 
 
-static func _order_table(body: VBoxContainer, run: Dictionary) -> void:
+static func _order_table(body: VBoxContainer, run: Dictionary, charm_side: String) -> void:
 	if not is_same(Game.run,run) or Orders.available(run)!="":
 		UI.close_modal("watch_order")
 		return
 	var table := WatchTable.new()
 	body.add_child(table)
 	var note := Orders.reminder(run)
+	if charm_side!="":
+		var planned: Dictionary = note.get("order",{})
+		if planned.get("kind")!="charm" or planned.target!=charm_side: planned = {}
+		table.setup(run,_issue.bind(run),"charm",planned,false,charm_side)
+		return
 	if not note.is_empty() and note.reason!="":
 		body.add_child(UI.para("试排时想%s。%s请当场改排。"%[Orders.label(note.order),note.reason],16,UI.CINNABAR))
 	table.setup(run,_issue.bind(run),"shift",note.get("order",{}))
@@ -309,12 +315,15 @@ static func _night_do(cb: Callable, tip: String) -> void:
 
 
 static func _charm_menu(sid: String) -> void:
+	if Orders.available(Game.run)=="" and not (sid=="gate" and Game.run.door_open):
+		_open_order(sid)
+		return
 	UI.open_modal("charm", "在%s上贴什么" % Defense.surface_name(sid), func(body: VBoxContainer): _charm_list(body, sid), true, 560)
 
 
 static func _charm_list(body: VBoxContainer, sid: String) -> void:
 	var run := Game.run
-	for id in ["talisman", "dog_blood", "glutinous"]:
+	for id in Defense.CHARMS:
 		var h := UI.hbox(10)
 		h.add_child(UI.expand(UI.label("%s（有 %d）　守力 +%d" % [Data.item_name(id), Inv.count(run.home, id), int(Defense.charm_power(id))], 17)))
 		var block := Defense.charm_block(run, sid, id)

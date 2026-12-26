@@ -30,7 +30,10 @@ static func valid(rep: Dictionary) -> bool:
 			if not _whole(result.get(k)): return false
 	if not rep.get("order",{}) is Dictionary: return false
 	var order: Dictionary = rep.get("order",{})
-	if rep.has("order") and (order.get("kind") not in ["lure","shift"] or order.get("target") not in Sides): return false
+	if rep.has("order") and (order.get("kind") not in ["lure","shift","charm"] or order.get("target") not in Sides): return false
+	if order.get("kind")=="charm":
+		if not _whole(order.get("amount")) or order.amount!=1: return false
+		if not order.get("source") is String or order.source not in preload("res://scripts/core/defense.gd").CHARMS: return false
 	if order.get("kind")=="lure":
 		if order.get("target") not in Sides or order.get("source") not in Sides or order.source==order.target: return false
 		if not _whole(order.get("amount")) or order.amount<1 or order.amount>rep.surfaces[order.target].count: return false

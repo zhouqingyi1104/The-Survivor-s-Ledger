@@ -40,7 +40,7 @@ static func _build(body: VBoxContainer, r: Dictionary, desk: Dictionary) -> void
 		_summary(table,desk,plan.sheet)
 	body.add_child(UI.sep())
 	var sheet: Dictionary = selected.sheet
-	intro.text = "眼下气血 %d，精力 %d。点守法看三轮，亲自调度还能试换防或引尸。纸上不扣东西，合上可另选。"%[sheet.before_hp,sheet.before_energy]
+	intro.text = "气血 %d，精力 %d。点守法看三轮。亲自调度可试换防、引尸或贴符。纸上不扣东西，合上可另选。"%[sheet.before_hp,sheet.before_energy]
 	var title := str(Data.table("waves").policies[desk.mode].name)
 	var parts := UI.hbox(14)
 	body.add_child(parts)

@@ -19,8 +19,10 @@ static func build(run: Dictionary) -> HBoxContainer:
 		elif night.acted: note = "本轮已出手"
 		elif ready: note = "还可出手一次"
 		else: note = "暂不能出手"
-	var button := Hud.button("换防 · 敲梆" if ready else "查看夜战",Watch.from_clock.bind(run,night.round,ready),false,
-		"打开轮间调度，先试排再下令。合上不花精力。" if ready else "看三面耐久、守力与下一轮来敌。",14)
+	var title := "换防 · 敲梆" if ready else "查看夜战"
+	if ready and Orders.reminder(run).get("order",{}).get("kind")=="charm": title = "贴符 · 调度"
+	var button := Hud.button(title,Watch.from_clock.bind(run,night.round,ready),false,
+		"换防、引尸、贴符，先试排再下令。合上不扣精力和材料。" if ready else "看三面耐久、守力与下一轮来敌。",14)
 	button.name = "WatchAction"
 	row.add_child(button)
 	var text := Hud.text("第 %d 轮 · %s"%[int(night.round)+1,note],14,Hud.GOLD if ready else Hud.SUB)

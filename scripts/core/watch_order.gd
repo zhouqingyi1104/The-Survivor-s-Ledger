@@ -23,15 +23,19 @@ static func available(run: Dictionary) -> String:
 
 
 static func energy(kind: String, amount: int) -> int:
+	if kind=="charm": return 0
 	return SHIFT if kind=="shift" else LURE+amount
 
 
 static func _block(run: Dictionary, kind: String, source: String, target: String, amount: int) -> String:
 	var err := available(run)
 	if err!="": return err
-	if kind not in ["shift","lure"] or target not in SIDES: return "要先挑好守处。"
+	if kind not in ["shift","lure","charm"] or target not in SIDES: return "要先挑好守处。"
 	if Defense.is_broken(run,target): return "%s已经破了，先抢修。"%Defense.surface_name(target)
 	if target=="gate" and run.door_open: return "院门开着，先关门。"
+	if kind=="charm":
+		if amount!=1 or source not in Defense.CHARMS: return "一次只用一份贴符材料。"
+		return Defense.charm_block(run,target,source)
 	if kind=="shift":
 		if amount!=0 or source!=run.guard_spot: return "亲守的位置变了。"
 		if source==target: return "你就在这里。"
@@ -44,11 +48,17 @@ static func _block(run: Dictionary, kind: String, source: String, target: String
 	return ""
 
 
-static func _give(run: Dictionary, order: Dictionary) -> void:
-	if order.kind=="shift": run.guard_spot = order.target
-	run.night.acted = true
+## 换防、引尸的 source 是原来的守处。贴符时 source 是实际消耗的物品，target 仍是守处。
+static func _give(run: Dictionary, order: Dictionary) -> String:
+	if order.kind=="charm":
+		var err := Post.night_charm(run,order.target,order.source)
+		if err!="": return err
+	else:
+		if order.kind=="shift": run.guard_spot = order.target
+		run.night.acted = true
+		State.add_attr(run,"energy",-energy(order.kind,order.amount))
 	run.night["order"] = order.duplicate()
-	State.add_attr(run,"energy",-energy(order.kind,order.amount))
+	return ""
 
 
 ## 试排各用一份独立局面，走完离下一轮剩下的时辰，算上入夜掉的体温与精力。
@@ -71,17 +81,21 @@ static func quote(run: Dictionary, kind: String, source: String, target: String,
 	if err!="": return {"reason":err}
 	var order := {"kind":kind,"day":int(run.pday),"round":int(run.night.round),"source":source,"target":target,"amount":amount}
 	var trial := run.duplicate(true)
-	_give(trial,order)
+	err = _give(trial,order)
+	if err!="": return {"reason":err}
 	var before := _to_round(run)
 	var after := _to_round(trial)
 	var advanced := not before.is_empty() and not after.is_empty()
-	return {"reason":"","order":order,"cost":energy(kind,amount),"time":int(run.t),"energy":State.attr(run,"energy"),
+	var offer := {"reason":"","order":order,"cost":energy(kind,amount),"time":int(run.t),"energy":State.attr(run,"energy"),
 		"before":_forecast(before if advanced else run,advanced),"after":_forecast(after if advanced else trial,advanced)}
+	if kind=="charm": offer.stock = Post.Inv.count(run.home,source)
+	return offer
 
 
 static func label(order: Dictionary) -> String:
 	var to := Defense.surface_name(order.target)
 	if order.kind=="shift": return "换防到%s"%to
+	if order.kind=="charm": return "%s用%s"%[to,Post.Data.item_name(order.source)]
 	return "从%s引 %d 只到%s"%[Defense.surface_name(order.source),order.amount,to]
 
 
@@ -91,7 +105,8 @@ static func issue(run: Dictionary, offer: Dictionary) -> String:
 	var expected := quote(run,order.kind,order.source,order.target,int(order.amount))
 	if expected.reason!="": return expected.reason
 	if expected!=offer: return "情形有变，再看一次三面的来敌。"
-	_give(run,expected.order)
+	var err := _give(run,expected.order)
+	if err!="" or order.kind=="charm": return err
 	State.note(run,"第 %d 轮前，%s。精力 -%d。"%[int(order.round)+1,label(expected.order),expected.cost])
 	return ""
 
@@ -108,6 +123,7 @@ static func _shape(order) -> bool:
 		if not _whole(order.get(k)): return false
 	if order.day<=0 or order.round<1 or order.round>=Defense.rounds() or order.target not in SIDES or order.source==order.target: return false
 	if order.kind=="shift": return order.amount==0 and (order.source=="" or order.source in SIDES)
+	if order.kind=="charm": return order.amount==1 and order.source in Defense.CHARMS
 	return order.kind=="lure" and order.source in SIDES and order.amount>=1 and order.amount<=Defense.LURE_MAX
 
 
@@ -133,10 +149,14 @@ static func reminder(run: Dictionary) -> Dictionary:
 
 ## 每张生死簿快照也过同一入口。旧卷不用补字段，已结算的调度只供战报回看。
 static func valid_saved(run: Dictionary) -> bool:
+	var charms := int(run.get("version",0))>=46
 	var today = run.get("today")
 	if today is Dictionary and today.has("watch_plan"):
 		if int(run.get("version",0))<44 or run.get("night_policy")!="manual" or run.get("plan_due",false): return false
 		if not _whole(run.get("pday")) or not valid_plan(today.watch_plan,int(run.pday)): return false
+		if not charms:
+			for row in today.watch_plan:
+				if row.kind=="charm": return false
 	var night = run.get("night",{})
 	if not night is Dictionary: return false
 	var current = night.get("wave",{})
@@ -156,6 +176,7 @@ static func valid_saved(run: Dictionary) -> bool:
 		if int(run.get("version",0))<37: return false
 		var saved = rep.order
 		if not _shape(saved) or not _whole(rep.get("round")) or rep.round!=saved.round or saved.day!=run.pday: return false
+		if saved.kind=="charm" and not charms: return false
 	if not night.has("order"): return true
 	if int(run.get("version",0))<37: return false
 	var order = night.order
@@ -168,5 +189,9 @@ static func valid_saved(run: Dictionary) -> bool:
 	for mod in wave.get("mods",[]):
 		if not mod is String or not Post.Data.table("waves").mods.has(mod): return false
 	if order.kind=="shift": return order.target==str(run.get("guard_spot",""))
+	if order.kind=="charm":
+		if not charms or not night.get("charm") is Dictionary: return false
+		var amount = night.charm.get(order.target)
+		return _whole(amount) and amount>=Defense.charm_power(order.source)
 	var counts := Defense.round_split(wave,int(order.round))
 	return int(counts[order.source])>=int(order.amount)

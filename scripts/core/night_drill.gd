@@ -57,6 +57,7 @@ static func play(run: Dictionary, mode: String, draft: Array = []) -> Dictionary
 			if why!="":
 				sheet.stop = "第 %d 轮前要重排。%s"%[i+2,why]
 				break
+			if pending.kind=="charm": Inv.add(sheet.spent,pending.source,1)
 	sheet.hp = State.attr(r,"hp")
 	sheet.energy = State.attr(r,"energy")
 	sheet.complete = sheet.stop=="" and sheet.rows.size()==Defense.rounds() and not r.wave_report.is_empty()

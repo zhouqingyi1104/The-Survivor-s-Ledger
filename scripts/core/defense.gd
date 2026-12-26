@@ -30,6 +30,8 @@ const WAVE_AT := Schedule.WAVE_AT
 const ROUND_GAP := 40
 ## 敲梆只能引动紧挨缺口的一小股。整轮总数、夜象和守力倍率都不变。
 const LURE_MAX := 3
+## 每次消耗一份，效果留到天亮。贴符菜单、调度试排和实战共用同一组数值。
+const CHARMS := {"talisman":8.0,"dog_blood":6.0,"glutinous":4.0}
 const CHRONICLE_WAVES := Schedule.CHRONICLE_WAVES
 const ENDLESS_MODS := Schedule.ENDLESS_MODS
 ## 出门迎战的野战效率：武力 × 精力系数 × 1.5，再除以每只消耗。比守在家里低，但能主动削下一轮。
@@ -626,25 +628,11 @@ static func pay_mend(run: Dictionary, sid := "") -> void:
 
 ## 贴符 / 撒糯米：不占时间，立刻给这一面加守力，只算今夜。
 static func charm_cost(id: String) -> Dictionary:
-	match id:
-		"talisman":
-			return {"talisman": 1}
-		"glutinous":
-			return {"glutinous": 1}
-		"dog_blood":
-			return {"dog_blood": 1}
-	return {}
+	return {id:1} if id in CHARMS else {}
 
 
 static func charm_power(id: String) -> float:
-	match id:
-		"talisman":
-			return 8.0
-		"glutinous":
-			return 4.0
-		"dog_blood":
-			return 6.0
-	return 0.0
+	return float(CHARMS.get(id,0.0))
 
 
 static func charm_block(run: Dictionary, sid: String, id: String) -> String:
