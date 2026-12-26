@@ -54,8 +54,7 @@ static func view(run: Dictionary) -> Dictionary:
 
 
 static func clock(minute: int) -> String:
-	var absolute := (minute+Post.DAWN)%Post.DAY
-	return "%02d:%02d" % [absolute/60,absolute%60]
+	return Story.Road.clock(minute)
 
 
 static func _tip(kind: String, id: String, title: String, help: String) -> Dictionary:

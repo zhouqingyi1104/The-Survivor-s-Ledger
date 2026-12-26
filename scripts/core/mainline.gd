@@ -8,24 +8,19 @@ const Lane = preload("res://scripts/core/lane_lantern.gd")
 const Bundle = preload("res://scripts/core/road_bundle.gd")
 const ChronicleStory = preload("res://scripts/core/chronicle_story.gd")
 const Schedule = preload("res://scripts/core/night_schedule.gd")
-const CONTACT_END := 11 * 1440 + 720 # Day12 18:00.
-const FINAL_END := 18 * 1440 + 720 # Day19 18:00.
-const ESCAPE_OPEN := 17 * 1440 + 120 # Day18 08:00.
+const Road = preload("res://scripts/core/road_time.gd")
+const CONTACT_END := Road.CONTACT_END
+const FINAL_END := Road.FINAL_END
+const ESCAPE_OPEN := Road.ESCAPE_OPEN
 const UNTIL_FINAL := ["contact", "fallback", "mortuary", "mortuary_choice", "temple", "routes", "escape_ready", "ritual_ready"]
-const RITUAL_MINUTES := 90
-const INQUIRY_MINUTES := 20
+const RITUAL_MINUTES := Road.RITUAL_MINUTES
+const INQUIRY_MINUTES := Road.INQUIRY_MINUTES
 const COSTS := {"host": {"water": 1, "firewood": 1}, "self_route": {"rice": 1},
 	"disrupt": {"talisman": 1, "lamp_oil": 1}, "copy": {},
 	"prepare_escape": Bundle.COSTS.prepare_escape, "prepare_ritual": Bundle.COSTS.prepare_ritual, "escape": {},
 	"prepare_light_escape": Bundle.COSTS.prepare_light_escape, "prepare_convoy": Bundle.COSTS.prepare_convoy,
 	"prepare_paper_ritual": Bundle.COSTS.prepare_paper_ritual}
-const ACTIONS := {"host": ["接待道士", 30, 4], "self_route": ["买下义庄旧路线", 60, 4],
-	"disrupt": ["截断运尸支路", 60, 6], "copy": ["抄录运尸簿", 30, 4],
-	"prepare_escape": ["筹备撤离行装", 90, 8], "prepare_ritual": ["筹备封阵法具", 120, 10],
-	"escape": ["沿后山道撤离", 120, 10],
-	"prepare_light_escape": ["筹备轻装更道", 120, 8],
-	"prepare_convoy": ["筹备趟子手早行", 120, 12],
-	"prepare_paper_ritual": ["筹备纸阵法具", 150, 10]}
+const ACTIONS := Road.ACTIONS
 const STAGES := {"waiting": "等待道士线索", "contact": "道士来访", "fallback": "自行打听义庄", "mortuary": "查义庄", "mortuary_choice": "处置运尸簿", "temple": "查青云观", "routes": "选择最后的活法", "escape_ready": "等着动身撤离", "ritual_ready": "亲赴青云观封阵", "sealed": "七灯已熄，还要守过残潮", "hold": "守住这座宅院", "closed": "这一世的事已了结", "failed": "错过期限，转守宅院", "endless": "劫后继续生活"}
 
 static func _day(run: Dictionary) -> int:
@@ -129,9 +124,7 @@ static func _identity_cap(run: Dictionary, cap: String) -> bool:
 
 static func _escape_spec(run: Dictionary, method := "") -> Array:
 	if method == "": method = str(state(run).get("escape_method", "normal"))
-	if method == "light": return ["沿轻装更道撤离", 150, 10]
-	if method == "convoy": return ["沿前世路线提早出城", 180, 14]
-	return ACTIONS.escape
+	return Road.escape(method)
 
 static func _allowed(stage: String, run: Dictionary = {}) -> Array:
 	match stage:
@@ -192,22 +185,22 @@ static func _action_block(run: Dictionary, action: String) -> String:
 	if action.begins_with("prepare_") and _day(run) < 12: return "第 12 日起才能为最后的出路做准备。"
 	if action in ["prepare_escape", "prepare_light_escape", "prepare_convoy", "escape"] and run.get("endless", false): return "「守到死」里不能撤离；调查、断运和封阵照样能做。"
 	var spec: Array = _escape_spec(run) if action == "escape" else ACTIONS[action]
-	var end := now + int(spec[1])
-	if action == "host" and end >= CONTACT_END: return "来不及在道士离开前完成接待。"
-	if action == "self_route" and end + 140 >= FINAL_END: return "来不及去义庄一趟再回来了，这份路钱就不收了。"
-	if action in ["disrupt", "copy"] and end + 140 >= FINAL_END: return "来不及再上一趟青云观了，不如封存证物、守住宅院。"
-	if action in ["prepare_escape", "prepare_light_escape", "prepare_convoy"]:
-		var travel := 150 if action == "prepare_light_escape" else (180 if action == "prepare_convoy" else 120)
-		if end + travel > FINAL_END: return "备完行装就剩不下撤离要的 %d 分钟了，不必再花这份料。" % travel
-	if action in ["prepare_ritual", "prepare_paper_ritual"] and end + 60 + RITUAL_MINUTES >= FINAL_END: return "备完法具就来不及上山封阵（要 90 分钟）了，不必再花这份料。"
+	var method := str(s.get("escape_method","normal"))
+	var last := Road.last(action,method)
 	if action == "escape":
-		var method := str(s.get("escape_method", "normal"))
 		if method == "convoy" and not _identity_cap(run, "early_convoy"): return "这一世用不上趟子手的旧路经验。"
 		if method == "light" and not _identity_cap(run, "light_escape"): return "这一世还没探好轻装走的更道。"
-		var open := ESCAPE_OPEN - (1440 if method == "convoy" else 0)
-		if now < open: return "第 %d 日 08:00 起才能动身撤离。" % (17 if method == "convoy" else 18)
-		if end > FINAL_END: return "来不及在第 19 日 18:00 前完成 %d 分钟撤离。" % int(spec[1])
-	elif action != "host" and end >= FINAL_END: return "最后的期限已过，不能再开工。"
+		if now < Road.opens(method): return "%s 起才能动身撤离。" % Road.stamp(Road.opens(method))
+	if now > last:
+		match action:
+			"host": return "来不及在道士离开前完成接待。"
+			"self_route": return "来不及去义庄一趟再回来了，这份路钱就不收了。"
+			"disrupt","copy": return "来不及再上一趟青云观了，不如封存证物、守住宅院。"
+			"escape": return "赶不及撤离了。最迟要在 %s 动身。" % Road.stamp(last)
+		if action in Road.METHODS:
+			return "备完行装就剩不下撤离要的 %d 分钟了，不必再花这份料。" % Road.escape(Road.METHODS[action])[1]
+		if action in Road.RITUALS: return "备完法具就来不及上山封阵（要 90 分钟）了，不必再花这份料。"
+		return "最后的期限已过，不能再开工。"
 	if float(run.get("attrs", {}).get("energy", 0.0)) < int(spec[2]): return "精力不足，需要 %d。" % int(spec[2])
 	var due: Dictionary = COSTS[action]
 	if Bundle.COSTS.has(action):
@@ -302,9 +295,9 @@ static func objective(run: Dictionary, pid: String) -> Dictionary:
 	var names := {"mortuary": "炼尸阵的运尸簿", "temple": "观主七灯图与后山道图", "ritual": "七星灯阵眼 · 按图封阵"}
 	var hints := {"mortuary": "20 分钟、精力 4、外泄 35。查到的先贴身带着，再走 60 分钟回到家才算数；路上被追上就丢了，可以再去。", "temple": "20 分钟、精力 4、外泄 35。灯图和道图先贴身带着，再走 60 分钟回到家才算数；路上被追上就丢了，可以再去。", "ritual": "90 分钟、精力 10、外泄 45，第 19 日 18:00 前在阵眼做完。灯一熄，第 20 夜没有血月，来的也少两成；残潮还得守。"}
 	var blocked := ""
-	var return_time := 0 if id == "ritual" else 60
-	var outbound := 0 if run.get("explore", {}).get("point", "") == pid else 60
-	if int(run.get("t", 0)) + outbound + minutes + return_time >= FINAL_END: blocked = "来不及了：调查、回家或封阵，都得在第 19 日 18:00 前做完。"
+	var on_site: bool = run.get("explore", {}).get("point", "") == pid
+	var last := Road.last(id) + (int(Road.TRAVEL[1]) if on_site else 0)
+	if int(run.get("t", 0)) > last: blocked = "来不及了：调查、回家或封阵，都得在第 19 日 18:00 前做完。"
 	if State.attr(run, "energy") < energy: blocked = "精力不足，需要 %d。" % energy
 	if not s.work.is_empty(): blocked = "先把手头的调查做完。"
 	if int(run.get("t", 0)) < (int(s.start_day) - 1) * 1440 + 120: blocked = "道士的消息还没传来。"
@@ -368,11 +361,11 @@ static func begin_return(run: Dictionary, ex: Dictionary) -> bool:
 	var point := "mortuary" if cargo == "mortuary" else "taoist_temple"
 	if cargo == "" or cargo != expected or s.get("carried", "") != cargo or ex.get("point", "") != point or ex.get("caught", false) or not s.work.is_empty(): return false
 	if run.get("phase", "") != "post" or not run.get("explore", {}).is_empty() or not run.get("busy", {}).is_empty(): return false
-	if int(run.get("t", 0)) + 60 >= FINAL_END:
+	if int(run.get("t", 0)) + Road.TRAVEL[1] >= FINAL_END:
 		_fact(run, "late_return", "来不及在最后期限前把证物带回家了，这一趟不算数。")
 		return false
 	s["carried"] = ""
-	_start(run, "return_" + cargo, "带证物返程", 60, {"cargo": cargo})
+	_start(run, "return_" + cargo, "带证物返程", Road.TRAVEL[1], {"cargo": cargo})
 	return true
 
 static func complete(run: Dictionary, data: Dictionary) -> String:
@@ -412,7 +405,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 			if s.stage != "routes" or not s.evidence.temple: return ""
 			if action == "prepare_light_escape" and not _identity_cap(run, "light_escape"): return _fact(run, "invalid_method", "轻装走的更道还没探好，这份准备没用上。")
 			if action == "prepare_convoy" and not _identity_cap(run, "early_convoy"): return _fact(run, "invalid_method", "这种玩法里用不上旧路经验，这份准备没用上。")
-			s["escape_method"] = "light" if action == "prepare_light_escape" else ("convoy" if action == "prepare_convoy" else "normal")
+			s["escape_method"] = Road.METHODS[action]
 			s.route = "escape"
 			s.stage = "escape_ready"
 			var travel := _escape_spec(run)
@@ -468,7 +461,7 @@ static func identity_resolution(run: Dictionary, action: String) -> String:
 	var work: Dictionary = identity.get("work", {})
 	var now := int(run.get("t", 0))
 	if identity.get("chosen", "") != "" or work.get("action", "") != action or not str(work.get("id", "")).begins_with("identity:%s:" % str(Past.state(run).id)) or int(work.get("end_t", 0)) > now or int(work.get("end_t", 0)) <= int(work.get("start_t", -1)): return ""
-	if run.get("role", "") != defs[action][0] or now + 140 >= FINAL_END: return ""
+	if run.get("role", "") != defs[action][0] or now > Road.last("temple"): return ""
 	if defs[action][1] != "":
 		if Past.daily(run): return ""
 		var inherited := false

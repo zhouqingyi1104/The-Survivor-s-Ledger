@@ -95,7 +95,7 @@ const ACTIONS := {
 	"attic_build": ["施工阁楼", Floors.ATTIC_MINUTES, 8],
 	"read": ["读书", 120, 4], "craft": ["画符", 60, 6], "rest": ["小憩", 120, 0], "water": ["打水", 15, 2],
 	"bind_letter": ["补旧信", Album.MINUTES, Album.ENERGY],
-	"travel": ["赶路", 60, 8], "search": ["翻找", 20, 4],
+	"travel": Mainline.Road.TRAVEL, "search": ["翻找", 20, 4],
 	"mend": ["夜修", 25, 4], "ward": ["布守具", 20, 6],
 }
 

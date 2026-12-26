@@ -120,7 +120,7 @@ static func _block(run: Dictionary, id: String) -> String:
 	if access != "": return access
 	var main := Mainline.state(run)
 	if main.stage != "mortuary_choice" or not main.evidence.get("mortuary", false): return "先把义庄的运尸簿带回家；断运、抄录或你自己的法子，做成一种就不能再换。"
-	if int(run.get("t", 0)) + int(a.minutes) + 140 >= Mainline.FINAL_END: return "来不及了：做完这件事再去青云观往返取证要 140 分钟，第 19 日 18:00 前得做完。"
+	if int(run.get("t", 0)) + int(a.minutes) > Mainline.Road.last("temple"): return "来不及了：做完这件事再去青云观往返取证要 %d 分钟，第 19 日 18:00 前得做完。" % Mainline.Road.EVIDENCE_TRIP
 	if float(run.get("attrs", {}).get("energy", 0.0)) < float(a.energy): return "精力不足，需要 %d。" % int(a.energy)
 	if int(a.hp) > 0 and State.attr(run, "hp") <= int(a.hp): return "气血不够：强截要耗 %d 气血，还得活着回来。" % int(a.hp)
 	if not Inv.has_all(run.get("home", {}), a.cost): return "材料不足，需要%s。" % Data.describe_items(a.cost)
@@ -170,7 +170,7 @@ static func complete(run: Dictionary, data: Dictionary) -> String:
 	if not id in ACTIONS or str(s.chosen) != "" or str(run.get("role", "")) != str(ACTIONS[id].role) or not _legacy(run, str(ACTIONS[id].legacy)):
 		s.work = {}
 		return _fact(run, "invalid_completion", "情况变了，这件事没做成。")
-	if int(run.get("t", 0)) + 140 >= Mainline.FINAL_END:
+	if int(run.get("t", 0)) > Mainline.Road.last("temple"):
 		s.work = {}
 		return _fact(run, "late_completion", "做完得太晚，来不及再去青云观取证，这件事没用上。")
 	var result := Mainline.identity_resolution(run, id)

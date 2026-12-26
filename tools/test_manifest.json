@@ -336,6 +336,15 @@
       "success_regex": "(?m)^\\[branch_journey\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "road_time",
+      "entry": "tests/road_time.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 90,
+      "success_regex": "(?m)^\\[road_time\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "road_bundle",
       "entry": "tests/road_bundle.gd",
       "kind": "script",
