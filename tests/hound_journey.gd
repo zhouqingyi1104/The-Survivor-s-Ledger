@@ -52,12 +52,13 @@ func choose_action(r: Dictionary) -> bool:
 	return super.choose_action(r)
 
 
-## 与接灯时的余粮底线一致。木料只剩一根时不动手，避免挤掉师徒用料。
+## 按备料页把晚间取暖算在接灯前。木料只剩一根时不动手，避免挤掉师徒用料。
 func _bank(r: Dictionary) -> bool:
 	if not int(r.pday) in Trips or Post.can_act(r,32)!="" or Post.day_minute(r)>480: return false
-	if Inv.count(r.home,"firewood")>=6 or Inv.count(r.home,"wood")<2: return false
+	if Inv.count(r.home,"wood")<2: return false
 	if Inv.count(r.home,"rice")+Inv.count(r.home,"millet")>=7 and Inv.count(r.home,"water")>=7: return false
 	var bill:=Supply.quote(r,r.pday,0)
+	if bill.is_empty() or int(bill.before.firewood)-int(bill.fuel.get("firewood",0))>=6: return false
 	for route in Supply.options(r,bill):
 		if route.item.key!="chore/chop_wood": continue
 		var wood:=Inv.count(r.home,"wood")
