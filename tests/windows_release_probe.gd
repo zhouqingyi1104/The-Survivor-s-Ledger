@@ -167,11 +167,19 @@ func _journey(game) -> void:
 	if not await _click(_button(main._screen,"玩法说明")): return
 	if not _require(main.has_modal("manual"),"handbook did not open"): return
 	var manual = main._modals.manual.find_child("Handbook",true,false)
-	if not _require(manual!=null and manual._tabs.has("heat") and manual._tabs.has("fog") and manual._tabs.has("watch") and manual._tabs.size()==12,"expected nine practices and three reference pages"): return
+	var lessons := ["cart","heat","repair","watch","fog","route","meal","claim","light","inlay"]
+	if not _require(manual!=null and manual._tabs.keys()==["start","day","keys"]+lessons,"expected ten practices and three reference pages"): return
 	if not await _click(manual._tabs.fog): return
 	if not await _click(_button(manual,"牵上小春")): return
 	if not _require(manual._pages.get_child(0).board.paper.field.group==[0] and game.run.is_empty(),"interactive tutorial must be isolated from play"): return
 	if not await _shot("day-000-handbook"): return
+	if not await _click(manual._tabs.inlay): return
+	var desk = manual._pages.get_child(0).board
+	if not await _click(desk.find_child("Spin",true,false)): return
+	if not await _click(desk.find_child("KeepNew",true,false)): return
+	if not await _click(desk.find_child("Hole0",true,false)): return
+	if not _require(desk.board.keep=="new" and desk.board.moves==[[0,1,0]] and game.run.is_empty(),"plate practice did not fit independently"): return
+	if not await _shot("day-000-inlay"): return
 	main.close_modal("manual")
 	await _frames(5)
 	if not await _click(_button(main._screen,"存档备份")): return
@@ -331,6 +339,8 @@ func _resources() -> bool:
 	if int(version[0]) > 0 or int(version[1]) >= 14:
 		journeys = {"street_atlas":5,"shared_meals":16,"found_goods":16,"night_lights":11,
 			"fog_lanes":20,"homecoming":5,"seasonal_work":10,"market_relief":4,"old_promises":3,"morning_calls":4}
+		if int(version[0]) > 0 or int(version[1]) >= 15:
+			journeys.merge({"well_turns":10,"first_orders":14,"witness_book":3,"apprentices":4,"hound":2})
 		expected_tables.append_array(journeys.keys())
 	var actual_tables: Array = data.TABLES.duplicate()
 	expected_tables.sort()
@@ -346,6 +356,17 @@ func _resources() -> bool:
 			return false
 		if journeys.has(table_name) and not _require(parsed.size()==journeys[table_name] and data.table(table_name).size()==journeys[table_name], "incomplete journey content: "+path):
 			return false
+	if journeys.has("hound"):
+		if not _require(data.table("witness_book").get("pages",[]).size()==5,"missing witness testimony"): return false
+		if not _require(data.table("hound").get("episodes",[]).size()==6 and data.table("hound").get("endings",{}).size()==3,"incomplete hound story"): return false
+		for role in ["scholar","escort","herbalist","watchman"]:
+			if not _require(data.table("apprentices").get(role,{}).get("lessons",[]).size()==4,"missing lessons for "+role): return false
+		var carts := []
+		for night in data.table("night_lights"):
+			if night.has("cargo"):
+				if not _require(night.cargo.size()==2,"each cart night needs two offers"): return false
+				carts.append(int(night.day))
+		if not _require(carts==[33,48,64,80,94,100],"missing cart evening"): return false
 	var entries: Dictionary = data.table("events")
 	var active_events := 0
 	var new_events := 0
