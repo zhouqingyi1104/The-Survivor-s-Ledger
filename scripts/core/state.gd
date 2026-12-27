@@ -60,12 +60,19 @@ static func daily_seed() -> int:
 	return int(d.year) * 10000 + int(d.month) * 100 + int(d.day)
 
 
+## 身份与年景决定的家底。预览不建立新一世，凭仗和筹备在选定后另算。
+static func starting_stats(role_data: Dictionary, difficulty_id: String) -> Dictionary:
+	var d := diff_params(difficulty_id)
+	return {
+		"hp_max": roundi(float(role_data.hp_max) * float(d.hp_mul)),
+		"silver": roundi(float(role_data.silver) * float(d.silver_mul)),
+	}
+
+
 static func new_run(role_id: String, meta: Dictionary, seed_value: int, difficulty_id: String = "normal", goals: Array = [], boons: Array = [], vows: Array = [], hundred_days := false) -> Dictionary:
 	var role_data: Dictionary = Data.table("roles")[role_id]
 	var talents: Array = meta.get("talents", []).duplicate()
-	var d: Dictionary = diff_params(difficulty_id)
-	var hp_max: int = int(round(float(role_data.hp_max) * float(d.get("hp_mul", 1.0))))
-	var silver: int = int(round(float(role_data.silver) * float(d.get("silver_mul", 1.0))))
+	var base := starting_stats(role_data, difficulty_id)
 	var run := {
 		"version": SAVE_VERSION, "seed": seed_value, "rng_n": 0, "role": role_id, "talents": talents,
 		"cycle_inquiry": {},
@@ -87,9 +94,9 @@ static func new_run(role_id: String, meta: Dictionary, seed_value: int, difficul
 		"wave_due": false, "wave_day": 0, "wave_report": {}, "raid_report": {}, "dawn_due": false,
 		"guard_spot": "", "plan_due": false, "heat_weak": false, "night": {},
 		"fight": {}, "door_open": false, "broken": [],
-		"silver": silver, "cart": {}, "home": role_data.items.duplicate(),
+		"silver": base.silver, "cart": {}, "home": role_data.items.duplicate(),
 		"orders": [], "facilities": [], "shops": {},
-		"attrs": {"hp": hp_max, "hp_max": hp_max, "food": 80, "water": 80, "mood": 60, "energy": 100, "warmth": 80},
+		"attrs": {"hp": base.hp_max, "hp_max": base.hp_max, "food": 80, "water": 80, "mood": 60, "energy": 100, "warmth": 80},
 		"plague": false,
 		"door": {"cur": 100, "max": 100}, "window": {"cur": 60, "max": 60}, "wall": {"cur": 120, "max": 120},
 		"devices": [], "plots": [],

@@ -2,25 +2,25 @@
   {
     "id": "mild",
     "name": "暖冬",
-    "desc": "雪小风软，粮也还买得到。给想先看清这游戏的人。",
+    "desc": "多些盘缠，饿得慢。头一回守院，可以从这里学起。",
     "params": {"silver_mul": 1.25, "hp_mul": 1.10, "food_mul": 0.85, "water_mul": 0.85, "cold_add": -8, "wave_mul": 0.85}
   },
   {
     "id": "normal",
     "name": "寻常年景",
-    "desc": "就这么过。粮一天天少，夜一天比一天冷，尸潮一夜比一夜近。",
+    "desc": "买粮、囤柴、补南窗，银钱和脚程都得分着用。",
     "params": {}
   },
   {
     "id": "harsh",
     "name": "荒年",
-    "desc": "米价先涨，人也先饿。火更难烧，尸潮逾三倍半。",
+    "desc": "盘缠少了四分之一，饿得更快。入夜前先排好守位。",
     "params": {"silver_mul": 0.75, "hp_mul": 0.95, "food_mul": 1.20, "water_mul": 1.10, "cold_add": 6, "wave_mul": 3.6}
   },
   {
     "id": "doom",
     "name": "永夜",
-    "desc": "冷到骨头里，尸潮逾四倍，开局只剩六成银两。每一斗米都得精打细算。",
+    "desc": "只剩六成盘缠，尸潮逾四倍。每一斗米都得精打细算。",
     "params": {"silver_mul": 0.60, "hp_mul": 0.90, "food_mul": 1.35, "water_mul": 1.25, "cold_add": 14, "wave_mul": 4.1}
   }
 ]

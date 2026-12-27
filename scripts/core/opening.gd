@@ -138,7 +138,7 @@ static func options(role: String, meta: Dictionary, daily := false, vows: Array 
 	var role_data: Dictionary = Data.table("roles").get(role, {})
 	if role_data.is_empty(): return out
 	var inherited := [] if daily else _inheritance(Past.opening_inheritance(meta))
-	var silver := int(round(float(role_data.silver) * float(State.diff_params(difficulty).get("silver_mul", 1.0))))
+	var silver: int = State.starting_stats(role_data, difficulty).silver
 	var home: Dictionary = {} if "bare" in vows else role_data.items.duplicate(true)
 	for id in ORDER:
 		var a := _definition(id, inherited)

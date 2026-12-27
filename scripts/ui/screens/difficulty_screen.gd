@@ -1,13 +1,14 @@
 extends "res://scripts/ui/screens/screen_base.gd"
 ## 定难度。对应原版 DifficultySelect：四档预设，参数全在 data/difficulty.json 里。
-## 点卡选中，底部一个确认；选中项记在 _picked，界面重画也不会丢。带记忆重开时沿用上一局的难度。
+## 点卡选中，底部确认。用身份家底和两场守夜对照四档，重画后保留选择。
 
 const Pre = preload("res://scripts/core/pre.gd")
+const Defense = preload("res://scripts/core/defense.gd")
 
 ## 参数的中文名，给卡片上的小表用
 const PARAM_LABELS := {
-	"silver_mul": "开局银两", "hp_mul": "气血上限", "food_mul": "食量",
-	"water_mul": "水量", "cold_add": "寒冷", "wave_mul": "尸潮",
+	"silver_mul": "开局银两", "hp_mul": "气血上限", "food_mul": "饥饿速度",
+	"water_mul": "口渴速度", "cold_add": "寒冷程度", "wave_mul": "尸潮规模",
 }
 
 ## 当前选中的难度 id（默认寻常年景）
@@ -22,46 +23,54 @@ func build() -> void:
 	head.add_child(UI.spacer())
 	head.add_child(UI.button("返回", func(): Game.go("roles")))
 	v.add_child(head)
-	if role_id != "":
-		var r: Dictionary = Data.table("roles")[role_id]
-		v.add_child(UI.para("身份：%s —— %s" % [r.name, r.trait_desc], 17))
+	var role: Dictionary = Data.table("roles").get(role_id, {})
+	if not role.is_empty():
+		v.add_child(UI.para("%s  ·  %s　　按身份算开局家底，凭仗和筹备另计。" % [role.name, role.trait], 17))
 	v.add_child(UI.sep())
 	var row := UI.hbox(14)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(row)
 	for d in Data.table("difficulty"):
-		row.add_child(_card(d))
+		row.add_child(_card(d, role))
 	v.add_child(UI.sep())
 	var foot := UI.hbox()
-	foot.add_child(UI.spacer())
+	var caption := UI.para("以寻常年景为准。守夜举例按原定来敌计算，途中做的事还会影响当夜的尸潮。", 16)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(caption)
 	foot.add_child(UI.seal_button("就这个 · %s" % State.diff_name({"difficulty": _picked}), _start))
 	v.add_child(foot)
 
 
-## 一张难度卡：名字、说明，再把偏离"寻常年景"的参数列出来（不列等于没变）。
-## 整张卡就是一个按钮，点它选中。
-func _card(d: Dictionary) -> Control:
+## 说明固定留三行。每个指标独占一行，数字靠右，换档时四张卡仍按行对齐。
+func _card(d: Dictionary, role: Dictionary) -> Control:
 	var id := str(d.id)
-	var v := UI.vbox(8)
-	var title := UI.heading(str(d.name), 28)
+	var params := State.diff_params(id)
+	var base := State.starting_stats(role, id) if not role.is_empty() else {}
+	var v := UI.vbox(7)
+	var head := UI.hbox()
+	head.add_child(UI.expand(UI.heading(str(d.name), 28, UI.CINNABAR if id == _picked else UI.INK)))
 	if id == _picked:
-		title.modulate = UI.CINNABAR
-	v.add_child(title)
-	v.add_child(UI.para(str(d.desc), 17))
+		head.add_child(UI.tag("已选中", UI.CINNABAR))
+	v.add_child(head)
+	var desc := UI.para(str(d.desc), 17)
+	desc.custom_minimum_size.y = 72
+	v.add_child(desc)
 	v.add_child(UI.sep())
-	var rows := UI.grid(3, 10, 4)
+	var rows := UI.grid(2, 8, 9)
 	for k in PARAM_LABELS:
-		var val: float = float(d.get("params", {}).get(k, _default_of(k)))
-		if is_equal_approx(val, _default_of(k)):
-			continue
-		rows.add_child(UI.label(PARAM_LABELS[k], 15, UI.INK_SOFT))
-		rows.add_child(UI.label(_fmt(k, val), 15, _color_of(val)))
+		var val := float(params[k])
+		_stat(rows, k, PARAM_LABELS[k], _fmt(k, val, base), _color_of(k, val))
 	v.add_child(rows)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(gap)
-	if id == _picked:
-		v.add_child(UI.tag("已选中", UI.CINNABAR))
+	v.add_child(UI.sep())
+	v.add_child(UI.heading("守夜举例", 17, UI.DAI))
+	var nights := UI.grid(2, 8, 6)
+	for day in [2, 11]:
+		var wave := Defense.wave_for_day(day, params.wave_mul)
+		_stat(nights, "night_%d" % day, "第 %d 夜" % day, "%d 只" % wave.count, UI.INK)
+	v.add_child(nights)
 	var p := UI.panel(v, Color("#f2e3c2") if id == _picked else UI.PANEL)
 	# 卡片占满整行，并让选中项始终比其他选项更宽；不能依赖文字的最小宽度。
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -113,25 +122,26 @@ func _start() -> void:
 	Game.go("challenge")
 
 
-func _default_of(k: String) -> float:
-	match k:
-		"cold_add":
-			return 0.0
-		_:
-			return 1.0
+func _stat(grid: GridContainer, key: String, caption: String, text: String, color: Color) -> void:
+	grid.add_child(UI.label(caption, 16, UI.INK_SOFT))
+	var value := UI.label(text, 16, color)
+	value.name = key
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(UI.expand(value))
 
 
-## 乘数直接写百分比；cold_add 是加减，写正负号
-func _fmt(k: String, val: float) -> String:
+func _fmt(k: String, val: float, base: Dictionary) -> String:
+	if not base.is_empty():
+		if k == "silver_mul": return Pre.money(base.silver)
+		if k == "hp_mul": return "%d 点" % base.hp_max
 	if k == "cold_add":
-		return "%+d 度" % int(val)
+		return "照常" if is_zero_approx(val) else "%+d 度" % int(val)
 	return "%d%%" % int(round(val * 100.0))
 
 
-## 越难越红，越简单越青
-func _color_of(val: float) -> Color:
-	if val > 1.0:
-		return UI.CINNABAR
-	if val < 1.0:
-		return Color("#3f7d5a")
-	return UI.INK_SOFT
+## 银两和气血越多越有利，消耗、严寒和来敌正相反。
+func _color_of(key: String, val: float) -> Color:
+	var baseline := 0.0 if key == "cold_add" else 1.0
+	if is_equal_approx(val, baseline): return UI.INK
+	var easier := val > baseline if key in ["silver_mul", "hp_mul"] else val < baseline
+	return UI.JADE if easier else UI.CINNABAR

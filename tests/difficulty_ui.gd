@@ -6,6 +6,9 @@ extends Node
 
 const State = preload("res://scripts/core/state.gd")
 const Data = preload("res://scripts/core/data.gd")
+const Defense = preload("res://scripts/core/defense.gd")
+const Pre = preload("res://scripts/core/pre.gd")
+const UI = preload("res://scripts/ui/ui_kit.gd")
 
 var main: Control
 var checks := 0
@@ -43,6 +46,7 @@ func _ready() -> void:
 	check(mild != null and doom != null, "难度卡没都挂上 difficulty_pick（点不动的回归）")
 	check_card_widths("normal")
 	check_card_content()
+	await _capture("normal")
 	# 鼠标路由自检：先把话说清楚，别让 headless 下的空结果冒充成界面坏了
 	await hover(mild)
 	if not check(get_viewport().gui_get_hovered_control() != null,
@@ -55,9 +59,11 @@ func _ready() -> void:
 	check(text_of("就这个").contains("暖冬"), "底部确认按钮没跟着选中项变：" + text_of("就这个"))
 	check(card_id(tag_owner()) == "mild", "「已选中」标记没移到暖冬卡上")
 	check_card_widths("mild")
+	check_card_content()
 	await click(card("harsh"))
 	check(screen._picked == "harsh", "点荒年卡没选中")
 	check_card_widths("harsh")
+	check_card_content()
 	# 再点「永夜」：换选中项，且界面不能叠层。
 	# 卡要按 id 重新找——选中后整屏重画，旧的卡节点已经释放了。
 	var labels: int = screen.find_children("*", "Label", true, false).size()
@@ -73,6 +79,15 @@ func _ready() -> void:
 	check(DirAccess.make_dir_recursive_absolute("user://screenshots") == OK, "无法建立难度截图目录")
 	check(get_viewport().get_texture().get_image().save_png("user://screenshots/difficulty-calibration.png") == OK,
 		"难度选择卡截图失败")
+	var previous := Game.meta.duplicate(true)
+	for role in ["escort", "herbalist", "watchman", "scholar"]:
+		Game.pending_role = role
+		screen._redraw()
+		await frames()
+		check_card_content()
+		check_card_widths("doom")
+		if role == "escort": await _capture("escort")
+	check(Game.run.is_empty() and Game.meta == previous, "切换身份和难度预览不能开局或改写前世")
 	# 「就这个」把选中的难度带给下一屏
 	await click(text_button("就这个"))
 	check(Game.screen == "challenge" and Game.pending_difficulty == "doom", "难度没带进立愿界面")
@@ -82,7 +97,15 @@ func _ready() -> void:
 
 # ---------- 工具 ----------
 
+func _capture(name: String) -> void:
+	var path := OS.get_environment("JY_TEST_SHOTS")
+	if path.is_empty(): return
+	await RenderingServer.frame_post_draw
+	check(get_viewport().get_texture().get_image().save_png(path.path_join("difficulty-"+name+".png")) == OK, "存照 "+name)
+
+
 func check_card_content() -> void:
+	var line_y := {}
 	for difficulty in Data.table("difficulty"):
 		var id := str(difficulty.id)
 		var current := card(id)
@@ -100,6 +123,31 @@ func check_card_content() -> void:
 		var multiplier: float = State.diff(State.new_run("scholar", State.new_meta(), 77, id)).wave_mul
 		if not is_equal_approx(multiplier, 1.0):
 			check(text.contains("尸潮") and text.contains("%d%%" % roundi(multiplier * 100.0)), id + " 显示尸潮强度与真实新局不符")
+		var run := State.new_run(Game.pending_role, State.new_meta(), 77, id)
+		var params := State.diff(run)
+		var expected := {
+			"silver_mul": Pre.money(run.silver), "hp_mul": "%d 点" % run.attrs.hp_max,
+			"food_mul": "%d%%" % roundi(params.food_mul * 100), "water_mul": "%d%%" % roundi(params.water_mul * 100),
+			"cold_add": "照常" if params.cold_add == 0 else "%+d 度" % int(params.cold_add),
+			"wave_mul": "%d%%" % roundi(params.wave_mul * 100),
+		}
+		for day in [2, 11]:
+			expected["night_%d" % day] = "%d 只" % Defense.wave_for_run(run, day).count
+		for key in expected:
+			var field := current.find_child(key, true, false) as Label
+			var where := "%s %s %s" % [Game.pending_role, id, key]
+			if not check(field != null and field.is_visible_in_tree(), where + " 缺少对照值"): continue
+			check(field.text == expected[key], where + " 应为 " + expected[key] + " 实为 " + field.text)
+			var caption := field.get_parent().get_child(field.get_index()-1) as Label
+			var rect := field.get_global_rect()
+			check(caption != null and is_equal_approx(caption.global_position.y, rect.position.y)
+				and caption.get_global_rect().end.x <= rect.position.x, where + " 名称和值应并排")
+			if not line_y.has(key): line_y[key] = rect.position.y
+			check(absf(rect.position.y - line_y[key]) <= 1.0, where + " 四档对照行错开")
+			check(current.get_global_rect().encloses(rect) and get_viewport().get_visible_rect().encloses(rect), where + " 数值出界")
+			if not key.begins_with("night_") and id != "normal":
+				var color := UI.JADE if id == "mild" else UI.CINNABAR
+				check(field.get_theme_color("font_color").is_equal_approx(color), where + " 有利、吃紧的颜色反了")
 
 
 func check_card_widths(selected: String) -> void:
