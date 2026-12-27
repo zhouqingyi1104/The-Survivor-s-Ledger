@@ -240,9 +240,28 @@ func run_flow() -> void:
 	check(UI_has("修缮"), "夜战面板没有修缮")
 	check(UI_has("开门迎敌"), "夜战面板没有开门迎敌")
 	check(UI_has("等下一轮"), "夜战面板没有等候入口")
+	# 常速下合上后，下一帧院内时钟就恢复。先在按钮回调返回时验，再暂停重开，跨帧验。
 	var first_round_at := int(Game.run.t)
+	var first_round: Dictionary = Game.run.night.duplicate(true)
+	var live_speed := Game.speed
+	var close_buttons := _buttons("合上")
+	if close_buttons.size()!=1 or close_buttons[0].disabled or not main.has_modal("night") \
+			or not main._modals.night.is_ancestor_of(close_buttons[0]):
+		check(false, "夜战面板应有唯一可按的合上按钮")
+		return
+	check(live_speed>0 and Post.night_block(Game.run,0)=="", "常速守夜时仍可出手")
+	close_buttons[0].pressed.emit()
+	check(Game.run.t==first_round_at and not main.has_modal("night"), "合上夜战面板当下不能推进时钟")
+	check(Game.speed==live_speed and Game.run.night==first_round, "合上不能改变速度、轮次和出手记录")
+	Game.speed = 0
+	await _frames()
+	Dialogs.night_panel()
+	await _frames()
+	check(main.has_modal("night") and Post.night_block(Game.run,0)=="", "暂停重开仍能出手")
 	await press("合上")
 	check(Game.run.t==first_round_at and not main.has_modal("night"),"合上面板不能放弃本轮出手机会")
+	check(Game.speed==0 and Game.run.night==first_round and Post.night_block(Game.run,0)=="", "暂停合上仍保留本轮出手机会")
+	Game.speed = live_speed
 	# 开门 / 院门口的活人 / 关门
 	check(not bool(Game.run.door_open), "门一开始就是开的")
 	Game.act(func(): return Post.toggle_gate(Game.run))
