@@ -30,7 +30,7 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 	for mode in Preview.MODES:
 		var b := UI.button(Preview.MODES[mode],_switch.bind(body,state,mode))
 		b.set_meta("preview_mode",mode)
-		b.toggle_mode = true
+		UI.choice(b)
 		b.button_pressed = state.mode == mode
 		b.add_theme_font_size_override("font_size",16)
 		head.add_child(b)
@@ -55,7 +55,7 @@ static func _fill(body: VBoxContainer, state: Dictionary) -> void:
 		var caption := "%s · %s" % [row.name,"%d 分" % row.minutes if row.minutes else "即刻"]
 		var button := UI.button(caption,_select.bind(result,report,row,buttons,state))
 		button.add_theme_font_size_override("font_size",16)
-		button.toggle_mode = true
+		UI.choice(button)
 		button.set_meta("preview_work",row.key)
 		button.tooltip_text = row.reason if row.reason != "" else _cost(row.item)
 		choices.add_child(button)

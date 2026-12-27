@@ -33,7 +33,7 @@ static func _fill(body: VBoxContainer, selection: Dictionary) -> void:
 	for entry in rows:
 		var b := UI.button("%s　%s" % [str(entry.title), str(STAGES.get(entry.stage, ""))], _select.bind(selection, str(entry.id), leaf))
 		b.set_meta("side_case_file", str(entry.id))
-		b.toggle_mode = true
+		UI.choice(b)
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_ALL
 		b.set_pressed_no_signal(entry.id == selection.id)

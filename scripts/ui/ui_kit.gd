@@ -60,6 +60,18 @@ static func use_dark(on: bool) -> void:
 	PANEL = c.panel
 
 
+## 书页、评分和试排共用。只给没有自定选中底色的按钮用，保留印章与各类棋子的配色。
+static func choice(b: Button) -> void:
+	b.toggle_mode = true
+	b.theme_type_variation = &"LedgerChoice"
+
+
+static func _install_choice(t: Theme) -> void:
+	t.set_type_variation(&"LedgerChoice",&"Button")
+	t.set_stylebox(&"hover_pressed",&"LedgerChoice",t.get_stylebox(&"pressed",&"Button"))
+	t.set_color(&"font_hover_pressed_color",&"LedgerChoice",t.get_color(&"font_pressed_color",&"Button"))
+
+
 ## 夜色主题：和 HUD 同样的深底、金边、内置黑体正文。
 static func dark_theme() -> Theme:
 	if _dark_theme != null:
@@ -81,6 +93,7 @@ static func dark_theme() -> Theme:
 	t.set_color("font_color", "Button", c.ink)
 	t.set_color("font_hover_color", "Button", Color.WHITE)
 	t.set_color("font_pressed_color", "Button", c.gold)
+	_install_choice(t)
 	t.set_color("font_focus_color", "Button", c.ink)
 	t.set_color("font_disabled_color", "Button", c.ink_faint)
 	var panel := _box(Color(0.075, 0.068, 0.06, 0.94), c.border, 1, 6, 16, 14)
@@ -116,6 +129,7 @@ static func make_theme() -> Theme:
 	t.set_color("font_color", "Button", INK)
 	t.set_color("font_hover_color", "Button", CINNABAR)
 	t.set_color("font_pressed_color", "Button", CINNABAR)
+	_install_choice(t)
 	t.set_color("font_focus_color", "Button", INK)
 	t.set_color("font_disabled_color", "Button", INK_FAINT)
 

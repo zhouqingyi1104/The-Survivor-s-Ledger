@@ -47,7 +47,7 @@ static func _fill(body: VBoxContainer, page: Dictionary) -> void:
 		if status == "locked": label = "%s · %d 日" % [d.title,d.jobs[0].day]
 		if status in ["survey","route","offer"]: label = "· " + label
 		var b := UI.button(label, _select.bind(body,page,id))
-		b.toggle_mode = true
+		UI.choice(b)
 		b.button_pressed = id == page.id
 		b.add_theme_font_size_override("font_size",16)
 		b.set_meta("street_tab",id)

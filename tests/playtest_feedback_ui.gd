@@ -250,12 +250,26 @@ func test_entries() -> void:
 		await click(entry)
 		check(form() != null and edits().size() == 3, "%s 入口没有打开三问" % screen)
 		if form() == null: return
+		_check_choice(form().find_child("Rating7", true, false) as Button)
 		for key in KEYS:
 			check(edits().has(key) and edits()[key].text == "", "%s 入口草稿有遗漏或串局" % screen)
 		await click(tagged(form(), "feedback_cancel"))
 		check(form() == null and report_dirs() == before, "%s 取消却导出文件" % screen)
 		if screen == "settings": check(main.has_modal("settings"), "取消反馈关闭了底层设置")
 	finished += 1
+
+
+func _check_choice(button: Button) -> void:
+	check(button != null and button.toggle_mode, "评分能撤销选择")
+	if button == null: return
+	var ink := button.get_theme_color("font_hover_pressed_color")
+	var back := button.get_theme_stylebox("hover_pressed") as StyleBoxFlat
+	check(ink == button.get_theme_color("font_pressed_color"), "悬停保持选中文字颜色")
+	check(back != null and back == button.get_theme_stylebox("pressed"), "悬停保持选中底色")
+	if back == null: return
+	var a := ink.srgb_to_linear().get_luminance()
+	var b := back.bg_color.srgb_to_linear().get_luminance()
+	check((maxf(a,b)+0.05)/(minf(a,b)+0.05) >= 4.5, "选中后评分能读清")
 
 
 func test_draft_refresh_cancel() -> void:
@@ -265,6 +279,7 @@ func test_draft_refresh_cancel() -> void:
 	await open_form()
 	await click(form().find_child("Rating6", true, false))
 	check((form().find_child("Rating6", true, false) as Button).button_pressed, "点击后未选中评分")
+	_check_choice(form().find_child("Rating6", true, false) as Button)
 	await click(form().find_child("Rating6", true, false))
 	check(not (form().find_child("Rating6", true, false) as Button).button_pressed, "评分不能撤回")
 	var answers := {"annoying": "找水很烦\n第二行", "unclear": "门为什么坏？\n# 原话", "pacing": "第八天开始重复。"}

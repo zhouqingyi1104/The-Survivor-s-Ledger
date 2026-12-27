@@ -66,6 +66,9 @@ func _preview() -> void:
 	if not check(main._screen.find_child("NightForces",true,false)==null and "预计撞击" not in labels(main._screen),"更新撞击提示后，不提前透露具体来数"): return
 	await click(button_named("night_preview","preview_work","repair/door"))
 	if not _fits(): return
+	var choice := button_named("night_preview","preview_work","repair/door")
+	var ink := choice.get_theme_color("font_hover_pressed_color")
+	if not check(choice.button_pressed and ink==choice.get_theme_color("font_pressed_color") and ink.get_luminance()>0.55,"夜色推演选中后仍是亮字"): return
 	if not check(run == before and labels(main._modals.night_preview).contains("木料"),"推演不改变时辰和库存"): return
 	await _save("02-compare")
 	await click(button_named("night_preview","preview_start","repair/door"))

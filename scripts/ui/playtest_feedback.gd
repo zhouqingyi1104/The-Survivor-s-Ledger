@@ -44,7 +44,7 @@ static func _build(body: VBoxContainer, draft: Draft) -> void:
 		var button := Button.new()
 		button.text = str(score)
 		button.name = "Rating%d" % score
-		button.toggle_mode = true
+		UI.choice(button)
 		button.button_group = group
 		button.custom_minimum_size.x = 45
 		button.set_pressed_no_signal(score == int(draft.answers.get("rating", 0)))

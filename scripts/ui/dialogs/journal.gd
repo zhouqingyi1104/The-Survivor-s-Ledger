@@ -200,7 +200,7 @@ static func _fill_notebook(body: VBoxContainer, bookmark: Dictionary) -> void:
 			bookmark.title = page.title
 			for other in leaves.get_children():
 				other.visible = other == leaf)
-		turn.toggle_mode = true
+		UI.choice(turn)
 		turn.button_group = buttons
 		turn.set_pressed_no_signal(leaf.visible)
 		index.add_child(turn)

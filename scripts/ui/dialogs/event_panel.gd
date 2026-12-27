@@ -142,7 +142,7 @@ static func _guest(body: VBoxContainer, e: Dictionary) -> void:
 	if index==1:
 		var recall := UI.button("回想上回",_recall.bind(prior))
 		recall.name = "RecallWords"
-		recall.toggle_mode = true
+		UI.choice(recall)
 		line.add_child(recall)
 	else:
 		line.add_child(UI.icon(scene.item if index==0 else scene.gift,40))

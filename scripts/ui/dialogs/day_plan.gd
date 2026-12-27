@@ -136,7 +136,7 @@ static func _entry(row: Dictionary, chosen: Control, state: Dictionary, buttons:
 		info.add_child(hint)
 	if row.key != "" and Post.day_minute(Game.run) < Post.DUSK_AT:
 		var b := _small("排入",_select.bind(chosen,state,buttons,row.key))
-		b.toggle_mode = true
+		UI.choice(b)
 		b.custom_minimum_size.x = 78
 		b.set_meta("queue_add",row.key)
 		buttons[row.key] = {"add":b,"hint":info.get_node_or_null("BlockReason"),"why":row.block}
