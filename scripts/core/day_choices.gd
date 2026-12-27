@@ -5,7 +5,9 @@ const Ahead = Today.Ahead
 const Post = Today.Post
 const Table = Today.Kitchen.Table
 const Data = Today.Book.Data
-const MARK := "chosen_note"
+const Memo = Post.DayNote
+const Windows = preload("res://scripts/core/day_windows.gd")
+const MARK := Memo.MARK
 const PLACES := {
 	"witness":"生死簿 · 一吊葬钱",
 	"well":"宅院 · 井边分水",
@@ -39,6 +41,23 @@ static func set_pin(run: Dictionary, day: int, key: String, on: bool) -> bool:
 	if on: run.today[MARK] = key
 	elif str(run.today.get(MARK,""))==key: run.today.erase(MARK)
 	else: return false
+	return true
+
+
+## 这张笺和今天的标记互不覆盖。仅当原事可缓、明天仍在本卷时才允许留笺。
+static func can_remind(run: Dictionary, note: Dictionary) -> bool:
+	return Today.enabled(run) and int(run.pday)<Today.State.CHRONICLE_DAYS and note.get("kind") in Memo.KINDS \
+		and not Windows.view(run,note).hot
+
+
+static func remind(run: Dictionary, day: int, key: String, previous: String) -> bool:
+	if day!=run.get("pday") or not Today.visible(run) or Memo.pending(run)!=previous: return false
+	if key=="":
+		if previous=="": return false
+		run.today.erase(Memo.NEXT)
+	else:
+		if key==previous or not can_remind(run,find(run,day,key)): return false
+		run.today[Memo.NEXT] = {"key":key,"day":day+1}
 	return true
 
 

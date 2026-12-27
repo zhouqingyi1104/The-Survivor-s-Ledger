@@ -10,6 +10,7 @@ const Inv = preload("res://scripts/core/inv.gd")
 const Consumables = preload("res://scripts/core/consumables.gd")
 const Rng = preload("res://scripts/core/rng.gd")
 const State = preload("res://scripts/core/state.gd")
+const DayNote = preload("res://scripts/core/day_note.gd")
 const Defense = preload("res://scripts/core/defense.gd")
 const NightTally = preload("res://scripts/core/night_tally.gd")
 const Lights = preload("res://scripts/core/night_lights.gd")
@@ -787,7 +788,7 @@ static func begin_day(run: Dictionary) -> void:
 		run.window_watch.day = int(run.pday)
 		run.window_watch.side = ""
 	run.t = (int(run.pday) - 1) * DAY
-	run.today = {"ate": [], "actions": [], "kills": 0, "merit": 0}
+	run.today = DayNote.morning(run,State.CHRONICLE_DAYS)
 	run.buffs = []
 	run.well_used = false
 	run.heated = false

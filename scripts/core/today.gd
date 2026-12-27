@@ -121,6 +121,7 @@ static func _cases(run: Dictionary, notes: Array) -> void:
 	if active.is_empty():
 		var options := Cases.list_cases(run)
 		options.reverse()
+		Post.DayNote.prefer(run,options,"case")
 		for entry in options:
 			if entry.stage!="offered" or Cases.accept_block(run,entry.id)!="": continue
 			notes.append(_note("case",entry.id,76 if entry.day==run.pday else 34,entry.title,
@@ -162,6 +163,7 @@ static func _visits(run: Dictionary, notes: Array) -> void:
 	if not Found.went_today(run):
 		var rows := Found.open_pages(run)
 		rows.reverse()
+		Post.DayNote.prefer(run,rows,"goods")
 		for row in rows:
 			if Post.old_street_block(run,row.id)!="": continue
 			var time := Found.travel_minutes(run,row)
@@ -171,6 +173,7 @@ static func _visits(run: Dictionary, notes: Array) -> void:
 	if not Patrol.today(run):
 		var rows := Patrol.open_pages(run)
 		rows.reverse()
+		Post.DayNote.prefer(run,rows,"patrol")
 		for row in rows:
 			if Post.patrol_block(run,row.id)!="": continue
 			var n := Patrol.minutes(row)

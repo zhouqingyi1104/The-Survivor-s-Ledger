@@ -957,6 +957,15 @@
       "success_regex": "(?m)^\\[yard_labels_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "day_note",
+      "entry": "tests/day_note.gd",
+      "kind": "script",
+      "tier": "core",
+      "mode": "headless",
+      "timeout_seconds": 128,
+      "success_regex": "(?m)^\\[day_note\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "day_windows",
       "entry": "tests/day_windows.gd",
       "kind": "script",
