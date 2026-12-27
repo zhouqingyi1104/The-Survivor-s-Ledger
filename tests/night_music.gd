@@ -28,7 +28,17 @@ func _ready() -> void:
 	Game.go("title")
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	check(Sfx._streams.is_empty() and Sfx.music_name().is_empty(), "首帧前只登记标题曲，不提前占用音频流")
+	var pending := Callable(Sfx, "_opening_music")
+	check(get_tree().process_frame.is_connected(pending), "初次打开标题要登记开场声")
+	Game.go("difficulty")
+	check(not get_tree().process_frame.is_connected(pending), "首帧前切到其他页要撤回标题曲")
+	Game.go("title")
+	Game.go("title")
+	check(get_tree().process_frame.is_connected(pending) and Sfx._streams.is_empty(), "首帧前重画标题只等一次")
 	await frames(8)
+	check(not get_tree().process_frame.is_connected(pending), "标题曲开始后撤下监听")
+	if not music_is("lotus_pond", "开场标题"): return
 	var only := ""
 	var first := ""
 	var start := true

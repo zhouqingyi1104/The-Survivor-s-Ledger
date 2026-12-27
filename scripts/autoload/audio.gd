@@ -67,6 +67,7 @@ func begin_session() -> void:
 func end_session() -> void:
 	if _closing: return
 	_closing = true
+	_cancel_opening_music()
 	_session += 1
 	for tw: Tween in _tweens.values():
 		if tw.is_valid(): tw.kill()
@@ -85,8 +86,25 @@ func end_session() -> void:
 	_next = 0
 
 
+## 引擎只跑一帧就结束时，混音线程可能来不及回收刚开播的循环流。
+## 等第一帧真正走完再响。中途换页或收场就不再补播标题曲。
+func _opening_music() -> void:
+	if Engine.get_process_frames() == 0: return
+	on_screen("title")
+
+
+func _cancel_opening_music() -> void:
+	if get_tree().process_frame.is_connected(_opening_music):
+		get_tree().process_frame.disconnect(_opening_music)
+
+
 ## 换界面时的配乐和环境声。宅院（post）的昼夜由 post_screen 自己管。
 func on_screen(screen: String) -> void:
+	if _closing: return
+	_cancel_opening_music()
+	if screen == "title" and Engine.get_process_frames() == 0:
+		get_tree().process_frame.connect(_opening_music)
+		return
 	match screen:
 		"title", "roles", "talents", "ending":
 			music("lotus_pond", -4.0)

@@ -16,6 +16,12 @@ func _ready() -> void:
 	Game.no_save = true
 	Game.meta = preload("res://scripts/core/state.gd").new_meta()
 	StoryDirector.set_process(false)
+	var pending := Callable(Sfx, "_opening_music")
+	Sfx.begin_session()
+	Sfx.on_screen("title")
+	verify(get_tree().process_frame.is_connected(pending) and Sfx._streams.is_empty(),"首帧前不新建循环流")
+	Sfx.end_session()
+	verify(not get_tree().process_frame.is_connected(pending),"首帧前关场移除待播标题曲")
 	await get_tree().process_frame
 	verify(Sfx._streams.is_empty() and Sfx.music_name() == "","只有规则并无画面时不自动播放标题曲")
 	var scene: PackedScene = load("res://scenes/main.tscn")
