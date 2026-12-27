@@ -1,4 +1,6 @@
-# 独立 Windows 程序（2026-11-05）
+# 独立 Windows 程序
+
+本次 [0.15.0 试玩包](#0150-试玩包2026-12-27) 的来源和验收在文末。第一次玩可从[玩家指南](player-guide.md)开始。早期版本的路径、体积和限制保留在各自日期下。
 
 ## 玩家包的源码检查
 
@@ -26,7 +28,17 @@ powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit HEAD -Mode
 
 双击包根目录的 `劫余录.exe`。它使用 Windows 自带的 .NET Framework 4.x，离线比对 `runtime/` 中每个运行文件的 SHA256。预期指纹编译进启动器。遇到文件修改、缺失或额外覆盖配置时，启动器会给出恢复提示并退出。玩家存档仍在原用户目录，校验不读取存档。完整性保护适用于从根目录启动器进入游戏；当前发行链尚未接入发行者签名或 Steam 购买授权。
 
-使用 `tools/test_windows_release.ps1 -PackageDir <干净包目录> -Only integrity` 可在隔离副本上验证玩家入口、正常标题渲染、资源改动与额外配置的拒绝行为。`-Only headless` 和 `-Only visual` 直接测试 QA 副本中的引擎。开发用 portable 和控制台预设沿用原布局。下文记录此前版本的目录与实测结果。
+[验收脚本](../tools/test_windows_release.ps1) 每次在独立副本和全新用户目录里运行一项。以 `powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir <干净包目录> -Only onboarding` 为例，最后一个参数可按下表替换。只有 `integrity` 直接检查玩家拿到的启动器，其余四项在引擎副本上挂载包外验收场景。正式包不能留有该场景或覆盖配置。
+
+| 参数 | 用来检查什么 | 父进程限时 |
+|---|---|---|
+| `integrity` | 从启动器进入标题、选路与外出，检查重复启动日志，另测改动资源或添加覆盖配置时能否拒绝 | 每次进程 45 秒 |
+| `headless` | 离线事件结算、表与资源、默认路径存档读回 | 45 秒 |
+| `visual` | OpenGL 兼容模式下的年景、进城、行路、院内时钟和行囊 | 45 秒 |
+| `onboarding` | 默认 Forward+，从「新开一卷」跟着指引走去米行、杂货铺，再带粮柴回家。点「再想想」后核对原存档 | 150 秒，另验点击到可用指引不超过 60 秒 |
+| `journey` | 默认 Forward+，手册和试读书架，逐份导入并重新打开 52 份随包存档 | 330 秒 |
+
+`onboarding` 保留初次进入的教学状态，三段赶路都由游戏自己走完。计时起点是向标题页发送鼠标输入前，终点是第一张进城指引可见且可点击。还要实际点中并抵达柜台。它不计玩家开始阅读前的等待，也不计根目录启动器的用时。开发用 portable 和控制台预设沿用原布局。下文按版本记录测试范围。
 
 状态：首版已实现，候选包定向验收完成。承接优化路线图 C2；2026-11-05 用户已明确批准下载并启用官方同版本模板。最终提交包的来源与验收结果另随包记录，不将候选对象或本地结果当作 CI/正式发行/玩家验收。
 
@@ -162,3 +174,122 @@ PE 文件/产品版本均为 `0.13.13.0`。exe + PCK 合计 376,951,324 B（359.
 - 真人首通时长与趣味性验收（当前约 10 小时估算仅来自自动路线模拟）。
 - 独立无开发环境 Windows 机器、无系统楷体环境及 SmartScreen / 杀毒软件表现。
 - 代码签名、安装包制作与正式公开分发。
+
+## 0.15.0 试玩包（2026-12-27）
+
+玩法基线 `74ca0ae`。后续 `d0f922d08d828fc350b161a8521e55579160ae6b` 只修改 [tests/ui_smoke.gd](../tests/ui_smoke.gd)。两次提交的 [Offline rules 基线](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/actions/runs/52069425440) 和 [修正后 fast 检查](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/actions/runs/52088752934) 均通过。玩法、估时与真人试玩口径见[百日首通复核](64-first-clear-review.md)。
+
+### 本机回归
+
+Godot 4.7.2，Windows，临时副本使用隔离的用户目录。报告位于本机 `build/fc-20261226/reports/`，每批保留 `results.json`、导入和各项运行日志。测试入口为 [tools/run_tests.py](../tools/run_tests.py)。本次外层脚本 `build/fc-20261226/qa.py` 负责保留报告和回收临时工程。
+
+1. `rc-full` 在 `74ca0ae` 上运行一次 `--tier full`。294 项 PASS，第 295 项 `ui_smoke` FAIL，余下 50 项 NOT RUN。原检查在合上夜战面板后等了三帧，院内时钟在恢复常速后可以自然前进。
+2. `rc-fix1` 只运行 `--case ui_smoke`，实窗 PASS，无警告。先在「合上」回调结束时核对时刻、速度和本轮记录，再暂停重开并保留跨帧断言。原本「等下一轮」仍须精确停在第二轮锣响时。
+3. `rc-tail1` 在 `d0f922d` 按首轮报告的 NOT RUN 名单和原顺序续跑 50 项，全部 PASS。三个报告按 ID 逐项核对，合计 345 个不同用例通过，其中 215 项无窗口、130 项实窗，最终通过的用例无警告。没有重跑整套测试。
+
+首轮从工作区隔离复制了 2,613 个文件，逐个与 Git 树比对，110 个仅有换行差异，其余完全相同。工作区有文稿等其他改动，未进入测试快照。修正后的复测和续跑使用相同的输入，两份清单与首轮唯一区别为 `tests/ui_smoke.gd`。
+
+| 报告 | 输入清单摘要 SHA-256 |
+|---|---|
+| `rc-full/results.json` | `269a02a80348b02cd9d102f7f1e8c652c365ba5866389bb590ca3498f5784b30` |
+| `rc-fix1/results.json`、`rc-tail1/results.json` | `9e1a06a9f73d967577d972639332990e5d20b7aa61d1c7dd1a1c4af947380250` |
+| `rc-frame1/results.json` | `26626af2736a0d451084ef2c0ea2ffac51a61b0e5d31a8bfcf17076c4bd1536f` |
+
+### 重复启动时发现的首帧错误
+
+第一次在隔离目录调用 Windows PowerShell 5.1 时，继承了不匹配的模块路径，找不到 `Get-FileHash`，未运行游戏。后续仅给验收子进程设置 5.1 自己的模块路径。机器和用户的设置保持原样。
+
+来源为 `d0f922d` 的候选成品判定 **FAIL**。旧版 `integrity` 返回 PASS，但只检查了首次启动的日志。复看 `package-integrity-ps51/explore_pick.stderr.log` 和 `explore.stderr.log`，两次都出现了重复连接 `frame_post_draw` 的错误。虽然能截图，最新一屏的慢首帧可能漏计，影响刚换景就关窗时的收尾。
+
+[430b0f7](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/commit/430b0f709858bfe284bcd89f4477986a7335925a) 在同一帧只保留一次监听，绘制结束时采用最后一屏的起始时间，离场时解除未触发的监听。[验收脚本](../tools/test_windows_release.ps1) 同时检查标题、选路、外出和干净对照的标准输出及错误输出。刻意修改包的三次拒绝仍须返回 65。
+
+- `rc-frame1` 针对 `audio_session` 实窗复测，38 项断言全部通过。与 `rc-tail1` 相比，快照仅更改 `scripts/ui/main.gd` 和 `tests/audio_session.gd`。两个文件都与修复提交相符。没有在该提交上重新执行全量。
+- 验收脚本单独在 Windows PowerShell 5.1 回放旧日志，正确拦截二次启动错误。另用 66 个样例检查各输出流的错误、警告、空日志和预期拒绝。[远端 Offline rules](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/actions/runs/52092187868) 的 fast 作业通过。
+
+### 新手开局和退出试读
+
+- [78369b7](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/commit/78369b7f262f02363adecc0183dbfc0d7f49e1a5) 把四档开局的家底、消耗与两夜的来敌数放在同一张表里。预览和新局共用取整规则。与 `430b0f7` 对照，难度表仅四句说明有改动。
+- [464e99f](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/commit/464e99f02361065473913149d0cd54543ac6461e) 修复了合上试读后立刻续写时，上一卷的回执出现在院里的问题。存档错误仍然能跨页提醒。成品验收增加一项对续写首屏的检查。
+- [8e30f3f](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/commit/8e30f3f1020241ec3c122e2c8c00510a8cf8d570) 只改两个成品验收脚本，加入 `onboarding`。先在上一版候选 `430b0f7` 的副本上验证，首轮 99 项通过，但标题截图时字迹尚浅。等到标题完全显现后再拍，并核实米钱 600 文、柴钱 120 文和到家时辰。第二轮 103 项通过，从发送点击到指引可用 15.99 秒。两份脚本与本次提交内容相同。
+
+`difficulty-clarity-1` 的 `difficulty_ui` 因改写难度说明时漏掉逗号而失败。修复后用 `difficulty-clarity-2` 单独复测，通过 1,631 项检查。另在 Forward+ 下查看了书生和趟子手的两张实窗截图。随后在 `opening-tail1` 中接续此前未运行的 5 项和试读相关的 3 项。全部 PASS，无警告。
+
+| 用例 | 观察结果 |
+|---|---|
+| `opening_rules`、`opening_integration` | 688 和 61 项检查通过 |
+| `quick_start`、`title_input` | 快速开局 91 项通过，鼠标从标题到身份页，键盘选暖冬进城，另查结算页操作 |
+| `sim_test` | 16 项完成，135 行日志与 `rc-tail1` 中同名文件逐字节相同 |
+| `reading_room`、`toast_merge`、`reading_room_ui` | 10,391、27、2,284 项检查通过，包含试读未动原档、回执只在本页显示和正式提示跨页保留 |
+
+两次通过的测试快照均含 2,613 个文件，摘要 `f2949fa5bf18cc25ee09d3a96852da0f90ffc734c0ac55a5f6c3697df4e612aa`。相对 `rc-frame1` 的 10 处文件变化与 `464e99f` 一致，其中 `state.gd` 和 `game.gd` 的工作区文件含 CRLF，比较时按 Git 文本规则统一换行。上述两项界面改动共用这一份输入。[最新 Offline rules](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/actions/runs/52098500326) 的 fast 作业通过。仓库启用了同分支自动取消，`78369b7` 和 `464e99f` 的两次远端运行被后续提交取消。
+
+### 首帧退出时的音频回收
+
+`8e30f3f` 的 `headless` 通过 479 项。用根目录启动器验证 `integrity` 时，三个受改动的副本都按预期拒绝启动，但干净的无窗口对照进程退出时报告四个对象泄漏、两个资源仍在使用。结果为 **PASS_WITH_WARNINGS**。在隔离的包副本上用 `--headless --quit --verbose` 复现，指向标题页的同一条 Ogg 音频流。记录见 `package-integrity-015/control.stderr.log`、`fast-quit-015/control-verbose.log`。
+
+[2e476ec](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/commit/2e476ec1ef4228794ade75b51b5ccf8cdf86135c) 把初次标题的播放延后到第一帧完成。首帧内切到别页、重画标题或关场时，先取消之前登记的播放。没有修改原音频、音量、验收限时和退出警告的判定。
+
+- `audio-drain1` 在 Windows 上单独跑了 `audio_session` 与 `night_music`。实窗通过 40 项，无窗口通过 10 组共 217 项。隔离源码另跑一次 `--headless --quit --verbose`，退出码 0，日志没有加载标题曲或报告泄漏。测试使用 Dummy 输出，未做真人听审。
+- 快照摘要 `cb5e3c08c2d07313b90abbf9bcb4d6474bfbf69906fb5eee5464064a0c8da81c`。相比 `opening-tail1` 仅多出两份成品验收脚本的改动和上述三个音频实现、测试文件的改动。[该提交的 Offline rules](https://github.com/zhouqingyi1104/The-Survivor-s-Ledger/actions/runs/52100548567) fast 作业通过。
+
+### 本次交付的构建
+
+以下为本机构建时的命令，执行时输出目录还不存在。复现时请把 `$package` 换成一个空闲的新路径。本次使用提交 `2e476ec` 和已有的 Godot 4.7.2 专用模板，输出独立于 0.14.0。
+
+```powershell
+$version = "2e476ec1ef4228794ade75b51b5ccf8cdf86135c"
+$package = "build/fc-20261226/delivery/Windows-0.15.0"
+powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit $version -Mode release -WithFirstClear -OutDir $package
+```
+
+- 本机 `clean-release-0-15-audio.txt` 记录了 1,506 个加密 PCK 条目与 352 个压缩脚本的校验结果。生成试读存档时重新走完留守、乘船和封阵路径，`first_clear_pacing` 与 `branch_journey` 分别通过 2,188,676 和 408,096 项检查。
+- 根目录启动器与 `runtime` 中的游戏引擎 PE 文件版本、产品版本均为 `0.15.0.0`。成品目录 59 个文件共 350,254,241 字节，含 52 份试读、两个程序、PCK、读我、字体许可、构建来源和清单本身。清单记录另外 58 个文件，验收时另算清单自身摘要。
+- 成品与较早的候选 `430b0f7` 的 52 份试读按 JSON 字段复核。差异仅涉及导出时间、轮回编号、导演会话编号以及三位街坊的计划编号。家庭物资、行动、日次、剧情和选择均一致。
+
+整包比 0.14.0 多 1,594,472 字节。试读从 37 份增到 52 份，多 1,046,185 字节。下列摘要属于这一次本机构建。独立图解和估时页位于同级目录，ZIP 内只收录可直接运行的 59 个文件。
+
+| 相对 `build/fc-20261226/delivery/` 的文件 | 字节 | SHA-256 |
+|---|---:|---|
+| `Windows-0.15.0/劫余录.exe` | 60,928 | `9c06915cf32cf677180a2b6bb062222750534b24ebe4ee6921ce4d342b04c9be` |
+| `Windows-0.15.0/runtime/劫余录.exe` | 68,163,072 | `619cbde426d448d51f7929f012fa46317d28a61d25f245a7694ed3a390dfed1b` |
+| `Windows-0.15.0/runtime/劫余录.pck` | 278,447,804 | `c50d0e5d6377eeb083fe5d09502346aa33f61044907dbb743d3220210048d859` |
+| `Windows-0.15.0/package-provenance.json` | 17,676 | `3058261386b07b1060157a598b828eb92d8da4feea6a1f668dd3205edefd89de` |
+| `劫余录-0.15.0-Windows.zip` | 304,521,993 | `e39aa8c6776efd3465ce48856ab73ec3cd671e2cba6a4db53afc71be59f23e79` |
+
+ZIP 逐项校验 CRC、文件名、解压大小和 SHA-256。另解压到路径含「中文 试玩」的全新目录，用隔离的用户配置运行根目录启动器的 `--demo=title`，未指定渲染器。实测 Forward+，标题截图 1280 × 720，15.236 秒退出，退出码 0。启动前后 59 个文件一致。该截图有[演示专用的旧世数值](../scripts/dev/demo.gd)。新档请看下表 `onboarding` 的 `01-title.png`。记录见 `unzip-launch-015/summary.json`。
+
+### 成品测试
+
+以下是 [Windows 验收脚本](../tools/test_windows_release.ps1) 的五个独立入口。本次在项目内创建临时目录，放入与提交逐一比对过的脚本，传入成品绝对路径。每次使用全新游戏副本和用户目录。核对原包和副本的文件清单后保存证据，移除本轮临时目录。下列命令可从项目根目录分别执行。报告列均相对本机 `build/fc-20261226/reports/`，各目录下有 `results.json`。
+
+```powershell
+$package = (Resolve-Path -LiteralPath 'build/fc-20261226/delivery/Windows-0.15.0').Path
+powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir $package -Only integrity
+powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir $package -Only headless
+powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir $package -Only visual
+powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir $package -Only onboarding
+powershell.exe -NoProfile -File tools/test_windows_release.ps1 -PackageDir $package -Only journey
+```
+
+| 模式 | 结果 | 实测范围 | 报告 |
+|---|---|---|---|
+| `integrity` | PASS | 启动器标题、选路、外出三张截图。干净对照退出码 0。改动 PCK、根目录或运行目录放入覆盖配置，三次各返回 65 | `package-integrity-release` |
+| `headless` | PASS | 479 项，包含离线事件与默认存档读写 | `package-headless-release` |
+| `visual` | **FAIL** | OpenGL 全新用户目录。45 秒内已取得标题、年景、首日事件和在途余程四张截图，未等到院内时钟、行囊和完整结束标记 | `package-visual-release` |
+| `onboarding` | PASS | 103 项、6 张截图。Forward+，从点击「新开一卷」到城里指引可操作 15.079 秒。买米 2 斗、买柴 3 捆、回家卸货，试算第一夜再返回，核对未改存档 | `package-onboarding-release` |
+| `journey` | PASS | 1,092 项、57 张截图。Forward+，手册、拼门牌、岔路与试读返回，逐份导入并重新读回 52 份随包存档 | `package-journey-release` |
+
+四项通过的进程均正常结束，无警告。另用干净启动器执行 `--headless --quit --verbose`，退出码 0，没有加载标题曲或报告资源泄漏，见 `fast-quit-release/control-verbose.log`。目视抽查了标题、年景、米行、收工、外出、手册、试读退出后续写第一日等画面。
+
+### OpenGL 首次连续换景超时
+
+在同机 RTX 4060 Ti 上，用相同的[画面检查脚本](../tests/windows_release_probe.gd)和 45 秒进程限时，分开核实下面两种情况。补测均以原成品的隔离副本运行，未改动交付文件。两次都有 6 张实窗截图、172 项检查通过，退出码 0，无警告。包含返程后的院内时钟和 59 张物资图卡。上述 OpenGL 冷启动项仍然是 **FAIL**。
+
+| 另行测量的情况 | 进程用时 | 报告 |
+|---|---:|---|
+| Forward+，全新用户目录 | 38.049 秒 | `probe-forward-release/report.json` |
+| OpenGL，同一隔离用户目录已用根目录程序依次演示标题、进城、宅院、外出和进城，留有图形缓存，无存档 | 16.741 秒 | `profile-compat-release/report.json` |
+
+另做同机诊断。旧版 `a68ed63` 和新版 `2e476ec` 的引擎代码段相同，画面用例的点击、截图与往返逻辑相同。各用对应版本的脚本和全新目录运行，均在 45 秒处触发超时。每隔约半秒记录缓存文件数，第 47 份场景缓存分别出现在约 44.9 和 43.9 秒。另在副本临时关闭图形缓存仍超时，交付版保留缓存。记录见 `measure-compat-control014`、`measure-compat-1` 与 `measure-compat-write-cost` 下的 `measure.csv`。这组数据不足以定位到单个材质，也不能推出固定的玩家等待时长。
+
+**未验收范围** 包括真人盲玩、真人首通时长与重复感、音响听感、其他机器与显卡、无系统楷体环境、数字签名、安装器和正式分发。本机选择默认画质可以从新档进入并走完第一车。首通估算与实测记录方法见[百日首通复核](64-first-clear-review.md#判断有没有达到十小时)。

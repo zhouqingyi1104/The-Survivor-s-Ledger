@@ -4,13 +4,13 @@
 
 灾后第 23 日起，街坊也会约你出门。帮石榴投一封没有门牌的信，或跟船工核一笔总差两筐的粮账。跟谁去、带什么回来、愿意为谁把活做完，会改变几十天后还有谁来找你。
 
-第一次玩可从[一局怎么玩](docs/player-guide.md)开始。当前进度见[内容路线图](docs/10-roadmap.md)和[优化路线图](docs/37-optimization-roadmap.md)。此前的[项目审查记录](docs/62-project-audit.md)与各批验证可从[文档索引](docs/README.md)查阅。
+第一次玩先看[一局怎么玩](docs/player-guide.md)。想先试一小段，可以在标题页点「玩法说明 → 百日试读 → 动手试试」。试读能重来，不会覆盖原卷。0.15.0 的[首通复核](docs/64-first-clear-review.md)记录了架构、几种不同的过法、估时依据和待验证的问题。[内容路线图](docs/10-roadmap.md) · [优化路线图](docs/37-optimization-roadmap.md) · [文档索引](docs/README.md)
 
 ## 运行游戏
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机 0.14.0（来源提交 `a68ed63`）位于 `build/first-clear-20261215/Windows-0.14.0/`，双击「劫余录.exe」即可离线游玩。包含百日五幕剧情、前三夜新手引导、八项互动练习与 37 份随包「试玩卷」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) |
+| Windows 试玩包 | 本机 0.15.0 来自 `2e476ec`。在 `build/fc-20261226/delivery/Windows-0.15.0/` 或完整解压后的目录里双击「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。建议沿用默认画质。OpenGL 首次连续切换场景时可能等待较久。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [成品验收](docs/50-windows-release.md#0150-试玩包2026-12-27) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 
@@ -50,7 +50,7 @@ Windows 默认玩家目录为 `%APPDATA%\Godot\app_userdata\劫余录\`。其中
 
 ```powershell
 $sourceCommit = git rev-parse HEAD
-powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit $sourceCommit -Mode release -OutDir build/windows-release-candidate
+powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit $sourceCommit -Mode release -WithFirstClear -OutDir build/windows-release-candidate
 ```
 
 模板校验与导出步骤见[Windows 构建](docs/28-windows-build.md)。本机各试玩包的源码提交、已测范围与后续验收见[优化路线图 A3/A4](docs/37-optimization-roadmap.md#阶段-a--试玩与反馈)。
