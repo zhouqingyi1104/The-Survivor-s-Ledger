@@ -239,6 +239,7 @@ func _journey(game) -> void:
 			if not _require(main._screen.has_node("LedgerBookmark"),"continue bookmark missing"): return
 			if not await _click(_button(main._screen,"续写此录")): return
 			if not _require(game.screen=="post" and game.speed==0,"continue from cover must wait for the player"): return
+			if not _require(not main._toast_entries.has("试读已合上，原卷未动。"),"trial receipt followed the player into the campaign"): return
 		elif not _require(game.continue_game(),filename+" failed to reopen"): return
 		game.speed = 0
 		await _frames(12)

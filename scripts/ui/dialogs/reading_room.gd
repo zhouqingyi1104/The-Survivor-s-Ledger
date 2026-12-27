@@ -192,5 +192,12 @@ static func _controls(body: VBoxContainer) -> void:
 static func exit_row() -> Control:
 	var row := UI.hbox(12)
 	row.add_child(UI.expand(UI.button("重读这一段",Game.retry_reading)))
-	row.add_child(UI.expand(UI.seal_button("结束试读",Game.finish_reading)))
+	row.add_child(UI.expand(UI.seal_button("结束试读",_finish)))
 	return row
+
+
+## 这句回执只留在标题页。马上续写、开新卷或导入时，不把上一卷的提示带过去。
+static func _finish() -> void:
+	if not Game.reading(): return
+	Game.finish_reading()
+	UI.page_hint("试读已合上，原卷未动。")

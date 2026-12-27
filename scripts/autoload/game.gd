@@ -206,7 +206,6 @@ func finish_reading() -> void:
 	if not reading(): return
 	go("title")
 	changed.emit()
-	toast.emit("试读已合上，原卷未动。")
 
 ## 调核心逻辑。返回非空字符串就当作提示弹出来。
 func act(fn: Callable) -> Variant:

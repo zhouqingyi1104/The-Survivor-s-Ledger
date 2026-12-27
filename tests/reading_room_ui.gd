@@ -354,8 +354,13 @@ func _without_samples() -> void:
 	if not await _show_controls(): return
 	await click(button_in(main,"结束试读"))
 	check(Game.screen=="title" and not Game.has_save() and not FileAccess.file_exists(Game.save_path),"未开局也不能误存")
+	var notice := "试读已合上，原卷未动。"
+	check(main._toast_entries.has(notice) and main._toast_entries[notice].page_only,"标题收到本页试读回执")
+	Game.toast.emit("存档写入失败，请保留原档")
 	Game.save_path = original
 	Game.go("title")
+	check(not main._toast_entries.has(notice),"刚切回原卷就收起试读回执")
+	check(main._toast_entries.has("存档写入失败，请保留原档"),"普通存档提醒仍能跨页")
 	await frames()
 	check(_back(),"原存档无改动")
 	_finished += 1
