@@ -34,6 +34,16 @@ func _ready() -> void:
 	verify(Sfx._amb.wind_loop.playing and Sfx._amb.fire_loop.playing,"环境声都在播放")
 	verify(get_tree().get_nodes_in_group(Sfx.SPATIAL_GROUP).size() == 1,"定位音效")
 	verify(not Sfx._tweens.is_empty() and not Sfx._streams.is_empty(),"淡入和音效已加载")
+	var drawn := Callable(main,"_on_world_drawn")
+	main._world_started_ms = Time.get_ticks_msec()
+	main._watch_first_world_frame()
+	main._world_started_ms = Time.get_ticks_msec()-main.WORLD_RELEASE_MS
+	main._watch_first_world_frame()
+	verify(RenderingServer.frame_post_draw.is_connected(drawn),"同帧换景保留首帧监听")
+	drawn.call()
+	verify(main._cold_draw_until>=main._world_started_ms+main.WORLD_RELEASE_MS+main.COLD_DRAW_MS,"首帧保护按最后一屏计时")
+	remove_child(main)
+	verify(not RenderingServer.frame_post_draw.is_connected(drawn),"首帧前离场解除监听")
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame

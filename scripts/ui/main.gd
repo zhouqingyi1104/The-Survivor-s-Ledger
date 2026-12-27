@@ -181,6 +181,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_on_world_drawn):
+		RenderingServer.frame_post_draw.disconnect(_on_world_drawn)
 	Sfx.end_session()
 
 
@@ -213,6 +215,16 @@ func _release_ms(now: int, frame: int) -> int:
 	var budget := maxi(MIXER_RELEASE_MS,_cold_draw_until-now)
 	if frame-_world_started_frame<WORLD_STARTUP_FRAMES: return maxi(budget,WORLD_RELEASE_MS)
 	return maxi(budget,_world_started_ms+WORLD_RELEASE_MS-now)
+
+
+## 一帧内可从驿站连切到选路、外出。只等一次绘制，信号到达时按最后一屏计时。
+func _watch_first_world_frame() -> void:
+	if not RenderingServer.frame_post_draw.is_connected(_on_world_drawn):
+		RenderingServer.frame_post_draw.connect(_on_world_drawn,CONNECT_ONE_SHOT)
+
+
+func _on_world_drawn() -> void:
+	_first_world_frame(_world_started_ms)
 
 
 func _first_world_frame(start: int, drawn := -1) -> void:
@@ -248,7 +260,7 @@ func _show(target: String) -> void:
 		_world_started_frame = Engine.get_frames_drawn()
 		_world_started_ms = Time.get_ticks_msec()
 		if OS.has_feature("windows"):
-			RenderingServer.frame_post_draw.connect(_first_world_frame.bind(_world_started_ms),CONNECT_ONE_SHOT)
+			_watch_first_world_frame()
 	_play_time.enter(Time.get_ticks_msec())
 	if _modals.is_empty() and not ("uses_world" in _screen):
 		MenuFocus.restore(_screen)

@@ -220,13 +220,27 @@ $stderr = if ((Test-Path -LiteralPath $stderrPath) -and (Get-Item -LiteralPath $
 $completion = [regex]::Matches($stdout, "(?m)^\[windows_release_probe\] COMPLETE PASS only=$Only checks=[1-9][0-9]*\r?$")
 $completed = $exitCode -eq 0 -and ($Only -eq 'integrity' -or $completion.Count -eq 1)
 $warnings = @()
-foreach ($line in (($stdout + "`n" + $stderr) -split '\r?\n')) {
-    $trimmed = $line.Trim()
-    # Only these exact engine shutdown ERRORs may accompany a completed exit 0.
-    $cleanup = $trimmed -match '^ERROR: (\d+ resources still in use at exit \(run with --verbose for details\)|Texture with GL ID of \d+: leaked \d+ bytes)\.$'
-    if ($cleanup -and $completed -and -not $failure) { $warnings += $trimmed }
-    elseif ($trimmed -match '(?i)SCRIPT ERROR|ParseError|Parse Error|\bERROR:|\bFAIL:') { if (-not $failure) { $failure = $trimmed } }
-    elseif ($trimmed -match '^WARNING:') { $warnings += $trimmed }
+$transcripts = [ordered]@{ '' = $stdout + "`n" + $stderr }
+if ($Only -eq 'integrity') {
+    # Check every successful launch. Refusal cases deliberately print errors and must exit 65.
+    foreach ($name in @('explore_pick', 'explore', 'control')) {
+        foreach ($stream in @('stdout', 'stderr')) {
+            $log = Join-Path $run "$name.$stream.log"
+            if (Test-Path -LiteralPath $log -PathType Leaf) {
+                $transcripts["$name.$stream.log | "] = Get-Content -LiteralPath $log -Raw -Encoding UTF8
+            } elseif (-not $failure) { $failure = "Missing launch log: $name.$stream.log" }
+        }
+    }
+}
+foreach ($prefix in $transcripts.Keys) {
+    foreach ($line in ($transcripts[$prefix] -split '\r?\n')) {
+        $trimmed = $line.Trim()
+        # Only these exact engine shutdown ERRORs may accompany a completed exit 0.
+        $cleanup = $trimmed -match '^ERROR: (\d+ resources still in use at exit \(run with --verbose for details\)|Texture with GL ID of \d+: leaked \d+ bytes)\.$'
+        if ($cleanup -and $completed -and -not $failure) { $warnings += $prefix + $trimmed }
+        elseif ($trimmed -match '(?i)SCRIPT ERROR|ParseError|Parse Error|\bERROR:|\bFAIL:') { if (-not $failure) { $failure = $prefix + $trimmed } }
+        elseif ($trimmed -match '^WARNING:') { $warnings += $prefix + $trimmed }
+    }
 }
 if (-not $failure -and -not $completed) { $failure = 'Nonzero exit or missing/duplicate complete success marker.' }
 try {
@@ -244,7 +258,7 @@ $status = if ($failure) { 'FAIL' } elseif ($warnings.Count) { 'PASS_WITH_WARNING
     package = $source; qa_copy = $copy; user_root = $userRoot; exit_code = $exitCode
     completion = @($completion | ForEach-Object { $_.Value.Trim() }); failure = $failure; warnings = $warnings
     integrity_checks = $integrityChecks
-    scope = $(if ($Only -eq 'integrity') { 'Player launcher: packaged title render, byte change, adjacent override rejection.' }
+    scope = $(if ($Only -eq 'integrity') { 'Player launcher: title, repeat exploration launches, clean control, logs, byte change and adjacent override rejection.' }
               else { 'Unchanged engine/PCK/resources; QA-copy engine with an external scene and override. No player-launcher checks.' })
     original_and_copy_files = $records; stdout = $stdoutPath; stderr = $stderrPath
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $run 'results.json') -Encoding UTF8
