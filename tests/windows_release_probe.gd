@@ -7,6 +7,7 @@ extends Node
 ## Each mode needs a fresh isolated APPDATA:
 ##   -- --only=headless --user-root=<absolute isolation ancestor>
 ##   -- --only=visual --user-root=<fresh isolation ancestor> --output=<absolute dir>
+##   -- --only=onboarding --user-root=<fresh isolation ancestor> --output=<absolute dir>
 ##   -- --only=journey --user-root=<fresh isolation ancestor> --output=<absolute dir> --preview=<shipped samples>
 ## The supplied root is verified before default user:// save paths are exercised.
 
@@ -57,6 +58,7 @@ func _frames(count := 6) -> void:
 
 func _start() -> void:
 	var budget := 300 if "--only=journey" in OS.get_cmdline_user_args() else 30
+	if "--only=onboarding" in OS.get_cmdline_user_args(): budget = 120
 	create_timer(budget).timeout.connect(func():
 		if not _completed:
 			push_error("[windows_release_probe] FAIL: %d second timeout before completion" % budget)
@@ -75,9 +77,11 @@ func _start() -> void:
 		else:
 			_require(false, "unknown argument: " + arg)
 			return
-	if not _require(_only in ["headless", "visual", "journey"], "unrecognized probe mode"):
+	if not _require(_only in ["headless", "visual", "journey", "onboarding"], "unrecognized probe mode"):
 		return
 	if not _require((_only=="journey")==("--only=journey" in OS.get_cmdline_user_args()),"mixed probe modes"): return
+	if "--only=onboarding" in OS.get_cmdline_user_args():
+		if not _require(_only == "onboarding" and _preview.is_empty(), "mixed onboarding mode"): return
 	# A development editor or a portable editor renamed to the game must fail.
 	if not _require(OS.has_feature("template") and not OS.has_feature("editor") and not OS.is_debug_build(), "actual release template required"):
 		return
@@ -136,6 +140,8 @@ func _start() -> void:
 		if not _roundtrip(game, "post"):
 			return
 		print("[windows_release_probe] HEADLESS PASS: template/release/offline; difficulty wave multipliers 0.85/1/3.6/4.1 and day11 counts 20/24/86/98; release table inventory; 59 textures/57 atlas; 2 fonts actual 400/700; 2 OFL; 72 events/60 active/49 new; first-day 08:00 offline decision resolved; 07:30 departure/08:30 arrival/09:30 return; saved remaining travel; default save roundtrip; Memory=user://")
+	elif _only == "onboarding":
+		if not await _onboarding(game): return
 	elif _only == "journey":
 		await _journey(game)
 		return
@@ -146,6 +152,80 @@ func _start() -> void:
 	_completed = true
 	print("[windows_release_probe] COMPLETE PASS only=%s checks=%d" % [_only, _checks])
 	quit(0)
+
+
+## Start on a new player's default title. Keep the initial tutorial, clocks, walking,
+## prices and autosaves intact. A2 measures the click to the first usable guide action.
+func _onboarding(game) -> bool:
+	if not _require(DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "forward_plus", "onboarding requires the shipped Forward+ window"): return false
+	if not _require(_output.is_absolute_path() and DirAccess.make_dir_recursive_absolute(_output) == OK, "onboarding output directory"): return false
+	if not _require(game.screen == "title" and not game.has_save() and game.run.is_empty(), "onboarding must begin without an active game"): return false
+	root.size = Vector2i(1280, 720)
+	var scene = load("res://scenes/main.tscn")
+	if not _require(scene is PackedScene, "packaged main scene missing"): return false
+	var main = scene.instantiate()
+	root.add_child(main)
+	get_tree().current_scene = main
+	await create_timer(1.2).timeout
+	await _frames(12)
+	if not _require(main._screen.modulate.a >= 0.999, "title is not yet fully visible"): return false
+	if not await _shot("01-title"): return false
+	var start := _button(main._screen, "新开一卷")
+	var click_ms := Time.get_ticks_msec()
+	if not await _click(start): return false
+	if not _require(game.screen == "pre" and game.run.get("phase") == "pre" and game.run.get("hundred_days") is Dictionary, "fresh title click must start a hundred-day game"): return false
+	var run: Dictionary = game.run
+	if not _require(run.role == "scholar" and run.difficulty == "normal" and run.silver == 22000 and run.attrs.hp_max == 100, "quick start role or initial supplies changed"): return false
+	if not _require(game.has_save() and game.speed == 1 and run.day == 1, "fresh game did not start on day one at normal speed with an autosave"): return false
+	for destination in ["rice_shop", "grocery", "home"]:
+		var guide: Button = main._screen.find_child("FirstStepsAction", true, false)
+		if not _require(is_instance_valid(guide) and guide.get_meta("first_step", "") == destination and guide.is_visible_in_tree()
+			and not guide.disabled and root.get_visible_rect().encloses(guide.get_global_rect()), "guide action not usable: " + destination): return false
+		if destination == "rice_shop":
+			var ready_ms := Time.get_ticks_msec()
+			print("[windows_release_probe] ONBOARDING title_click_ms=%d city_guide_ms=%d click_to_guide_ms=%d" % [click_ms, ready_ms, ready_ms-click_ms])
+			if not _require(ready_ms-click_ms <= 60000, "A2 title click to usable city guide exceeded 60 seconds"): return false
+			if not await _shot("02-city"): return false
+		var before_hour := int(run.hour)
+		if not await _click(guide): return false
+		for frame in 900:
+			if not main._screen.world.walking: break
+			await get_tree().physics_frame
+		await _frames()
+		if not _require(not main._screen.world.walking and run.loc == destination and run.hour > before_hour, "guide trip failed to arrive or charge travel: " + destination): return false
+		if destination == "home": break
+		if not _require(main.has_modal("shop"), "counter did not open: " + destination): return false
+		var buy: Button = main._modals.shop.find_child("FirstStepsBuy", true, false)
+		var grain: bool = destination == "rice_shop"
+		if not _require(is_instance_valid(buy) and buy.is_visible_in_tree() and root.get_visible_rect().encloses(buy.get_global_rect()), "first offer clipped: " + destination): return false
+		if not await _shot("03-rice" if grain else "04-wood"): return false
+		var before_money := int(run.silver)
+		if not await _click(buy): return false
+		var item := "rice" if grain else "firewood"
+		if not _require(before_money - int(run.silver) == (600 if grain else 120), "wrong price for first purchase: " + item): return false
+		if not _require(run.silver < before_money and run.cart.get(item) == (2 if grain else 3) and run.home.get(item, 0) == 0, "offer must debit silver and load the cart: " + item): return false
+		if not await _click(_button(main._modals.shop, "合上")): return false
+		if not _require(not main.has_modal("shop"), "shop close button did not work"): return false
+	if not _require(run.cart.is_empty() and run.home.get("rice") == 2 and run.home.get("firewood") == 3, "first trip did not unload both purchases"): return false
+	if not _require(run.silver == 21280 and run.day == 1 and run.hour == 6, "first load should cost 720 coins and three trips"): return false
+	if not await _shot("05-home"): return false
+	var saved := FileAccess.get_file_as_bytes(game.save_path)
+	if not _require(not saved.is_empty(), "fresh autosave is empty"): return false
+	if not await _click(_button(main._screen, "回家歇息，明日再说")): return false
+	if not _require(main.has_modal("confirm"), "first-night supply preview did not open"): return false
+	var preview: Control = main._modals.confirm
+	var lines := PackedStringArray()
+	for label in preview.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree(): lines.append(label.text)
+	var copy := "\n".join(lines)
+	for phrase in ["算算第一夜", "米 2 斗", "柴 3 捆", "先生火做饭", "先不下锅"]:
+		if not _require(copy.contains(phrase), "first-night preview missing: " + phrase): return false
+	if not await _shot("06-night"): return false
+	if not await _click(_button(preview, "再想想")): return false
+	if not _require(not main.has_modal("confirm") and run.day == 1 and run.hour == 6 and run.silver == 21280
+		and run.home.get("rice") == 2 and run.home.get("firewood") == 3
+		and saved == FileAccess.get_file_as_bytes(game.save_path), "preview changed the first day or its autosave"): return false
+	return true
 
 
 ## Run on a clean copy with the shipped rendering method. Read the generated .jyz files

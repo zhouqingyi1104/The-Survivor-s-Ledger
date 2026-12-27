@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory = $true)][string]$PackageDir,
-    [ValidateSet('headless', 'visual', 'integrity', 'journey')][string]$Only = 'headless'
+    [ValidateSet('headless', 'visual', 'integrity', 'journey', 'onboarding')][string]$Only = 'headless'
 )
 # Windows PowerShell 5 compatible. No download, export, or production package write.
 # Content probes use an adjacent override on a QA copy. Integrity runs the player launcher.
@@ -117,8 +117,8 @@ function Invoke-ProbeProcess([string]$Exe, [string[]]$Arguments, [string]$OutLog
     $process = Start-Process -FilePath $Exe -WorkingDirectory ([IO.Path]::GetDirectoryName($Exe)) -WindowStyle Hidden -ArgumentList $quoted -RedirectStandardOutput $OutLog -RedirectStandardError $ErrorLog -PassThru
     try {
         $null = $process.Handle
-        # The extra journey mode boots Forward+ and imports 52 saves. All other budgets are unchanged.
-        $timeoutMs = if ($Only -eq 'journey') { 330000 } else { 45000 }
+        # Forward+ onboarding includes all three walks. The title click itself has a 60 s limit.
+        $timeoutMs = if ($Only -eq 'journey') { 330000 } elseif ($Only -eq 'onboarding') { 150000 } else { 45000 }
         if (-not $process.WaitForExit($timeoutMs)) {
             & taskkill.exe /PID $process.Id /T /F | Out-Null
             throw 'Parent timeout: complete probe result was not received.'
@@ -207,9 +207,9 @@ try {
         }
     } else {
         $arguments = if ($Only -eq 'headless') { @('--headless') } else { $windowArgs }
-        if ($Only -eq 'journey') { $arguments = @('--resolution', '1280x720', '--windowed') }
+        if ($Only -in @('journey', 'onboarding')) { $arguments = @('--resolution', '1280x720', '--windowed') }
         $arguments = @($arguments) + @('--', "--only=$Only", "--user-root=$userRoot")
-        if ($Only -in @('visual', 'journey')) { $arguments += '--output=' + (Join-Path $run 'shots') }
+        if ($Only -in @('visual', 'journey', 'onboarding')) { $arguments += '--output=' + (Join-Path $run 'shots') }
         if ($Only -eq 'journey') { $arguments += '--preview=' + (Join-Path $copy '试玩卷') }
         $exitCode = Invoke-ProbeProcess (Join-Path $copy $engineRelative) $arguments $stdoutPath $stderrPath
     }
