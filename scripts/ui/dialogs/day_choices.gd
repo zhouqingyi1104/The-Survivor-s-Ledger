@@ -27,9 +27,11 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 		return
 	var at := notes.find_custom(func(note):return note.key==state.key)
 	var marked := Choices.pinned(run,notes)
+	var pending := Choices.Memo.pending(run)
+	var later := notes.find_custom(func(note):return note.key==pending)
 	if at<0: at = maxi(marked,0)
 	var sheet := {"run":run,"day":int(run.pday),"time":int(run.t),"notes":notes,"marked":marked,"buttons":[],"pages":[],
-		"state":state,"gold":UI.GOLD,"red":UI.CINNABAR}
+		"pending":pending,"state":state,"gold":UI.GOLD,"red":UI.CINNABAR}
 	var line := UI.hbox(10)
 	var left := Post.DUSK_AT-Post.day_minute(run)
 	var now := "距天黑 "+Post.Agenda.span_text(left) if left>0 else "已经天黑"
@@ -58,6 +60,7 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 		var window: Dictionary = sheet.windows[i]
 		var urgent: bool = window.hot
 		var tag := "已记" if i==marked else str(window.tag)
+		if i==later and i!=marked and not urgent: tag = "明早"
 		var duration := "　%d 分"%page.minutes if page.minutes>0 else ""
 		var b := UI.button(tag+"　"+str(note.title)+duration,_show.bind(sheet,i))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -93,6 +96,16 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail.add_child(space)
+	if pending!="":
+		var row := UI.hbox(10)
+		var text := "明早提醒　·　"+str(notes[later].title) if later>=0 else "明早若还能办，再提醒原来那件"
+		var caption := UI.line(text,16,UI.GOLD,260)
+		caption.name = "MorningMemo"
+		row.add_child(UI.expand(caption))
+		var clear := UI.button("撤下",_remind.bind(sheet,true),false,"只取消明早的提醒")
+		clear.name = "ClearMorning"
+		row.add_child(clear)
+		detail.add_child(row)
 	var buttons := UI.hbox(10)
 	sheet.pin = UI.button("",_pin.bind(sheet))
 	sheet.pin.name = "PinChoice"
@@ -100,6 +113,9 @@ static func _fill(root: VBoxContainer, state: Dictionary) -> void:
 	sheet.go = UI.seal_button("",_go.bind(sheet))
 	sheet.go.name = "OpenChoice"
 	buttons.add_child(UI.expand(sheet.pin))
+	sheet.later = UI.button("",_remind.bind(sheet,false))
+	sheet.later.name = "TomorrowChoice"
+	buttons.add_child(UI.expand(sheet.later))
 	buttons.add_child(UI.expand(sheet.go))
 	detail.add_child(buttons)
 	root.add_child(columns)
@@ -158,6 +174,10 @@ static func _show(sheet: Dictionary, i: int) -> void:
 	sheet.warn.visible = page.warning!=""
 	var hidden: bool = Game.meta.get("hide_today",Game.meta.get("hide_first_steps",false))
 	sheet.pin.text = "取消标记" if sheet.marked==i else ("显示并记下" if hidden else ("改记这件" if sheet.marked>=0 else "记在院里"))
+	sheet.later.visible = sheet.pending!=note.key and Choices.can_remind(sheet.run,note)
+	sheet.later.text = "明早改记这件" if sheet.pending!="" else ("显示并留笺" if hidden else "明早提醒")
+	sheet.later.tooltip_text = "明早在院里提醒这一件。办完就不再提醒，缺水等急事优先。今天照常安排。"
+	if hidden: sheet.later.tooltip_text = "重新显示今日笺。"+sheet.later.tooltip_text
 	sheet.go.text = note.action
 
 
@@ -181,6 +201,19 @@ static func _pin(sheet: Dictionary) -> void:
 	Game.save_game()
 	Game.changed.emit()
 	UI.page_hint("今日记下了「%s」。"%note.title if on else "放下了这张笺。")
+
+
+static func _remind(sheet: Dictionary, cancel: bool) -> void:
+	var note := _current(sheet)
+	if note.is_empty(): return
+	var key := "" if cancel else str(note.key)
+	if not Choices.remind(Game.run,sheet.day,key,sheet.pending):
+		UI.page_hint("这张笺已经变了，重新看一眼。")
+		Game.changed.emit()
+		return
+	if not cancel: Game.meta.hide_today = false
+	Game.save_game()
+	Game.changed.emit()
 
 
 static func _go(sheet: Dictionary) -> void:

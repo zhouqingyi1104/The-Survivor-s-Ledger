@@ -975,6 +975,15 @@
       "success_regex": "(?m)^\\[day_windows\\] [1-9][0-9]* checks, 0 failures\\r?$"
     },
     {
+      "id": "day_note_ui",
+      "entry": "tests/day_note_ui.tscn",
+      "kind": "scene",
+      "tier": "ui",
+      "mode": "window",
+      "timeout_seconds": 300,
+      "success_regex": "(?m)^\\[day_note_ui\\] [1-9][0-9]* checks, 0 failures\\r?$"
+    },
+    {
       "id": "day_windows_ui",
       "entry": "tests/day_windows_ui.tscn",
       "kind": "scene",
