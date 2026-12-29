@@ -81,6 +81,10 @@
 
 [Mint · Wooden Rowboat](https://mint.gg/free-3d-models/wooden-rowboat) 以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 发布。原网格 19,190 个三角形，保留船舷、横凳和桨架。两座内埠在栈板外沿共用一个船体网格。原 GLB 分离成 glTF、二进制缓冲与三张贴图，导入时生成远景网格并把贴图限制在 512 像素。[来源和校验值](../assets/third_party/mint/NOTICE.txt)
 
+### 5. 桥市雨篷
+
+米行用麦黄，杂货铺用靛蓝，菜市用叶绿，书肆用赭红。四处共用项目内的 `dyed_weave.png` 和 `dyed_weave_normal.png`。杂货铺的配色参考[江苏省文化和旅游厅介绍的南通蓝印花布](https://ydyl.jiangsu.gov.cn/art/2022/3/29/art_76472_10395005.html)，四瓣纹由 `market_canvas.gdshader` 按每幅布的宽度绘制，远景淡出细纹。
+
 ## 二、可选（要登录 Sketchfab 才能下载，需要你自己下）
 
 Sketchfab 的下载需要登录账号，我不能代为注册或登录。以下都是 **CC-BY**，用的话要在游戏里署名：

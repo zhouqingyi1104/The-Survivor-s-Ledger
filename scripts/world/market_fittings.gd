@@ -8,10 +8,10 @@ const Workshop = preload("res://scripts/world/household_models.gd")
 const Field = preload("res://scripts/world/field_props.gd")
 
 const CANVAS := {
-	"rice_shop": [Color("#c3ab82"), Color("#526865")],
-	"market": [Color("#8c987d"), Color("#594e3c")],
-	"grocery": [Color("#987c64"), Color("#53483f")],
-	"bookshop": [Color("#899ba1"), Color("#465967")],
+	"rice_shop": [Color("#cda568"), Color("#456355")],
+	"market": [Color("#829673"), Color("#494936")],
+	"grocery": [Color("#375772"), Color("#c9c6ae")],
+	"bookshop": [Color("#96594a"), Color("#593f3a")],
 }
 
 
@@ -58,8 +58,12 @@ static func awning(parent: Node3D, id: String, span: float, at: Vector3) -> void
 			for index in [a, a + ROWS, a + 1, a + ROWS, a + ROWS + 1, a + 1]:
 				cloth.add_index(index)
 	cloth.generate_normals()
+	cloth.generate_tangents()
 	var fabric := ShaderMaterial.new()
 	fabric.shader = preload("res://scripts/world/market_canvas.gdshader")
+	fabric.set_shader_parameter("weave", preload("res://assets/models/folk/dyed_weave.png"))
+	fabric.set_shader_parameter("weave_normal", preload("res://assets/models/folk/dyed_weave_normal.png"))
+	fabric.set_shader_parameter("indigo", id == "grocery")
 	fabric.set_shader_parameter("canvas", CANVAS[id][0])
 	fabric.set_shader_parameter("selvage", CANVAS[id][1])
 	fabric.set_shader_parameter("span_m", span)

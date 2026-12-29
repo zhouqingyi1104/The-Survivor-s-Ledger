@@ -3,6 +3,7 @@ extends SceneTree
 const Flagstone := preload("res://scripts/world/flagstone.gd")
 const House := preload("res://scripts/world/home_house.gd")
 const Household := preload("res://scripts/world/household_models.gd")
+const Fittings := preload("res://scripts/world/market_fittings.gd")
 
 
 func _initialize() -> void:
@@ -56,8 +57,33 @@ func _initialize() -> void:
 		push_error("Flagstones must have reproducible, varied cuts and stay below the finished floor")
 		quit(1)
 		return
+	var dyes := {}
+	for shop: String in ["rice_shop", "grocery", "market", "bookshop"]:
+		var stall := Node3D.new()
+		Fittings.awning(stall, shop, 4.06, Vector3.ZERO)
+		var cloth_ok := _has_cloth(stall, shop, dyes)
+		stall.free()
+		if not cloth_ok:
+			push_error("Missing woven fabric, relief or distinctive print on " + shop)
+			quit(1)
+			return
 	print("[household_finishes] PASS")
 	quit()
+
+
+func _has_cloth(stall: Node3D, shop: String, dyes: Dictionary) -> bool:
+	for item: MeshInstance3D in stall.find_children("*", "MeshInstance3D", true, false):
+		var mat := item.material_override as ShaderMaterial
+		if mat == null or mat.shader != preload("res://scripts/world/market_canvas.gdshader"): continue
+		if mat.get_shader_parameter("indigo") != (shop == "grocery"): return false
+		if mat.get_shader_parameter("weave") != preload("res://assets/models/folk/dyed_weave.png"): return false
+		if mat.get_shader_parameter("weave_normal") != preload("res://assets/models/folk/dyed_weave_normal.png"): return false
+		var dye: Color = mat.get_shader_parameter("canvas")
+		if dyes.has(dye): return false
+		dyes[dye] = shop
+		var data := item.mesh.surface_get_arrays(0)
+		return data[Mesh.ARRAY_TEX_UV] != null and data[Mesh.ARRAY_TANGENT] != null
+	return false
 
 
 func _has_timber(room: Node3D) -> bool:
