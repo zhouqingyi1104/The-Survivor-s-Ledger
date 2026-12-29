@@ -11,9 +11,28 @@ const RIVER_INK := Color("#163d3f")
 const PAPER_SIZE := Vector2(700, 466)
 const BASELINE := 435.0
 
+var visible_area := Rect2(Vector2.ZERO, PAPER_SIZE)
+
 
 static func point(p: Vector2) -> Vector2:
 	return Vector2(350, 237) + Vector2(10.70, 1.18) * p.x + Vector2(-1.05, 9.10) * p.y
+
+
+static func draw_route(canvas: CanvasItem, origin: String, destination: String, ink: Color, offset := Vector2.ZERO) -> void:
+	var path := Plan.route(origin, destination)
+	var stroke := PackedVector2Array()
+	for p in path: stroke.append(point(p) + offset)
+	if stroke.size() < 2: return
+	canvas.draw_polyline(stroke, Color("#fff4d8"), 6.5, true)
+	canvas.draw_polyline(stroke, ink, 3.8, true)
+	for k in range(1, path.size()):
+		var a := stroke[k - 1]
+		var b := stroke[k]
+		var dir := a.direction_to(b)
+		if a.distance_to(b) > 38:
+			var mid := a.lerp(b, 0.5)
+			for side in [-1, 1]:
+				canvas.draw_line(mid + dir * 5, mid - dir * 3 + dir.orthogonal() * 5 * side, ink, 2.5, true)
 
 
 func _draw() -> void:
@@ -114,6 +133,8 @@ func _streets() -> void:
 
 func _bridge(index: int) -> void:
 	var at := point(Vector2(Plan.BRIDGES[index], Plan.RIVER_Z))
+	# 折页边缘的桥不露出孤立的桥名。
+	if not visible_area.has_point(at): return
 	draw_set_transform(at, 0.115)
 	draw_rect(Rect2(-9, -29, 23, 63), Color("#234d465b"))
 	draw_rect(Rect2(-10, -33, 20, 66), SEPIA)

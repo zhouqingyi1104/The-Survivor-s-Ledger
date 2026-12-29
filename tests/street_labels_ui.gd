@@ -81,9 +81,23 @@ func _sweep() -> void:
 	check(shown>2 and clipped>2,"既能看到标记也有出屏的标记 "+str([shown,clipped]))
 
 
+func _street_distances(screen: Control, builder: String) -> bool:
+	var measured := {}
+	for label: Label in screen.hud.find_children("*", "Label", true, false):
+		if not label.has_meta("city_mileage"): continue
+		var id: String = label.get_meta("city_mileage")
+		var rect := label.get_global_rect()
+		if not check(label.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(rect), "街牌里程超出画面 " + id): return false
+		if not check(label.text == Pre.Plan.mileage(Game.run.loc, id) and not measured.has(id), "里程旧值或重复 " + id): return false
+		measured[id] = label.text
+	return check(measured.size() == 9 and not measured.has(Game.run.loc) and measured.get("builder") == builder, "里程应随起点变化 " + str(measured))
+
+
 func _map() -> void:
 	var screen = main._screen
 	var before := Game.run.duplicate(true)
+	if not _street_distances(screen, "9.5 里"): return
+	await _save("signs-00-home")
 	var fares := {}
 	for value in screen.hud.find_children("*", "Label", true, false):
 		if value.has_meta("city_fare"): fares[value.get_meta("city_fare")] = value.text
@@ -123,6 +137,7 @@ func _map() -> void:
 
 func _map_trip() -> void:
 	var screen = main._screen
+	if not _street_distances(screen, "4 里"): return
 	var start := int(Game.run.hour)
 	await click(_find_button(screen.hud, "看城图"))
 	if not check(main.has_modal("city_map"), "在米行也能打开城图"): return
@@ -155,6 +170,8 @@ func _map_trip() -> void:
 	Game.run.loc = "pharmacy"
 	Game.refresh()
 	await frames(4)
+	if not _street_distances(screen, "15 里"): return
+	await _save("signs-05-pharmacy")
 	await click(_find_button(screen.hud, "看城图"))
 	if not check(main.has_modal("city_map"), "第三天也能看临近打烊的店"): return
 	chart = main._modals.city_map.find_child("Linchuan", true, false)

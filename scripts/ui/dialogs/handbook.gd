@@ -106,7 +106,7 @@ func _overview(id: String) -> void:
 		_pages.add_child(UI.sep())
 		var columns := UI.hbox(22)
 		_pages.add_child(columns)
-		for item in [["rice","三日备荒","点店铺走过去，先看剩余时辰和车重。到家卸下的东西才能带进灾后。"],
+		for item in [["rice","三日备荒","点「看城图」算往返。挑货时看车重，运回家卸下的东西才能带进灾后。"],
 			["water","天亮入宅","回信、打水、下锅。留意南窗的破纸和脚印，天黑还有机会选人守哪边。"],
 			["lamp_oil","入夜之前","点「推演」试补薄弱处。再查粮水和柴炭，没做完的差事可以放下。"]]:
 			var part := UI.vbox(6)

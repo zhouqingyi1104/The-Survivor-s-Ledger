@@ -316,8 +316,17 @@ func _places(run: Dictionary) -> void:
 		if not here:
 			var cost := Pre.travel_cost(run, id)
 			var timing := UI.label("%d 时辰" % cost, 14, UI.INK_FAINT if block != "" else (UI.DAI if cost == 1 else UI.EMBER))
+			var route := UI.vbox(0)
+			route.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			route.tooltip_text = hint
+			var miles := UI.label(Pre.Plan.mileage(run.loc, id), 13, UI.INK_FAINT if block != "" else UI.INK_SOFT)
+			miles.set_meta("city_mileage", id)
+			miles.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			timing.set_meta("city_fare", id)
-			h.add_child(timing)
+			timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			route.add_child(timing)
+			route.add_child(miles)
+			h.add_child(route)
 		if id != "home":
 			var status := Pre.status(run, id)
 			h.add_child(UI.tag(status, STATUS_COLORS.get(status, UI.INK_SOFT)))

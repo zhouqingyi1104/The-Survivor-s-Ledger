@@ -149,7 +149,7 @@ func _select(id: String) -> void:
 
 func _draw() -> void:
 	if _selected == "": return
-	_trail()
+	Paper.draw_route(self, _origin, _selected, SEAL)
 	for id: String in _buttons:
 		var at := Paper.point(Plan.door(id))
 		var ink := JADE if id == _origin else (SEAL if id == _selected else OCHRE)
@@ -160,20 +160,3 @@ func _draw() -> void:
 		draw_circle(at, 7, Color("#fff5da"), true, -1, true)
 		draw_circle(at, 5 if id in [_origin, _selected] else 3, ink, true, -1, true)
 	draw_line(Vector2(716, 5), Vector2(716, 461), Color("#cdbd9d"))
-
-
-func _trail() -> void:
-	var path := Plan.route(_origin, _selected)
-	var stroke := PackedVector2Array()
-	for p in path: stroke.append(Paper.point(p))
-	if stroke.size() < 2: return
-	draw_polyline(stroke, Color("#fff4d8"), 6.5, true)
-	draw_polyline(stroke, SEAL, 3.8, true)
-	for k in range(1, path.size()):
-		var a := stroke[k - 1]
-		var b := stroke[k]
-		var dir := a.direction_to(b)
-		if a.distance_to(b) > 38:
-			var mid := a.lerp(b, 0.5)
-			for side in [-1, 1]:
-				draw_line(mid + dir * 5, mid - dir * 3 + dir.orthogonal() * 5 * side, SEAL, 2.5, true)

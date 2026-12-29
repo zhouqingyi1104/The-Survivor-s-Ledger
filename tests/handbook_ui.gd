@@ -65,13 +65,27 @@ func _from_title() -> void:
 	await _take("02-keys")
 	await _do(["cart"],"lesson")
 	if not _fit("cart"): return
+	var sheet: Control = _lesson()._steps["map"]
+	var taken := []
+	for button: Button in sheet.find_children("*", "Button", true, false):
+		var rect := button.get_global_rect()
+		if not check(sheet.get_global_rect().encloses(rect) and not taken.any(func(r: Rect2): return rect.intersects(r)), "练习城图按钮裁切或重叠"): return
+		taken.append(rect)
+	if not check(taken.size() == 3 and sheet._here == "home" and sheet._next == "rice_shop", "出门沿朱线先去米行"): return
+	if not check("6 里" in _lesson()._steps.rice_shop.text and "5.75 里" in _lesson()._steps.grocery.text, "两铺同为一时辰，里程不同"): return
+	await _take("02a-cart")
 	await _do(["rice_shop","rice","rice","rice","grocery","firewood","firewood"])
 	if not check(not _lesson().done and _lesson()._status.text.contains("回家"),"超载时提示回家"): return
 	await _take("03-full")
-	await _do(["reset","rice_shop","rice","rice","grocery","firewood","firewood","firewood"])
+	await _do(["reset","rice_shop","rice","rice"])
+	sheet = _lesson()._steps["map"]
+	if not check(sheet._here=="rice_shop" and sheet._next=="grocery" and "4.75 里" in _lesson()._steps.grocery.text, "到米行后按河街路程重画指引"): return
+	await _take("03a-river")
+	await _do(["grocery","firewood","firewood","firewood"])
 	if not check(not _lesson().done and _lesson()._next.disabled,"还没卸车"): return
 	await _do(["home"])
 	if not check(_lesson().done,"回家入仓"): return
+	if not check("共用 3 时辰" in _lesson()._status.text and "省 1 时辰" in _lesson()._status.text, "卸车后能对比往返耗时"): return
 	await _take("04-home")
 	await _do(["next"])
 	if not _fit("heat"): return

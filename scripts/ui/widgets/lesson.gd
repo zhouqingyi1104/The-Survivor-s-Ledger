@@ -3,6 +3,7 @@ extends VBoxContainer
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Book = preload("res://scripts/core/handbook.gd")
 const Table = Book.Table
+const CartMap = preload("res://scripts/ui/widgets/cart_lesson_map.gd")
 const Map = preload("res://scripts/ui/widgets/street_route_map.gd")
 const Ring = preload("res://scripts/ui/widgets/meal_ring.gd")
 const Mirrors = preload("res://scripts/ui/widgets/lantern_board.gd")
@@ -112,7 +113,8 @@ func _reset() -> void:
 
 func _feedback(ok: bool, tip := "", warn := false) -> void:
 	done = ok
-	_status.text = Book.LESSONS[_id] if ok else tip
+	_status.text = tip
+	if ok: _status.text = book.cart_result() if _id == "cart" else Book.LESSONS[_id]
 	_status.add_theme_color_override("font_color",_jade if ok else (_red if warn else _ink))
 	_hint.disabled = ok
 	_next.disabled = not ok
@@ -144,11 +146,12 @@ func _column(work: Container) -> VBoxContainer:
 
 func _cart(work: HBoxContainer) -> void:
 	var way := _column(work)
-	way.add_child(UI.heading("选去处",19,UI.DAI))
+	var chart := CartMap.new()
+	way.add_child(chart)
+	_steps["map"] = chart
 	for place in Book.SHOPS:
 		var b := _button("",place,_buy.bind(place))
-		b.custom_minimum_size.y = 42
-		way.add_child(b)
+		chart.pin(place, b)
 		_steps[place] = b
 	_info = UI.para("",17,_ink)
 	way.add_child(_info)
@@ -170,7 +173,7 @@ func _cart(work: HBoxContainer) -> void:
 		pair.add_child(b)
 		_steps[id] = b
 		loadout.add_child(pair)
-	loadout.add_child(UI.para("米行有米，杂货铺有柴。两家可以连着去，也可以分两趟。",16))
+	loadout.add_child(UI.para("朱线指路，青签是你所在的地方。米行和杂货铺都在北岸。",16))
 	_buy("")
 
 
@@ -185,12 +188,16 @@ func _buy(action: String) -> void:
 	for id in Book.SHOPS:
 		var blocked := Book.Pre.travel_block(r,id)
 		var b: Button = _steps[id]
-		b.text = "%s　·　%s" % [Book.SHOPS[id],"已在此处" if r.loc==id else "%d 时辰" % Book.Pre.travel_cost(r,id)]
-		b.disabled = r.loc==id or book.unpacked() or blocked!=""
-		b.tooltip_text = blocked
+		var here: bool = r.loc == id
+		var title: String = "宅院" if here and id == "home" else Book.SHOPS[id]
+		var trip := "已在此处" if here else "%s · %d 时辰" % [Book.Pre.Plan.mileage(r.loc, id), Book.Pre.travel_cost(r,id)]
+		b.text = title + "\n" + trip
+		b.disabled = here or book.unpacked() or blocked!=""
+		b.tooltip_text = blocked if here else Book.Pre.route_summary(r, id)
+	_steps["map"].mark(r.loc, book.cart_target())
 	for id in Book.HANDCART:
 		_steps[id+"_label"].text = "车上 %d　入仓 %d / %d" % [Book.Inv.count(r.cart,id),Book.Inv.count(r.home,id),Book.HANDCART[id]]
-		_steps[id].disabled = book.unpacked() or r.loc!=("rice_shop" if id=="rice" else "grocery")
+		_steps[id].disabled = book.unpacked() or r.loc!=Book.seller(id)
 	var hint := book.message if book.message!="" else book.cart_hint()
 	if Book.Pre.hours_left(r)<=0 and not book.unpacked(): hint = "天已经黑了。点「重试」重新安排一趟。"
 	_feedback(book.unpacked(),hint,book.message!="" and action in Book.HANDCART)
