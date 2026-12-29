@@ -118,9 +118,25 @@ func _map_trip() -> void:
 	if not check(not chart._confirm.disabled and chart._confirm.text == "回家卸货", "回家路线可确认"): return
 	await click(chart._confirm)
 	if not check(not main.has_modal("city_map") and Game.run.loc == "home" and Game.run.hour == start + 1 and screen.world.walking, "从城图出发只扣一趟路费"): return
+	var route_button: Button
+	for candidate: Button in screen.hud.find_children("*", "Button", true, false):
+		if candidate.get_meta("city_map", false): route_button = candidate
+	var here := _find_button(screen.hud, "家（跳过赶路）")
+	if not check(route_button != null and route_button.disabled and here != null, "上路后锁住城图，保留略过步行入口"): return
 	screen.world.finish_walk()
 	await frames()
+	if not check(is_instance_valid(route_button) and not route_button.disabled and is_instance_valid(here) and here.text == "家（在此）", "到家原位恢复入口，不整页重建"): return
+	if not check(_find_button(screen.hud, "备荒杂事") != null and _find_button(screen.hud, "回家歇息") != null, "到家后能理货收工"): return
 	if not check(not main.has_modal("shop") and Game.run.hour == start + 1, "城图出发跳步不得重复结算"): return
+	var depart := int(Game.run.hour)
+	var fare := Pre.travel_cost(Game.run, "grocery")
+	screen.go_to("grocery")
+	screen.go_to("grocery")
+	await frames()
+	if not check(Game.run.loc == "grocery" and not screen.world.walking and Game.run.hour == depart + fare and main.has_modal("shop"), "同帧二次点击只赶一趟路"): return
+	await key(KEY_ESCAPE)
+	await frames()
+	if not check(_find_button(screen.hud, "杂货铺（在此）") != null and _find_button(screen.hud, "看城图") != null, "同帧略过后柜台和城图照常可用"): return
 	Game.run.day = 3
 	Game.run.hour = 4
 	Game.run.loc = "pharmacy"
@@ -162,6 +178,7 @@ func _city() -> void:
 	await key(KEY_ESCAPE)
 	await frames()
 	if not check(Game.run.hour==start+cost,"跳过步行不重收时辰"): return
+	if not check(_find_button(main._screen.hud, "看城图") != null, "离柜后可以接着规划"): return
 	await _map_trip()
 
 

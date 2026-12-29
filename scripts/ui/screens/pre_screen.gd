@@ -20,6 +20,9 @@ var _framed_loc := ""
 
 var _vista: Node3D
 var _turn: Tween
+var _counter_button: Button
+var _counter_text := ""
+var _travel_locks: Array[Button] = []
 
 
 ## 过桥前就能看清对岸，抵店后从门面这一侧看进铺子。
@@ -134,7 +137,13 @@ func _on_arrived(_place: String) -> void:
 		_cancel_turn()
 		rig.yaw = _bearing(Game.run.loc)
 	_frame(Game.run.loc)
-	Game.changed.emit()
+	# 路费、物品和铺面状态在出发时已经同步。落脚只恢复操作，不重建街景和整页按钮。
+	# 若同帧就跳过，出发事件排队的 refresh 会直接画到店状态。
+	if not _dirty and Game.run.phase == "pre":
+		world.face_shop(Game.run.loc)
+		for button in _travel_locks: button.disabled = false
+		_counter_button.text = _counter_text
+		FirstSteps.city(hud, _follow_guide)
 	if _work_destination != "":
 		var arrived_for_work: bool = Game.run.loc == _work_destination
 		_work_destination = ""
@@ -201,7 +210,14 @@ func _follow_guide(id: String) -> void:
 
 # ---------- HUD ----------
 
+func _at_rest(button: Button) -> Button:
+	button.disabled = world.walking
+	_travel_locks.append(button)
+	return button
+
+
 func build_hud() -> void:
+	_travel_locks.clear()
 	var run: Dictionary = Game.run
 	if run.phase != "pre":
 		return
@@ -212,8 +228,7 @@ func build_hud() -> void:
 	var top := UI.hbox(6)
 	if run.has("hundred_days") and not run.get("endless",false):
 		var leaf := preload("res://scripts/ui/dialogs/witness_book.gd").entry(run,true)
-		leaf.disabled = world.walking
-		top.add_child(leaf)
+		top.add_child(_at_rest(leaf))
 	var opening_entry := UI.button("今世开局", Dialogs.opening_info)
 	opening_entry.set_meta("opening_entry", "pre")
 	top.add_child(Marks.on_button(opening_entry, &"opening"))
@@ -225,11 +240,11 @@ func build_hud() -> void:
 	var notices := corner_panel(UI.log_lines(run.log, 3, 15, 520), Control.PRESET_BOTTOM_LEFT, 14, 0.8)
 	notices.name = "PrepNotices"
 	var last: bool = int(run.day) >= State.PRE_DAYS
-	var end := UI.seal_button("熬到天黑 · 尸劫降临" if last else "回家歇息，明日再说", end_day, world.walking)
+	var end := UI.seal_button("熬到天黑 · 尸劫降临" if last else "回家歇息，明日再说", end_day)
 	end.custom_minimum_size = Vector2(260, 52)
 	var evening := UI.vbox(6)
-	evening.add_child(Marks.on_button(UI.button("备荒杂事", _open_work, world.walking), &"pack"))
-	evening.add_child(end)
+	evening.add_child(Marks.on_button(_at_rest(UI.button("备荒杂事", _open_work)), &"pack"))
+	evening.add_child(_at_rest(end))
 	var p := corner_panel(evening, Control.PRESET_BOTTOM_RIGHT, 14, 0.0)
 	p.name = "PrepEvening"
 	p.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -275,10 +290,10 @@ func _places(run: Dictionary) -> void:
 	heading.add_child(Marks.icon(&"route", 24))
 	heading.add_child(UI.heading("临川城", 20, UI.DAI))
 	heading.add_child(UI.spacer())
-	var map := UI.button("看城图", _open_map, world.walking, "先看走法和到家时辰，再决定是否出发。")
+	var map := UI.button("看城图", _open_map, false, "先看走法和到家时辰，再决定是否出发。")
 	map.add_theme_font_size_override("font_size", 16)
 	map.set_meta("city_map", true)
-	heading.add_child(map)
+	heading.add_child(_at_rest(map))
 	v.add_child(heading)
 	var ids := ["home"]
 	ids.append_array(Data.table("shops").keys())
@@ -295,6 +310,8 @@ func _places(run: Dictionary) -> void:
 		b.custom_minimum_size.x = 150
 		h.add_child(Marks.on_button(b, id, 24))
 		if here:
+			_counter_button = b
+			_counter_text = title + "（在此）"
 			b.add_theme_stylebox_override("normal", UI._box(Color("#e3dbc4"), UI.DAI, 1, 3, 12, 6))
 		if not here:
 			var cost := Pre.travel_cost(run, id)

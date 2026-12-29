@@ -588,10 +588,14 @@ func _street_height(pos: Vector3) -> float:
 	return height
 
 
+func face_shop(loc: String) -> void:
+	_shop_facing = deg_to_rad(float(PLACES[loc][1]) + 180.0)
+
+
 func _place_walker(loc: String) -> void:
 	var stand: Vector3 = PLACES[loc][0]
 	stand.y = _street_height(stand)
-	_shop_facing = deg_to_rad(float(PLACES[loc][1]) + 180.0)
+	face_shop(loc)
 	if not walker.position.is_equal_approx(stand):
 		walker.position = stand
 		walker.rotation.y = _shop_facing
