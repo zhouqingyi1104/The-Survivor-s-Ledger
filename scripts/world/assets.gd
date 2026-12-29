@@ -2,6 +2,7 @@ extends RefCounted
 ## 第三方美术资源（清单和许可证见 docs/03-art-assets.md）：
 ##   Poly Haven（CC0）家具模型和 PBR 贴图、cs-studio 中式铺面（免费，不得再分发）、Quaternius 人物和动画（CC0）。
 
+const ROWBOAT := "res://assets/third_party/mint/wooden_rowboat/wooden_rowboat.gltf"
 const PH_MODELS := "res://assets/third_party/polyhaven/models/%s/%s.gltf"
 const PH_TEX := "res://assets/third_party/polyhaven/textures/%s/%s_%s.jpg"
 const PACKED_EARTH := preload("res://assets/materials/packed_earth.webp")
@@ -61,6 +62,17 @@ static func prop(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, scale :
 	if collide:
 		add_box_collider(parent, n)
 	return n
+
+
+static func rowboat(parent: Node3D, pos: Vector3, rot_y: float) -> Node3D:
+	var hull := _place_model(parent, ROWBOAT, pos, rot_y, 1.0)
+	if hull != null:
+		hull.name = "MooredBoat"
+		hull.scale = Vector3(1.02, 1.08, 1.88)
+		for piece: MeshInstance3D in hull.find_children("*", "MeshInstance3D", true, false):
+			var wood := piece.get_active_material(0) as BaseMaterial3D
+			if wood != null: wood.albedo_color = Color("#b4b09a")
+	return hull
 
 
 static func building(parent: Node3D, id: String, pos: Vector3, rot_y := 0.0, scale := 1.0) -> Node3D:

@@ -15,7 +15,7 @@ var _lamps := []
 var _silk: StandardMaterial3D
 
 
-func dress(root: Node3D, season: Season) -> void:
+func dress(root: Node3D, season: Season, water: ShaderMaterial) -> void:
 	_beyond(root)
 	# 观前街东巷的小院、河街米行背后的仓房、东头临河酒家和西市民宅。
 	var near := K.node(root, Vector3.ZERO, Vector3.ZERO, "Riverside")
@@ -63,7 +63,7 @@ func dress(root: Node3D, season: Season) -> void:
 	Field.handcart(cart)
 	var rack := K.node(near, Vector3(-24.65, 0, 0.94), Vector3(0, 90, 0))
 	Props.wood_pile(rack, Vector3.ZERO, 11)
-	_waterfront(near)
+	_waterfront(near, water)
 	_shrubs(near)
 
 
@@ -178,7 +178,7 @@ static func _roofline(parent: Node3D, x: float, z: float, rot: float, variant: i
 
 
 ## 用扫描件的一节作卸货踏板，整套栈桥只实例化一次，码头共用网格和原始材质。
-static func _waterfront(parent: Node3D) -> void:
+static func _waterfront(parent: Node3D, water: ShaderMaterial) -> void:
 	var yard := Node3D.new()
 	var kit := Assets.prop(yard, "modular_wooden_pier", Vector3.ZERO, 0, 1.0, false)
 	var pier: Mesh
@@ -196,9 +196,38 @@ static func _waterfront(parent: Node3D) -> void:
 		planks.position = Vector3(-0.96, -2.32, 0)
 		dock.add_child(planks)
 		if absf(berth[0]) < 18:
+			# 只在两座内埠泊船，按木栈实际外沿留一掌间隙，两岸船头相错。
+			var edge := planks.position.z + pier.get_aabb().end.z
+			var west := dock.position.x < 0
+			var hull := Assets.rowboat(dock, Vector3(0.39 if west else -0.26, 0.32, edge + 0.86), 86.0 if west else 94.0)
+			if hull != null: _load_boat(dock, hull, west, water)
 			Assets.prop(dock, "wicker_basket_01", Vector3(-0.53, 0.34, 1.05), -18, 1.82, false)
 			Props.clay_jar(dock, Vector3(0.36, 0.34, 0.68), 0.72)
 			Props.clay_jar(dock, Vector3(0.51, 0.34, 1.32), 0.51)
+
+
+static func _load_boat(dock: Node3D, hull: Node3D, west: bool, water: ShaderMaterial) -> void:
+	# 桩头和船尾的短柱都跟随各自模型。缆绳下垂，绳段会随沿街木作一并合网。
+	var post := Vector3(-0.95, 0.555, 2.98)
+	var stern := hull.transform * Vector3(0, 0.325, -0.9)
+	var hemp := K.mat(Color("#ad9262"), 0.94)
+	var start := post
+	for i in range(1, 6):
+		var t := float(i) / 5.0
+		var end := post.lerp(stern, t) - Vector3.UP * (0.19 * t * (1.0 - t))
+		var cord := K.cyl(dock, 0.018, 0.018, start.distance_to(end), hemp, (start + end) * 0.5, Vector3.ZERO, 6)
+		cord.quaternion = Quaternion(Vector3.UP, start.direction_to(end))
+		start = end
+	var deck := K.node(dock, hull.position, hull.rotation_degrees)
+	if west:
+		var sacks := Props.rice_sacks(deck, Vector3(0.21, -0.12, -0.26), 2)
+		sacks.scale *= 0.84
+		Assets.prop(deck, "wicker_basket_01", Vector3(0.06, 0.08, 0.46), 17, 1.27, false)
+	else:
+		Props.clay_jar(deck, Vector3(0.07, -0.12, -0.53), 0.63)
+		Props.clay_jar(deck, Vector3(-0.15, -0.12, -0.05), 0.5)
+	var center := dock.transform * hull.position
+	water.set_shader_parameter("west_boat" if west else "east_boat", Vector2(center.x, center.z))
 
 
 func facade(root: Node3D, id: String, w: float, d: float, h: float) -> void:

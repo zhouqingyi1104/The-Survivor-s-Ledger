@@ -65,8 +65,8 @@ var _path: Array = []
 func _ready() -> void:
 	sky = SkyKit.make(self, 40.0, true)
 	sky.market = true
-	_ground()
-	_quarter.dress(self, season)
+	var water := _ground()
+	_quarter.dress(self, season, water)
 	for id in PLACES:
 		_building(id)
 	# 静态的方块按材质合并；关门才显示的门板留着
@@ -77,7 +77,7 @@ func _ready() -> void:
 	add_child(walker)
 
 
-func _ground() -> void:
+func _ground() -> ShaderMaterial:
 	var bank_soil := Pavement.bank(season)
 	K.box(self, Vector3(160, 0.2, 120), bank_soil, Vector3(0, -0.1, -10))
 	# 河与河岸
@@ -117,6 +117,7 @@ func _ground() -> void:
 		Craft.ridge(foothill, 84.0, 36.0, 13.0 + (k % 3) * 2.0, 3 + k)
 		var summit := K.node(self, Vector3(-96 + k * 62.0, -3.0, -101.0 - (k % 2) * 11.0))
 		Craft.ridge(summit, 117.0, 49.0, 34.0 + (k % 3) * 5.0, 12 + k, true)
+	return water
 
 
 func _bank(left: float, right: float, bank: int) -> void:

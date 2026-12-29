@@ -1,0 +1,10 @@
+Wooden Rowboat
+Mint · https://mint.gg/free-3d-models/wooden-rowboat
+CC0 1.0 Universal · https://creativecommons.org/publicdomain/zero/1.0/
+Source https://mint.gg/free-3d-models/download/wooden-rowboat.glb
+SHA-256 8b8df4c1c7d88aa91d7fc0e76478e4694bc531800907370d0001014e30c6fd0e
+
+The original buffers and three JPEGs are stored separately as glTF + BIN + JPG.
+The red channel of the packed material map is also bound to occlusion.
+Godot imports a 512 px mipmapped copy of each texture, and generates mesh LODs.
+The two river landings share this scene, scaled to match the wharves.

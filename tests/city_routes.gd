@@ -20,8 +20,10 @@ const DISTANCE := [
 ]
 
 class Ground extends City:
+	var water: ShaderMaterial
+
 	func _ready() -> void:
-		_ground()
+		water = _ground()
 
 func _ready() -> void:
 	await get_tree().process_frame
@@ -91,10 +93,42 @@ func _ready() -> void:
 			if absf(visible_y - ground._street_height(sample_point)) >= 0.01:
 				failures += 1
 				push_error("Uneven bridge at %s: %.3f" % [sample_point, visible_y])
+	City.Quarter._waterfront(ground, ground.water)
+	cases += 1
+	if not _moorings(ground):
+		failures += 1
+		push_error("河埠船只的贴图、吃水或与栈板的距离异常")
 	ground.free()
 	print("City routes: %d cases, %d failures" % [cases, failures])
 	await get_tree().process_frame
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## 两处近岸有系舟。核对导入的网格、吃水和码头间隙，防止改导入轴向后穿板或漂在水面上。
+func _moorings(parent: Ground) -> bool:
+	var craft := parent.find_children("MooredBoat", "Node3D", true, false)
+	if craft.size() != 2: return false
+	var geometry: Mesh
+	for hull: Node3D in craft:
+		var dock := hull.get_parent() as Node3D
+		var landing := dock.get_node_or_null("Landing") as MeshInstance3D
+		var parts := hull.find_children("*", "MeshInstance3D", true, false)
+		if landing == null or parts.size() != 1: return false
+		var part := parts[0] as MeshInstance3D
+		if part.mesh == null or (geometry != null and part.mesh != geometry): return false
+		geometry = part.mesh
+		var material := part.get_active_material(0) as BaseMaterial3D
+		if material == null or material.albedo_texture == null or material.normal_texture == null: return false
+		if material.albedo_texture.get_width() != 512 or material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC: return false
+		var key := "west_boat" if dock.position.x < 0.0 else "east_boat"
+		var loc := hull.global_position
+		if parent.water.get_shader_parameter(key) != Vector2(loc.x, loc.z): return false
+		var bounds := dock.global_transform.affine_inverse() * part.global_transform * part.get_aabb()
+		var edge := landing.transform * landing.get_aabb()
+		var gap := bounds.position.z - edge.end.z
+		if gap <= 0.0 or gap > 0.42 or bounds.end.z > 5.85: return false
+		if bounds.position.y >= 0.045 or bounds.end.y <= 0.37 or bounds.size.x < 3.0 or bounds.size.z > 1.7: return false
+	return true
 
 
 func _on_street(city: City, first: Vector3, last: Vector3) -> bool:

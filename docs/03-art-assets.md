@@ -77,6 +77,10 @@
 
 市集排队的街坊使用两套远景网格 `assets/models/folk/market_{male,female}_short.res`（合计约 163 KiB）。原有短衣男女的头发、脸和内衫合为一个表面，外袍单独染色。距离按镜头到各铺人群中心计算，超过 28 米换远景，回到 24 米以内恢复近景，前后沿用同一副骨架。需要重烘时在导入完毕的项目副本内运行 `godot --headless -s res://tools/pipeline/bake_market_lod.gd`，复核 `npc_scene_motion` 和远近景同机位画面后更新资源。
 
+### 4. 临川河埠的木船
+
+[Mint · Wooden Rowboat](https://mint.gg/free-3d-models/wooden-rowboat) 以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 发布。原网格 19,190 个三角形，保留船舷、横凳和桨架。两座内埠在栈板外沿共用一个船体网格。原 GLB 分离成 glTF、二进制缓冲与三张贴图，导入时生成远景网格并把贴图限制在 512 像素。[来源和校验值](../assets/third_party/mint/NOTICE.txt)
+
 ## 二、可选（要登录 Sketchfab 才能下载，需要你自己下）
 
 Sketchfab 的下载需要登录账号，我不能代为注册或登录。以下都是 **CC-BY**，用的话要在游戏里署名：

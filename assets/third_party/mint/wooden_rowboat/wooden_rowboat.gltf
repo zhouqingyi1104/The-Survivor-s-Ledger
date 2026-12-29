@@ -1,0 +1,183 @@
+{
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "normalized": false,
+      "count": 15268,
+      "type": "VEC3",
+      "max": [
+        0.6143783330917358,
+        0.4096072018146515,
+        0.9485397934913635
+      ],
+      "min": [
+        -0.6132088899612427,
+        -0.4092307984828949,
+        -0.9496132731437683
+      ]
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "normalized": false,
+      "count": 15268,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "normalized": false,
+      "count": 15268,
+      "type": "VEC2",
+      "max": [
+        0.9995539784431458,
+        1.0
+      ],
+      "min": [
+        0.0,
+        0.00041669607162475586
+      ]
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 0,
+      "componentType": 5125,
+      "normalized": false,
+      "count": 57570,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "generator": "pygltflib@v1.16.5",
+    "version": "2.0",
+    "copyright": "CC0 1.0 - Mint Wooden Rowboat"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 183216,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 183216,
+      "byteLength": 183216,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 366432,
+      "byteLength": 122144,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 488576,
+      "byteLength": 230280,
+      "target": 34963
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "wooden_rowboat.bin",
+      "byteLength": 718856
+    }
+  ],
+  "images": [
+    {
+      "mimeType": "image/jpeg",
+      "name": "diffuse",
+      "uri": "hull_diff.jpg"
+    },
+    {
+      "mimeType": "image/jpeg",
+      "name": "orm",
+      "uri": "hull_arm.jpg"
+    },
+    {
+      "mimeType": "image/jpeg",
+      "name": "normal",
+      "uri": "hull_nor_gl.jpg"
+    }
+  ],
+  "materials": [
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metallicFactor": 1.0,
+        "roughnessFactor": 1.0,
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      },
+      "normalTexture": {
+        "index": 2
+      },
+      "emissiveFactor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "alphaMode": "OPAQUE",
+      "doubleSided": false,
+      "occlusionTexture": {
+        "index": 1
+      },
+      "name": "Skiff"
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "mode": 4,
+          "material": 0
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "Mesh"
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "source": 0
+    },
+    {
+      "source": 1
+    },
+    {
+      "source": 2
+    }
+  ]
+}
