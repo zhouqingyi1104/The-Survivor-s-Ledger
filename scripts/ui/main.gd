@@ -99,51 +99,6 @@ class Modal extends Control:
 					scroll.set_deferred("scroll_vertical", offsets[scroll.name])
 
 
-## 靛布书衣：四眼线订留在书脊上，页口和包角随匣子九宫缩放。
-class ModalFrame extends PanelContainer:
-	func _init() -> void:
-		var cover := StyleBoxTexture.new()
-		cover.texture = preload("res://assets/ui/ledger-cover.svg")
-		cover.texture_margin_left = 18
-		cover.texture_margin_right = 13
-		cover.texture_margin_top = 14
-		cover.texture_margin_bottom = 15
-		cover.content_margin_left = 18
-		cover.content_margin_right = 8
-		cover.content_margin_top = 8
-		cover.content_margin_bottom = 10
-		add_theme_stylebox_override("panel", cover)
-
-	func _draw() -> void:
-		var thread := Color("#cabc98")
-		var inset := minf(30.0, size.y * 0.15)
-		draw_line(Vector2(10, inset), Vector2(10, size.y - inset), thread, 1.2, true)
-		for i in 4:
-			var y := lerpf(inset, size.y - inset, i / 3.0)
-			draw_circle(Vector2(10, y), 2.3, Color("#1f302a"), true, -1, true)
-			draw_line(Vector2(2, y + 1.5), Vector2(10, y), thread, 1.7, true)
-
-
-func _title_slip(title: String) -> Label:
-	var label := UI.heading(title, 26, Color("#4c3428"))
-	var slip := StyleBoxTexture.new()
-	slip.texture = preload("res://assets/ui/ledger-title-slip.svg")
-	slip.texture_margin_left = 12
-	slip.texture_margin_right = 10
-	slip.texture_margin_top = 7
-	slip.texture_margin_bottom = 8
-	# 题签上下有透明边和横线。只把纸边伸进留白，避免大字末笔压在底线上。
-	slip.expand_margin_top = 4
-	slip.expand_margin_bottom = 6
-	slip.content_margin_left = 17
-	slip.content_margin_right = 13
-	slip.content_margin_top = 0
-	slip.content_margin_bottom = 0
-	label.add_theme_stylebox_override("normal", slip)
-	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
-	return label
-
-
 func _ready() -> void:
 	Sfx.begin_session()
 	if get_tree().current_scene == self: get_tree().auto_accept_quit = false
@@ -396,7 +351,7 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 	if not talking:
 		outer.custom_minimum_size.x = width
 	var head := UI.hbox(8)
-	head.add_child(_title_slip(title))
+	head.add_child(UI.title_slip(title))
 	head.add_child(UI.spacer())
 	if not closable and Game.reading():
 		head.add_child(UI.button("试读",Dialogs.ReadingRoom.controls))
@@ -420,12 +375,7 @@ func open_modal(key: String, title: String, build: Callable, closable := true, w
 		scroll.add_child(m.body)
 	else:
 		outer.add_child(m.body)
-	var p := UI.panel(outer)
-	var page_color := Color("#232b28") if m.dark else Color("#f2ead9")
-	var page_edge := Color("#697267") if m.dark else Color("#bca98a")
-	p.add_theme_stylebox_override("panel", UI._box(page_color, page_edge, 1, 0, 10, 12))
-	var frame := ModalFrame.new()
-	frame.add_child(p)
+	var frame := UI.ledger_frame(outer, m.dark)
 	if talking:
 		# 留出玩家和街坊所在的画面，长回信在右侧面板内滚动。
 		m.add_child(frame)

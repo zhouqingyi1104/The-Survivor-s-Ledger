@@ -288,7 +288,7 @@ func _places(run: Dictionary) -> void:
 	var v := UI.vbox(3)
 	var heading := UI.hbox(6)
 	heading.add_child(Marks.icon(&"route", 24))
-	heading.add_child(UI.heading("临川城", 20, UI.DAI))
+	heading.add_child(UI.title_slip("临川城", 20, UI.DAI))
 	heading.add_child(UI.spacer())
 	var map := UI.button("看城图", _open_map, false, "先看走法和到家时辰，再决定是否出发。")
 	map.add_theme_font_size_override("font_size", 16)
@@ -331,5 +331,9 @@ func _places(run: Dictionary) -> void:
 			var status := Pre.status(run, id)
 			h.add_child(UI.tag(status, STATUS_COLORS.get(status, UI.INK_SOFT)))
 		v.add_child(h)
-	var p := corner_panel(v, Control.PRESET_CENTER_LEFT, 14, 0.82)
+	# 进城即翻开名录，与店铺弹窗共用九宫格和装订线，让首次到店复用绘制管线。
+	var p := UI.ledger_frame(v, false, Vector2i(6, 4))
+	p.name = "CityDirectory"
+	hud.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT, Control.PRESET_MODE_MINSIZE, 14)
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH

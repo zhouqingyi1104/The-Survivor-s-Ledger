@@ -1,5 +1,6 @@
 extends "res://tests/first_steps_ui.gd"
 ## 转镜头时屋脊浮字和人名须完整、可读，点字和点门面必须走同一条路。
+const LedgerUI = preload("res://scripts/ui/ui_kit.gd")
 const Notices = preload("res://scripts/ui/street_labels.gd")
 const Finale = preload("res://tests/homecoming.gd")
 const Market = Finale.Home
@@ -82,11 +83,25 @@ func _sweep() -> void:
 
 
 func _street_distances(screen: Control, builder: String) -> bool:
+	var book: Control = screen.hud.get_node_or_null("CityDirectory")
+	if not check(book is LedgerUI.LedgerFrame and book.is_visible_in_tree(), "进城时先绘制与柜台共用的线装册"): return false
+	var bounds := book.get_global_rect()
+	if not check(get_viewport().get_visible_rect().encloses(bounds), "街巷名录超出画面"): return false
+	for adjacent: Node in screen.hud.get_children():
+		if adjacent is PanelContainer and adjacent != book and adjacent.is_visible_in_tree():
+			if not check(not bounds.intersects(adjacent.get_global_rect()), "街巷名录挡住 " + adjacent.name): return false
+	var caption := false
+	for text: Label in book.find_children("*", "Label", true, false):
+		if text.text == "临川城": caption = text.get_theme_stylebox("normal") is StyleBoxTexture
+	if not check(caption, "街巷题签没有绘制"): return false
+	for button: Button in book.find_children("*", "Button", true, false):
+		if not check(bounds.encloses(button.get_global_rect()), "名录按钮越界 " + button.text): return false
 	var measured := {}
 	for label: Label in screen.hud.find_children("*", "Label", true, false):
 		if not label.has_meta("city_mileage"): continue
 		var id: String = label.get_meta("city_mileage")
 		var rect := label.get_global_rect()
+		if not check(bounds.encloses(rect), "里程越出名录 " + id): return false
 		if not check(label.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(rect), "街牌里程超出画面 " + id): return false
 		if not check(label.text == Pre.Plan.mileage(Game.run.loc, id) and not measured.has(id), "里程旧值或重复 " + id): return false
 		measured[id] = label.text

@@ -216,6 +216,61 @@ static func log_lines(lines: Array, count: int, size: int, width: float) -> VBox
 	return v
 
 
+## 靛布书衣：四眼线订留在书脊上，页口和包角随匣子九宫缩放。
+class LedgerFrame extends PanelContainer:
+	func _init() -> void:
+		var cover := StyleBoxTexture.new()
+		cover.texture = preload("res://assets/ui/ledger-cover.svg")
+		cover.texture_margin_left = 18
+		cover.texture_margin_right = 13
+		cover.texture_margin_top = 14
+		cover.texture_margin_bottom = 15
+		cover.content_margin_left = 18
+		cover.content_margin_right = 8
+		cover.content_margin_top = 8
+		cover.content_margin_bottom = 10
+		add_theme_stylebox_override("panel", cover)
+
+	func _draw() -> void:
+		var thread := Color("#cabc98")
+		var inset := minf(30.0, size.y * 0.15)
+		draw_line(Vector2(10, inset), Vector2(10, size.y - inset), thread, 1.2, true)
+		for i in 4:
+			var y := lerpf(inset, size.y - inset, i / 3.0)
+			draw_circle(Vector2(10, y), 2.3, Color("#1f302a"), true, -1, true)
+			draw_line(Vector2(2, y + 1.5), Vector2(10, y), thread, 1.7, true)
+
+
+static func title_slip(title: String, size := 26, color := Color("#4c3428")) -> Label:
+	var label := heading(title, size, color)
+	var slip := StyleBoxTexture.new()
+	slip.texture = preload("res://assets/ui/ledger-title-slip.svg")
+	slip.texture_margin_left = 12
+	slip.texture_margin_right = 10
+	slip.texture_margin_top = 7
+	slip.texture_margin_bottom = 8
+	# 题签上下有透明边和横线。只把纸边伸进留白，避免大字末笔压在底线上。
+	slip.expand_margin_top = 4
+	slip.expand_margin_bottom = 6
+	slip.content_margin_left = 17
+	slip.content_margin_right = 13
+	slip.content_margin_top = 0
+	slip.content_margin_bottom = 0
+	label.add_theme_stylebox_override("normal", slip)
+	label.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	return label
+
+
+static func ledger_frame(content: Control, night: bool, padding := Vector2i(10, 12)) -> LedgerFrame:
+	var paper := panel(content)
+	var page_color := Color("#232b28") if night else Color("#f2ead9")
+	var page_edge := Color("#697267") if night else Color("#bca98a")
+	paper.add_theme_stylebox_override("panel", _box(page_color, page_edge, 1, 0, padding.x, padding.y))
+	var frame := LedgerFrame.new()
+	frame.add_child(paper)
+	return frame
+
+
 static func heading(text: String, size := 26, color := INK) -> Label:
 	return label(text, size, color)
 
