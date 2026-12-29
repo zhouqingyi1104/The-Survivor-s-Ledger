@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Kit := preload("res://scripts/world/kit.gd")
 const Flagstone := preload("res://scripts/world/flagstone.gd")
 const House := preload("res://scripts/world/home_house.gd")
 const Household := preload("res://scripts/world/household_models.gd")
@@ -53,6 +54,10 @@ func _initialize() -> void:
 		push_error("Wooden floor must have grain, relief, roughness and per-board edge coordinates")
 		quit(1)
 		return
+	if not _static_channels_match():
+		push_error("Static batching must preserve all mesh channels and keep custom box geometry")
+		quit(1)
+		return
 	if not _check_flags():
 		push_error("Flagstones must have reproducible, varied cuts and stay below the finished floor")
 		quit(1)
@@ -69,6 +74,43 @@ func _initialize() -> void:
 			return
 	print("[household_finishes] PASS")
 	quit()
+
+
+## 新旧入口在同一批数据上输出完全相同的点、面、法线、切线和 UV。
+func _static_channels_match() -> bool:
+	var source := Kit.StaticBatchSource.new()
+	var direct := SurfaceTool.new()
+	var batch := SurfaceTool.new()
+	direct.begin(Mesh.PRIMITIVE_TRIANGLES)
+	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 5:
+		var box := BoxMesh.new()
+		box.size = Vector3(0.023 + i * 0.037, 5.72 - i, 1.3 + i)
+		var basis := Basis.from_euler(Vector3(0.3, 0.4 * i, -1.52)).scaled(Vector3(0.64, 1.4, 1))
+		var xf := Transform3D(basis, Vector3(4.7, i, -8.93))
+		var post := CylinderMesh.new()
+		post.cap_top = (i & 1) == 0
+		post.cap_bottom = (i & 2) == 0
+		var dome := SphereMesh.new()
+		dome.is_hemisphere = i == 1
+		var brace := CapsuleMesh.new()
+		brace.rings = 2 if i == 2 else 1
+		var roof := PrismMesh.new()
+		roof.left_to_right = 0.3 if i == 3 else 0.5
+		for mesh: PrimitiveMesh in [box, post, dome, brace, roof]:
+			var buffered := source.prepare(mesh)
+			if buffered != source: return false
+			direct.append_from(mesh, 0, xf)
+			batch.append_from(buffered, 0, xf)
+	if direct.commit_to_arrays() != batch.commit_to_arrays(): return false
+	for property in ["flip_faces", "add_uv2", "subdivide_width", "subdivide_height", "subdivide_depth"]:
+		var custom := BoxMesh.new()
+		if property.begins_with("subdivide"):
+			custom.set(property, 2)
+		else:
+			custom.set(property, true)
+		if source.prepare(custom) != custom: return false
+	return true
 
 
 func _has_cloth(stall: Node3D, shop: String, dyes: Dictionary) -> bool:

@@ -309,7 +309,69 @@ static func merge_static(root: Node3D, skip: Array) -> int:
 	return merged.size()
 
 
-static func _collect_static(n: Node, xf: Transform3D, skip: Array, groups: Dictionary, merged: Array) -> void:
+## SurfaceTool.append_from 会逐件向渲染器读回顶点。普通方块只需一次读回，
+## 尺寸只改位置，不乘到父级变换里，避免缩放法线和切线。圆柱等按完整形状复用。
+## 只在本次合并中保留临时表面。不同场景共享的只有单位方块的只读数组。
+class StaticBatchSource extends Mesh:
+	static var _unit: Array = []
+	var _boxes: Array
+	var _shapes := {}
+	var _source: PrimitiveMesh
+	var _arrays: Array
+	var _material: Material
+
+	func prepare(mesh: PrimitiveMesh) -> Mesh:
+		if mesh.get_script() != null or mesh.flip_faces or mesh.add_uv2: return mesh
+		if mesh is BoxMesh:
+			if mesh.subdivide_width or mesh.subdivide_height or mesh.subdivide_depth: return mesh
+			if _unit.is_empty():
+				var box := BoxMesh.new()
+				box.size = Vector3.ONE
+				_unit = box.surface_get_arrays(0)
+			if _boxes.is_empty(): _boxes = _unit.duplicate()
+			var corners: PackedVector3Array = _unit[Mesh.ARRAY_VERTEX]
+			_boxes[Mesh.ARRAY_VERTEX] = Transform3D(Basis.from_scale(mesh.size), Vector3.ZERO) * corners
+			_arrays = _boxes
+		else:
+			var key: Array
+			if mesh is CylinderMesh:
+				key = [&"cylinder", mesh.top_radius, mesh.bottom_radius, mesh.height, mesh.radial_segments,
+						mesh.rings, mesh.cap_top, mesh.cap_bottom]
+			elif mesh is SphereMesh:
+				key = [&"sphere", mesh.radius, mesh.height, mesh.radial_segments, mesh.rings, mesh.is_hemisphere]
+			elif mesh is CapsuleMesh:
+				key = [&"capsule", mesh.radius, mesh.height, mesh.radial_segments, mesh.rings]
+			elif mesh is PrismMesh:
+				key = [&"prism", mesh.size, mesh.left_to_right, mesh.subdivide_width, mesh.subdivide_height, mesh.subdivide_depth]
+			else:
+				return mesh
+			if not _shapes.has(key): _shapes[key] = mesh.surface_get_arrays(0)
+			_arrays = _shapes[key]
+		_source = mesh
+		return self
+
+	# 仅供 append_from 同步读取一个表面，不把这个临时 Mesh 挂到场景上。
+	func _get_surface_count() -> int: return 1 if _source != null else 0
+	func _get_aabb() -> AABB: return _source.get_aabb() if _source != null else AABB()
+	func _get_blend_shape_count() -> int: return 0
+	func _get_blend_shape_name(_i: int) -> StringName: return &""
+	func _set_blend_shape_name(_i: int, _name: StringName) -> void: pass
+	func _surface_get_arrays(_i: int) -> Array: return _arrays
+	func _surface_get_array_len(_i: int) -> int: return _arrays[Mesh.ARRAY_VERTEX].size()
+	func _surface_get_array_index_len(_i: int) -> int: return _arrays[Mesh.ARRAY_INDEX].size()
+	func _surface_get_format(_i: int) -> int:
+		return Mesh.ARRAY_FORMAT_VERTEX | Mesh.ARRAY_FORMAT_NORMAL | Mesh.ARRAY_FORMAT_TANGENT \
+				| Mesh.ARRAY_FORMAT_TEX_UV | Mesh.ARRAY_FORMAT_INDEX
+	func _surface_get_primitive_type(_i: int) -> int: return Mesh.PRIMITIVE_TRIANGLES
+	func _surface_get_blend_shape_arrays(_i: int) -> Array[Array]: return []
+	func _surface_get_lods(_i: int) -> Dictionary: return {}
+	func _surface_get_material(_i: int) -> Material: return _material
+	func _surface_set_material(_i: int, value: Material) -> void: _material = value
+
+
+static func _collect_static(n: Node, xf: Transform3D, skip: Array, groups: Dictionary, merged: Array,
+		batch: StaticBatchSource = null) -> void:
+	if batch == null: batch = StaticBatchSource.new()
 	for c in n.get_children():
 		if c in skip or not c is Node3D or c.get_script() != null or c is Skeleton3D or not (c as Node3D).visible:
 			continue
@@ -321,10 +383,11 @@ static func _collect_static(n: Node, xf: Transform3D, skip: Array, groups: Dicti
 				var st := SurfaceTool.new()
 				st.begin(Mesh.PRIMITIVE_TRIANGLES)
 				groups[key] = [mi.material_override, mi.cast_shadow, st]
-			(groups[key][2] as SurfaceTool).append_from(mi.mesh, 0, cxf)
+			var source := batch.prepare(mi.mesh)
+			(groups[key][2] as SurfaceTool).append_from(source, 0, cxf)
 			merged.append(mi)
 		else:
-			_collect_static(c, cxf, skip, groups, merged)
+			_collect_static(c, cxf, skip, groups, merged, batch)
 
 
 static func clear(n: Node) -> void:
