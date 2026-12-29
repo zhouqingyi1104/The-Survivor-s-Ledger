@@ -98,9 +98,22 @@ func _map() -> void:
 		var box := pin.get_global_rect()
 		if not check(get_viewport().get_visible_rect().encloses(box) and not occupied.any(func(r: Rect2): return box.intersects(r)), "地名出界或重叠 " + id): return
 		occupied.append(box)
+		var local := pin.get_rect()
+		if not check(local.end.y < chart.Paper.BASELINE and chart.Paper.PAPER_SIZE.x >= local.end.x, "地名挤进图例 " + id): return
+		var bounds := AABB(Vector3(local.position.x, local.position.y, -1), Vector3(local.size.x, local.size.y, 2)).grow(3.0)
+		for road in chart.Plan.linework():
+			var start_at: Vector2 = chart.Paper.point(road.front())
+			var finish: Vector2 = chart.Paper.point(road.back())
+			if not check(bounds.intersects_segment(Vector3(start_at.x, start_at.y, 0), Vector3(finish.x, finish.y, 0)) == null, "地名遮住行路 " + id): return
 		await click(pin)
 		if not check(chart._selected == id and chart._confirm.disabled == (id == "home"), "点地名只选路线 " + id): return
 		if not check(not chart._details.get_global_rect().intersects(chart._confirm.get_global_rect()), "行程文字压住了出发键 " + id): return
+		if id != "home":
+			var trip := Pre.route_info(Game.run, id)
+			var detail_seen := false
+			for line in chart._details.find_children("*", "Label", true, false):
+				if line.text.contains(trip.mileage) and line.text.contains(trip.via): detail_seen = true
+			if not check(detail_seen and pin.tooltip_text.contains(trip.mileage), "路程和过桥提示 " + id): return
 		if id == "builder": await _save("signs-04-map")
 	if not check(before == Game.run and not screen.world.walking, "预览改动了存档、随机数或时辰"): return
 	await key(KEY_ESCAPE)
@@ -149,6 +162,7 @@ func _map_trip() -> void:
 	if not check(chart._confirm.disabled and chart._confirm.tooltip_text.contains("关门"), "到米行正好午时禁止出发"): return
 	await click(chart._buttons["builder"])
 	if not check(Pre.travel_cost(Game.run, "builder") == 3 and not chart._details.get_global_rect().intersects(chart._confirm.get_global_rect()), "跨城路线或最拥挤的说明栏异常"): return
+	if not check(Pre.route_info(Game.run, "builder").mileage.get_slice(" ", 0).to_float() == 15.0, "从药铺去营造坊约十五里"): return
 	await _save("signs-05-deadlines")
 	await key(KEY_ESCAPE)
 	await frames(3)

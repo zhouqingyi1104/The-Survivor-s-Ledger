@@ -6,7 +6,10 @@ const BRIDGES := [-18.0, 0.0, 18.0]
 const BRIDGE_NAMES := ["西渡桥", "临川桥", "东市桥"]
 const BRIDGE_HALF_WIDTH := 1.59
 const PAVING_TOP := 0.05
-const PER_HOUR := 24.0
+# 城景缩尺。沿街量出的四个单位记作一里，徒步每时辰六里。
+const UNITS_PER_LI := 4.0
+const LI_PER_HOUR := 6
+const PER_HOUR := UNITS_PER_LI * LI_PER_HOUR
 
 ## 门前站位、门面朝向、接入街心的点、所在街坊。临水的铺子隔河相望。
 const PLACES := {
@@ -106,6 +109,11 @@ static func route(from: String, to: String) -> PackedVector2Array:
 static func distance(from: String, to: String) -> float:
 	if _lengths.is_empty(): _connect()
 	return _lengths[from][to]
+
+
+static func mileage(from: String, to: String) -> String:
+	var li := distance(from, to) / UNITS_PER_LI
+	return (str(int(li)) if li == floorf(li) else String.num(li, 2)) + " 里"
 
 
 static func hours(from: String, to: String) -> int:

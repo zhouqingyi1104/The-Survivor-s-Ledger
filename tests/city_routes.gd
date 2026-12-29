@@ -116,6 +116,9 @@ func _clock(source: String, destination: String, units: int) -> bool:
 	var before := run.duplicate(true)
 	var cost := 1 if units <= 24 else (2 if units <= 48 else 3)
 	if Pre.travel_cost(run, destination) != cost or Pre.travel_cost(run, source) != 0: return false
+	var preview := Pre.route_info(run, destination)
+	if preview.mileage.get_slice(" ", 0).to_float() != float(units) / 4.0: return false
+	if preview.cost != cost or preview.arrival != State.HOURS[int(run.hour) + cost]: return false
 	if Pre.travel_block(run, destination) != "" or before != run: return false
 	if Pre.travel(run, destination) != "" or run.loc != destination or run.hour != before.hour + cost: return false
 	if Pre.travel_cost(run, source) != cost: return false

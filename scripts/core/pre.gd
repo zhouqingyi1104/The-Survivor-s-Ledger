@@ -129,14 +129,14 @@ static func route_info(run: Dictionary, dest: String) -> Dictionary:
 			tips.append("再回家就赶不上出门了。可直接收工卸货。")
 	elif eta >= State.CURFEW_HOUR:
 		tips.append("到家已宵禁，也可以直接收工卸货。")
-	return {"cost": cost, "arrival": State.HOURS[eta % 12], "via": via, "back": back,
+	return {"cost": cost, "arrival": State.HOURS[eta % 12], "via": via, "back": back, "mileage": Plan.mileage(run.loc, dest),
 		"home": State.HOURS[(eta + back) % 12], "warning": "".join(tips)}
 
 
 static func route_summary(run: Dictionary, dest: String) -> String:
 	var trip := route_info(run, dest)
 	var block := travel_block(run, dest)
-	var hint := "%s · %d 时辰 · 约%s时到" % [trip.via, trip.cost, trip.arrival]
+	var hint := "%s · %s · %d 时辰 · 约%s时到" % [trip.mileage, trip.via, trip.cost, trip.arrival]
 	if block != "": return hint + "\n" + block
 	return hint + ("\n" + trip.warning if trip.warning != "" else "")
 

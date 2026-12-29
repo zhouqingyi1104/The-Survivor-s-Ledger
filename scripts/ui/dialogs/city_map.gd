@@ -6,7 +6,15 @@ const Plan = preload("res://scripts/core/city_plan.gd")
 const Pre = preload("res://scripts/core/pre.gd")
 const Guide = preload("res://scripts/core/first_steps.gd")
 const State = preload("res://scripts/core/state.gd")
-const Fonts = preload("res://scripts/ui/fonts.gd")
+const Paper = preload("res://scripts/ui/widgets/linchuan_map.gd")
+
+# 题签避开桥、巷名和屋檐。引线的另一头始终是可行走的门口。
+const LABEL_OFFSETS := {
+	"home": Vector2(-47, 17), "rice_shop": Vector2(-77, -69), "market": Vector2(-38, 46),
+	"grocery": Vector2(-3, -72), "smithy": Vector2(-55, 18), "pharmacy": Vector2(-26, 16),
+	"bookshop": Vector2(-110, -57), "pawnshop": Vector2(-55, 12),
+	"builder": Vector2(-95, -61), "temple": Vector2(46, -51),
+}
 
 const INK := Color("#3c423d")
 const JADE := Color("#275950")
@@ -48,6 +56,12 @@ func _build(travel: Callable) -> void:
 	_origin = Game.run.loc
 	custom_minimum_size = Vector2(990, 466)
 	name = "Linchuan"
+	var paper := Paper.new()
+	paper.show_behind_parent = true
+	paper.size = Paper.PAPER_SIZE
+	paper.clip_contents = true
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(paper)
 	for id: String in Plan.PLACES:
 		var pin := UI.button(_name_for(id), _select.bind(id))
 		pin.set_meta("city_pin", id)
@@ -57,8 +71,8 @@ func _build(travel: Callable) -> void:
 		pin.add_theme_stylebox_override("pressed", UI._box(Color("#dbcbac"), INK, 1, 4, 4, 5))
 		pin.add_theme_color_override("font_pressed_color", INK)
 		pin.custom_minimum_size = Vector2(98, 40)
-		var anchor := _point(Plan.door(id))
-		pin.position = (anchor + Vector2(-49, 14 if Plan.door(id).y > 5 else -54)).round()
+		var anchor := Paper.point(Plan.door(id))
+		pin.position = (anchor + Vector2(LABEL_OFFSETS[id])).round()
 		pin.tooltip_text = "你在这里" if id == _origin else Pre.route_summary(Game.run, id)
 		_buttons[id] = pin
 		add_child(pin)
@@ -109,7 +123,7 @@ func _select(id: String) -> void:
 		pin.add_theme_color_override("font_color", text)
 		pin.add_theme_color_override("font_focus_color", text)
 	UI.clear(_details)
-	_details.add_child(UI.label("第 %d 日  ·  %s时   /   %s出发" % [run.day, State.HOURS[int(run.hour) % 12], _name_for(_origin)], 16, UI.INK_SOFT))
+	_details.add_child(UI.label("第 %d 日  ·  %s时  /  从%s出发" % [run.day, State.HOURS[int(run.hour) % 12], _name_for(_origin)], 16, UI.INK_SOFT))
 	_details.add_child(UI.sep())
 	_details.add_child(UI.heading("%s  ·  %s" % [Plan.PLACES[id][3], _name_for(id)], 24, INK))
 	_details.add_child(UI.para(STALLS[id], 16))
@@ -118,7 +132,7 @@ func _select(id: String) -> void:
 	_details.add_child(UI.sep())
 	if id != _origin:
 		_details.add_child(UI.heading("%d 时辰  ·  约%s时到" % [trip.cost, trip.arrival], 21, SEAL))
-		_details.add_child(UI.label(trip.via, 17, JADE))
+		_details.add_child(UI.label("%s  ·  %s" % [trip.mileage, trip.via], 16, JADE))
 		if id != "home":
 			_details.add_child(UI.label("再回家 %d 时辰  ·  %s时到家" % [trip.back, trip.home], 16, UI.INK_SOFT))
 	_confirm.text = "回家卸货" if id == "home" else "去" + _name_for(id)
@@ -133,106 +147,33 @@ func _select(id: String) -> void:
 	queue_redraw()
 
 
-func _point(p: Vector2) -> Vector2:
-	return Vector2(350.0 + p.x * 10.8, 250.0 + p.y * 9.55)
-
-
 func _draw() -> void:
 	if _selected == "": return
-	draw_texture_rect(preload("res://assets/ui/inventory/paper.png"), Rect2(0, 0, 700, 466), false)
-	_landscape()
-	for line: Array in Plan.linework(false):
-		var a := _point(line.front())
-		var b := _point(line.back())
-		draw_line(a, b, Color("#bca77d"), 10.0, true)
-		draw_line(a, b, Color("#fdf4d5"), 7.0, true)
-	var north := _point(Vector2(0, 2)).y
-	var south := _point(Vector2(0, 8)).y
-	draw_rect(Rect2(0, north, 700, south - north), Color("#76a09b"))
-	for k in 48:
-		var at := Vector2(8 + (k * 113) % 640, north + 5 + (k * 23) % 48)
-		draw_line(at, at + Vector2(9 + k % 7 * 5, -0.6), Color("e8f0d673"), 1.1, true)
-	for i in Plan.BRIDGES.size():
-		var span := _point(Vector2(Plan.BRIDGES[i], 0)).x
-		draw_line(Vector2(span, north - 28), Vector2(span, south + 38), Color("#fdf4d5"), 7.0)
-		draw_rect(Rect2(span - 10, north - 5, 20, south - north + 10), Color("#8a795e"))
-		for k in 9:
-			draw_rect(Rect2(span - 7, north - 4 + k * 7.3, 14, 6.5), Color("#eee3c6"))
-		_write(Plan.BRIDGE_NAMES[i], Vector2(span + 20, north + 33), 16, Color("#173f41"))
-	_write("临　水", Vector2(32, north + 35), 18, Color("#173f41"))
 	_trail()
 	for id: String in _buttons:
-		var at := _point(Plan.door(id))
+		var at := Paper.point(Plan.door(id))
 		var ink := JADE if id == _origin else (SEAL if id == _selected else OCHRE)
-		draw_line(at, at + Vector2(0, 15 if at.y > south else -15), ink, 2, true)
+		var pin: Button = _buttons[id]
+		var end := at.clamp(pin.position + Vector2(8, 6), pin.position + pin.custom_minimum_size - Vector2(8, 6))
+		draw_line(at, end, Color("#fff3d6d6"), 4, true)
+		draw_line(at, end, ink, 1.8, true)
 		draw_circle(at, 7, Color("#fff5da"), true, -1, true)
 		draw_circle(at, 5 if id in [_origin, _selected] else 3, ink, true, -1, true)
-	draw_rect(Rect2(0.5, 0.5, 699, 465), OCHRE, false, 1)
 	draw_line(Vector2(716, 5), Vector2(716, 461), Color("#cdbd9d"))
-	_write("点地名看路线", Vector2(18, 456), 15, INK)
-	draw_circle(Vector2(538, 451), 4.0, JADE, true, -1, true)
-	_write("所在", Vector2(552, 456), 15, INK)
-	draw_circle(Vector2(610, 451), 4.0, SEAL, true, -1, true)
-	_write("目的地", Vector2(624, 456), 15, INK)
 
 
 func _trail() -> void:
 	var path := Plan.route(_origin, _selected)
+	var stroke := PackedVector2Array()
+	for p in path: stroke.append(Paper.point(p))
+	if stroke.size() < 2: return
+	draw_polyline(stroke, Color("#fff4d8"), 6.5, true)
+	draw_polyline(stroke, SEAL, 3.8, true)
 	for k in range(1, path.size()):
-		var a := _point(path[k - 1])
-		var b := _point(path[k])
+		var a := stroke[k - 1]
+		var b := stroke[k]
 		var dir := a.direction_to(b)
-		draw_line(a, b, SEAL, 4.0, true)
-		draw_circle(a, 2.0, SEAL, true, -1.0, true)
 		if a.distance_to(b) > 38:
 			var mid := a.lerp(b, 0.5)
 			for side in [-1, 1]:
 				draw_line(mid + dir * 5, mid - dir * 3 + dir.orthogonal() * 5 * side, SEAL, 2.5, true)
-
-
-func _landscape() -> void:
-	# 固定笔触，既不走战局随机数，也不用在每帧重绘。
-	for ridge in 3:
-		var edge := PackedVector2Array()
-		for i in 141:
-			var x := i * 5.0
-			var distance := absf(x - 350.0) / 350.0
-			var y := 2.0 + 4.0 * ridge + distance * (46.0 + 15.0 * ridge + 21.0 * sin(i * 0.23 + ridge) + 10.0 * sin(i * 0.51) + 3.0 * sin(i * 2.5 + ridge))
-			edge.append(Vector2(x, y))
-		var shape := edge.duplicate()
-		shape.append(Vector2(700, 0))
-		shape.append(Vector2.ZERO)
-		draw_colored_polygon(shape, Color("#81998638"))
-		draw_polyline(edge, Color("#65867944"), 1.0, true)
-	for grove: Vector2 in [Vector2(59, 104), Vector2(245, 160), Vector2(442, 168), Vector2(560, 102), Vector2(292, 347), Vector2(445, 348)]:
-		for j in 3:
-			var p := grove + Vector2(j * 13 - 16, (j % 2) * 6)
-			draw_line(p, p - Vector2(1, 16), Color("#77654b"), 1.3)
-			for k in 4:
-				var top := p - Vector2(0, 7 + k * 4 + j)
-				var d := Vector2(10 - k, 1)
-				draw_colored_polygon(PackedVector2Array([top - d, top + Vector2(0, -11), top + d]), Color("#456e5d9e"))
-	for at: Vector2 in [Vector2(114, 120), Vector2(292, 179), Vector2(593, 184), Vector2(627, 161), Vector2(671, 193)]:
-		_rooftops(at)
-	_write("观 前 街", Vector2(396, 86), 17, Color("#735d3c"))
-	_write("河  街", Vector2(164, 226), 16, Color("#735d3c"))
-	_write("北", Vector2(654, 44), 18, INK)
-	draw_colored_polygon(PackedVector2Array([Vector2(663, 53), Vector2(658, 73), Vector2(663, 68), Vector2(668, 73)]), INK)
-
-
-func _rooftops(at: Vector2) -> void:
-	for k in 2:
-		var base := at + Vector2(12 * k - 7, k * 8)
-		draw_rect(Rect2(base - Vector2(12, 6), Vector2(24, 12)), Color("#fff7df"))
-		draw_rect(Rect2(base - Vector2(12, 6), Vector2(24, 12)), Color("#ab9876"), false, 1)
-		draw_rect(Rect2(base + Vector2(-7, -1), Vector2(5, 7)), Color("#8b7660"))
-		draw_rect(Rect2(base + Vector2(4, -2), Vector2(4, 4)), Color("#8a7055"))
-		var eave := PackedVector2Array()
-		for pt: Vector2 in [Vector2(-16,-7), Vector2(-12,-8), Vector2(-7,-14), Vector2(9,-14), Vector2(13,-8), Vector2(17,-7), Vector2(14,-5), Vector2(-12,-5)]:
-			eave.append(base + pt)
-		draw_colored_polygon(eave, Color("#586458"))
-		draw_line(base + Vector2(-9,-15), base + Vector2(11,-15), Color("#434d45"), 1, true)
-
-
-func _write(caption: String, baseline: Vector2, pt: int, color: Color) -> void:
-	draw_string(Fonts.book(), baseline, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, pt, color)
