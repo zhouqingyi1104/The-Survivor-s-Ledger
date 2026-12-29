@@ -24,7 +24,34 @@ func obstacle_top(world: Node3D, station: Dictionary) -> float:
 	return hit.position.y if not hit.is_empty() else -1.0
 
 
+func _roof_sampling() -> void:
+	const House = preload("res://scripts/world/home_house.gd")
+	for variant in 2:
+		var tile := House._clay_tile(0.31, 0.32, variant)
+		var arrays := tile.surface_get_arrays(0)
+		var full: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		check(full.size() == 198, "近处保留全部槽瓦、盖瓦和瓦口")
+		if full.size() != 198: return
+		var levels := House._tile_lods(full)
+		check(levels.size() == 2 and levels[0.010].size() == 126 and levels[0.021].size() == 72, "两级瓦片简化数量")
+		for indices: PackedInt32Array in levels.values():
+			var valid := true
+			for i in range(0, indices.size(), 3):
+				var a := vertices[indices[i]]
+				var b := vertices[indices[i + 1]]
+				var c := vertices[indices[i + 2]]
+				var n := (c - a).cross(b - a)
+				if n.dot(arrays[Mesh.ARRAY_NORMAL][indices[i]]) <= 0.0: valid = false
+			check(valid, "瓦面和瓦口方向正确，没有塌缩三角形")
+			for band in [0, 5]:
+				var last := 4 if band == 0 else 10
+				for face in [0, 6, 12]:
+					check(full[18 * band + face] in indices and full[18 * last + face + 2] in indices, "瓦片左右边不能开缝")
+
+
 func _ready() -> void:
+	_roof_sampling()
 	Game.no_save = true
 	Game.speed = 0
 	StoryDirector.set_process(false)

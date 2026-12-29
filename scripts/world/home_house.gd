@@ -625,7 +625,37 @@ static func _clay_tile(width: float, depth: float, variant := 0) -> ArrayMesh:
 	_clay_strip(surface, cap, width, depth, true, TILE_CROPS[2 * variant + 1])
 	surface.generate_tangents()
 	surface.index()
-	return surface.commit()
+	var arrays := surface.commit_to_arrays()
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], _tile_lods(arrays[Mesh.ARRAY_INDEX]))
+	mesh.resource_name = "CourtyardRoofTile"
+	return mesh
+
+
+## 板瓦五段、盖瓦六段。中远景只疏掉横截面内的采样点。
+## 两端收口、檐口厚度、阴影线、纹理坐标和烧色仍共用近景顶点。交给视口按像素误差选择。
+static func _tile_lods(indices: PackedInt32Array) -> Dictionary:
+	return {
+		0.010: _tile_bands(indices, [0, 2, 3, 5, 7, 8, 9, 11]),
+		0.021: _tile_bands(indices, [0, 2, 5, 8, 11]),
+	}
+
+
+static func _tile_bands(indices: PackedInt32Array, stops: Array) -> PackedInt32Array:
+	var reduced := PackedInt32Array()
+	# _clay_strip 每段依次生成两条瓦面和一道断面，每面 6 个索引。
+	# 第 5 段末即板瓦右缘，第 6 段始为盖瓦左缘。两级均在这里断开。
+	for k in range(1, stops.size()):
+		var left := int(stops[k - 1]) * 18
+		var right := (int(stops[k]) - 1) * 18
+		for face in [0, 6, 12]:
+			reduced.append(indices[left + face])
+			reduced.append(indices[right + face + 1])
+			reduced.append(indices[right + face + 2])
+			reduced.append(indices[left + face + 3])
+			reduced.append(indices[right + face + 4])
+			reduced.append(indices[left + face + 5])
+	return reduced
 
 
 static func _clay_strip(surface: SurfaceTool, profile: PackedVector2Array, width: float, depth: float, cover: bool, crop: Vector2) -> void:
