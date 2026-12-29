@@ -206,8 +206,24 @@ func quit_game() -> void:
 		if not is_inside_tree(): return
 		# 切景的同一帧就请求退出时，第一张画面可能刚刚才画完。
 		until = maxi(until,_cold_draw_until)
-	if _world_started_frame>=0: RenderingServer.force_sync()
+	if _world_started_frame>=0:
+		RenderingServer.force_sync()
+		if OS.has_feature("windows"):
+			await _wait_pipeline_queue(tree)
 	tree.quit()
+
+
+## Godot 4.7.2 在仍有低优先级任务排队时退出可能卡住（godotengine/godot#126038）。
+## 标记与管线编译同队，等它开工即可让引擎正常收回仍在跑的任务。等待时保持窗口响应。
+func _wait_pipeline_queue(tree: SceneTree) -> void:
+	var marker := WorkerThreadPool.add_task(_queue_tail, false, "World exit")
+	while not WorkerThreadPool.is_task_completed(marker):
+		await tree.process_frame
+	WorkerThreadPool.wait_for_task_completion(marker)
+
+
+static func _queue_tail() -> void:
+	pass
 
 
 func _release_ms(now: int, frame: int) -> int:

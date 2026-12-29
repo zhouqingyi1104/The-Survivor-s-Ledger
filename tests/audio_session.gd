@@ -12,6 +12,10 @@ func verify(ok: bool, what: String) -> void:
 		push_error(what)
 
 
+static func _short_job() -> void:
+	OS.delay_msec(7)
+
+
 func _ready() -> void:
 	Game.no_save = true
 	Game.meta = preload("res://scripts/core/state.gd").new_meta()
@@ -80,6 +84,18 @@ func _ready() -> void:
 	main._cold_draw_until = -1
 	main._world_started_frame = -1
 	main._world_started_ms = -1
+	# 在标题上模拟积压，核对等待的是队列末尾的普通任务。仍在运行的任务最多为线程数。
+	var workers := maxi(OS.get_processor_count(), 1)
+	var jobs: Array[int] = []
+	for i in range(workers * 2 + 1):
+		jobs.append(WorkerThreadPool.add_task(_short_job, false))
+	await main._wait_pipeline_queue(get_tree())
+	var done := 0
+	for job: int in jobs:
+		if WorkerThreadPool.is_task_completed(job): done += 1
+	for job: int in jobs:
+		WorkerThreadPool.wait_for_task_completion(job)
+	verify(done >= jobs.size() - workers,"退出标记要等排在前面的任务开工")
 	_requested_ms = Time.get_ticks_msec()
 	main.quit_game()
 	main.quit_game()
