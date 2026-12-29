@@ -14,6 +14,7 @@ func _ready() -> void:
 	InputCfg.boot()
 	var video := VideoCfg.read()
 	VideoCfg.apply(video)
+	VideoCfg.apply_quality(get_viewport(), int(video.quality))
 	set_reading_scale(int(video.reading_scale))
 
 

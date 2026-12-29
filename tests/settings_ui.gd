@@ -97,6 +97,7 @@ func _ready() -> void:
 	check(not FileAccess.file_exists("user://input.cfg"), "恢复默认后 cfg 还在")
 
 	# ---------- 画面 ----------
+	await check_quality()
 	await check_reading_lens()
 	# 垂直同步：默认是开（VideoCfg.defaults），所以断言写成"翻转前后对比"，
 	# 不预设初始值——免得把默认值猜反了还以为是按钮没反应
@@ -292,6 +293,21 @@ func text_button(prefix: String) -> Button:
 ## 画面三项的按钮（按前缀找：分辨率 / 全屏 / 垂直同步）
 func video_button(prefix: String) -> Button:
 	return text_button(prefix)
+
+
+func check_quality() -> void:
+	var window_size := DisplayServer.window_get_size()
+	var backdrop := get_tree().get_first_node_in_group(&"quality_views") as SubViewport
+	if not check(backdrop != null, "标题远景没有同步画质"): return
+	check(video_button("均衡").button_pressed, "初次启动未选中均衡")
+	for q in [VideoCfg.ECONOMY, VideoCfg.FINE, VideoCfg.BALANCED]:
+		var button := video_button(VideoCfg.QUALITY_NAMES[q])
+		await click(button)
+		check(button.button_pressed and VideoCfg.read().quality == q, "画质选择与保存不一致")
+		check(button.button_group.get_pressed_button() == button, "只可选一档画质")
+		var expected: int = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+		check(get_viewport().msaa_3d == expected and backdrop.msaa_3d == expected, "场景和标题远景同时切换")
+		check(DisplayServer.window_get_size() == window_size and VideoCfg.read().reading_scale == 100, "切画质改变了窗口或阅读设置")
 
 
 func check_reading_lens() -> void:

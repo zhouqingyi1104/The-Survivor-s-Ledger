@@ -98,11 +98,13 @@ func _initialize() -> void:
 	check(loaded.size() == 1 and loaded["interact"] == [90], "脏 cfg 没被过滤干净：%s" % str(loaded))
 
 	# 10. 画面选项往返 + apply 不炸（headless 的 DisplayServer 是哑实现）
-	var opts := {"fullscreen": true, "resolution": 2, "vsync": false, "reading_scale": 200}
+	var opts := {"fullscreen": true, "resolution": 2, "vsync": false, "reading_scale": 200, "quality": VideoCfg.FINE}
 	VideoCfg.save(opts)
 	var back := VideoCfg.read()
 	check(back == opts, "画面选项往返不一致：%s" % str(back))
 	VideoCfg.apply(back)
+	VideoCfg.apply_quality(root, back.quality)
+	check(root.msaa_3d == Viewport.MSAA_4X and root.scaling_3d_scale == 1.0, "精细应保持原尺寸与四倍采样")
 	check(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		or DisplayServer.get_name() == "headless", "全屏没套上（且不是 headless）")
 	# 脏值：类型不对回默认、越界夹紧
@@ -115,6 +117,19 @@ func _initialize() -> void:
 	var dirty := VideoCfg.read()
 	check(dirty["fullscreen"] == false and dirty["resolution"] == 2 and dirty["vsync"] == true and dirty.reading_scale == 100,
 		"画面脏值没处理好：%s" % str(dirty))
+	check(dirty.quality == VideoCfg.BALANCED, "旧配置缺少画质时默认使用均衡")
+	for broken in ["高", -1, 8, true]:
+		cfg.set_value("video", "quality", broken)
+		cfg.save(VideoCfg.cfg_path)
+		check(VideoCfg.read().quality == VideoCfg.BALANCED, "画质脏值回到均衡")
+	VideoCfg.apply_quality(root, VideoCfg.ECONOMY)
+	for renderer in [&"forward_plus", &"mobile"]:
+		check(VideoCfg.economy_aa(renderer) == Viewport.SCREEN_SPACE_AA_FXAA, "流畅档使用 FXAA")
+	check(VideoCfg.economy_aa(&"gl_compatibility") == Viewport.SCREEN_SPACE_AA_DISABLED, "兼容模式不可请求 FXAA")
+	var expected := VideoCfg.economy_aa(RenderingServer.get_current_rendering_method())
+	check(root.msaa_3d == Viewport.MSAA_DISABLED and root.screen_space_aa == expected and is_equal_approx(root.scaling_3d_scale, 0.8), "流畅档使用八成 3D 分辨率")
+	VideoCfg.apply_quality(root, -1)
+	check(root.msaa_3d == Viewport.MSAA_2X and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and root.scaling_3d_scale == 1.0, "未知档恢复均衡与原尺寸")
 	VideoCfg.apply(VideoCfg.defaults())
 
 	# 收尾：删临时 cfg，InputMap 恢复默认再退出

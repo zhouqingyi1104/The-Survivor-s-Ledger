@@ -1,5 +1,6 @@
 extends "res://tests/site_journey_ui.gd"
 ## 井院同机位跨日。地表按日历变换，重放同一刻不会让光照叠加，也不能把春天带回旧档。
+const VideoCfg = preload("res://scripts/core/video_cfg.gd")
 const Calendar = preload("res://scripts/world/season.gd")
 const City = preload("res://scripts/world/city_world.gd")
 const Cases = preload("res://tests/chapter_book.gd")
@@ -88,6 +89,10 @@ func _market() -> void:
 	var city := City.new()
 	add_child(city)
 	city.setup_walker("scholar")
+	VideoCfg.apply_quality(get_viewport(), VideoCfg.ECONOMY)
+	check(not city.sky.env.ssao_enabled and not city.sky.env.glow_enabled and city.sky.sun.directional_shadow_max_distance < 50.0, "流畅档收近阴影并关闭屏幕特效")
+	VideoCfg.apply_quality(get_viewport(), VideoCfg.BALANCED)
+	check(city.sky.env.ssao_enabled and city.sky.env.glow_enabled and city.sky.sun.directional_shadow_max_distance == 60.0, "切回均衡即时还原现场光照")
 	var landings := city.find_children("Landing", "MeshInstance3D", true, false)
 	check(landings.size() == 4, "河街有四处埠头")
 	for dock: MeshInstance3D in landings:

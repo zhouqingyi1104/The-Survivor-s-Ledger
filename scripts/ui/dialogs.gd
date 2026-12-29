@@ -1256,6 +1256,17 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 	var video := VideoCfg.read()
 	# 按钮装在行里、回调 bind 整行：GDScript 的 lambda 不能引用正在初始化的变量，
 	# 循环变量也不能直接捕获（十八行按键会全变成最后一行），一律 bind 快照 + 从行里取按钮
+	var quality_row := UI.hbox(8)
+	quality_row.add_child(UI.label("画质", 17, UI.INK))
+	var choices := ButtonGroup.new()
+	for i in VideoCfg.QUALITY_NAMES.size():
+		var button := UI.button(VideoCfg.QUALITY_NAMES[i], _choose_quality.bind(video, i))
+		UI.choice(button)
+		button.button_group = choices
+		button.button_pressed = video.quality == i
+		quality_row.add_child(UI.expand(button))
+	content.add_child(quality_row)
+	content.add_child(UI.para("转动视角时卡顿，可选「流畅」。画质只影响场景，文字照常清晰。", 15, UI.INK_SOFT))
 	var fs_row := UI.hbox(8)
 	fs_row.add_child(UI.button("全屏：" + ("开" if bool(video.fullscreen) else "关"),
 		_toggle_video.bind("fullscreen", video, fs_row)))
@@ -1322,6 +1333,13 @@ func _settings(body: VBoxContainer, in_game: bool) -> void:
 		var feedback := UI.button("导出试玩报告", playtest_feedback)
 		feedback.set_meta("feedback_entry", true)
 		body.add_child(feedback)
+
+
+func _choose_quality(video: Dictionary, index: int) -> void:
+	if video.quality == index: return
+	video.quality = index
+	VideoCfg.save(video)
+	VideoCfg.apply_quality(get_viewport(), index)
 
 
 func _res_text(index: int) -> String:

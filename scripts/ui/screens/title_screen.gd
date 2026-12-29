@@ -2,6 +2,7 @@ extends "res://scripts/ui/screens/screen_base.gd"
 ## 标题：雪夜远景上叠一页线装书封，题签和菜单沿书脊排列。
 ## 3D 远景跑在一个 SubViewport 里，界面照旧用代码搭，叠在上面。
 
+const VideoCfg = preload("res://scripts/core/video_cfg.gd")
 const Vignette = preload("res://scripts/world/title_vignette.gd")
 const Bookmark = preload("res://scripts/core/bookmark.gd")
 const Slip = preload("res://scripts/ui/widgets/bookmark.gd")
@@ -20,7 +21,8 @@ func build() -> void:
 	var vp := SubViewport.new()
 	vp.size = Vector2i(1600, 900)
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.msaa_3d = Viewport.MSAA_2X
+	vp.add_to_group(&"quality_views")
+	VideoCfg.apply_to_view(vp)
 	add_child(vp)
 	_vig = Vignette.new()
 	vp.add_child(_vig)
