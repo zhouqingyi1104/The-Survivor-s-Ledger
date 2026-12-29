@@ -67,6 +67,10 @@ func start_turn_stop(hz: int, role: String) -> Vector3:
 	await ticks(hz - 2)
 	var straight := horizontal_velocity(player)
 	check(absf(straight.y + Player.SPEED) < 0.05 and absf(straight.x) < 0.05, "%d Hz 匀速直行速度有误" % hz)
+	var last_stride := Vector3(0.0, 0.0, -Player.SPEED / float(hz))
+	for alpha in [0.0, 0.25, 0.50, 0.75, 1.0]:
+		var sample := player._display_offset(alpha)
+		check(sample.distance_to(last_stride * (alpha - 1.0)) < 0.001, "%d Hz 实际足迹之间没有连续取样" % hz)
 	var before_turn: Vector3 = player.position
 	Input.action_release("move_up")
 	Input.action_press("move_right")
@@ -79,6 +83,13 @@ func start_turn_stop(hz: int, role: String) -> Vector3:
 	check(horizontal_velocity(player).distance_to(Vector2.RIGHT * Player.SPEED) < 0.06, "%d Hz 转身后走偏" % hz)
 	check(player.figure.global_basis.z.normalized().dot(Vector3.RIGHT) > 0.97, "%d Hz 匀速时人物朝向没有跟上方向" % hz)
 	var release_x: float = player.position.x
+	var here := player.position
+	player.position += Vector3(0.0, 4.0, 0.0)
+	check(player._display_offset(0.5) == Vector3.ZERO, "%d Hz 换层后还在追上一步" % hz)
+	player.position = here
+	player.figure.lying = true
+	check(player._display_offset(0.25) == Vector3.ZERO, "%d Hz 上榻后走位残留" % hz)
+	player.figure.lying = false
 	Input.action_release("move_right")
 	await ticks(1)
 	var braking := horizontal_velocity(player).length()
@@ -86,6 +97,7 @@ func start_turn_stop(hz: int, role: String) -> Vector3:
 	await ticks(hz / 2)
 	check(horizontal_velocity(player).length() < 0.01 and not player.figure.moving, "%d Hz 松键后未站稳" % hz)
 	var end: Vector3 = player.position
+	check(player._display_offset(0.0) == Vector3.ZERO, "%d Hz 停步后仍拉动镜头" % hz)
 	var stop_distance := end.x - release_x
 	check(stop_distance > 0.04 and stop_distance < 0.55, "%d Hz 松键后滑行异常：%.3f 米" % [hz, stop_distance])
 	print("主角 %d Hz　首步 %.2f 米/秒　松键后 %.3f 米" % [hz, first, stop_distance])

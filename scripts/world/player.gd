@@ -27,6 +27,8 @@ var _stuck_time := 0.0
 var _interaction_facing := Vector3.ZERO
 var _approach_focus := Vector3.INF
 var _settling := false
+var _step := Vector3.ZERO
+var _landed := Vector3.INF
 
 
 func setup(kind: String) -> void:
@@ -67,6 +69,10 @@ func follow_path(path: PackedVector3Array, focus := Vector3.INF) -> void:
 
 
 func stop() -> void:
+	_step = Vector3.ZERO
+	if figure != null and not figure.lying:
+		figure.position.x = 0.0
+		figure.position.z = 0.0
 	_auto = false
 	_settling = false
 	_approach_focus = Vector3.INF
@@ -153,7 +159,11 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 20.0 * delta
 	else:
 		velocity.y = 0.0
+	var before := position
 	move_and_slide()
+	_landed = position
+	_step = _landed - before
+	_step.y = 0.0
 	var real := get_real_velocity()
 	var travel := Vector3(real.x, 0.0, real.z)
 	if _auto and enabled and dir.length() > 0.1:
@@ -175,6 +185,26 @@ func _physics_process(delta: float) -> void:
 		figure.face_running(heading, delta)
 	elif not _interaction_facing.is_zero_approx():
 		figure.face_travel(_interaction_facing, delta)
+
+
+## 物理帧定碰撞、寻路、交互。高刷新率下，模型和镜头共用这一步已经走过的路，
+## 不外推到墙内。换层、读档移位和上榻时丢弃旧步，脚底高度仍由实际地板提供。
+func _display_offset(fraction: float) -> Vector3:
+	if _step == Vector3.ZERO or position != _landed or not enabled or not figure.moving or figure.lying:
+		return Vector3.ZERO
+	if is_physics_interpolated_and_enabled(): return Vector3.ZERO
+	return _step * (clampf(fraction, 0.0, 1.0) - 1.0)
+
+
+func tracking_position() -> Vector3:
+	return to_global(_display_offset(Engine.get_physics_interpolation_fraction()))
+
+
+func _process(_delta: float) -> void:
+	if figure == null or figure.lying: return
+	var offset := _display_offset(Engine.get_physics_interpolation_fraction())
+	if figure.position.x != offset.x or figure.position.z != offset.z:
+		figure.position = Vector3(offset.x, figure.position.y, offset.z)
 
 
 func _flat_dist(p: Vector3) -> float:

@@ -4,6 +4,8 @@ extends Node3D
 
 signal orbit_started
 
+const Player = preload("res://scripts/world/player.gd")
+
 var target: Node3D
 var yaw := 0.0
 var pitch := -54.0
@@ -38,7 +40,8 @@ func _process(delta: float) -> void:
 		look = _ov_look
 	else:
 		if target != null:
-			_focus = _focus.lerp(target.global_position + Vector3(0, 1.0, 0), 1.0 - exp(-6.0 * delta))
+			var point: Vector3 = target.tracking_position() if target is Player else target.global_position
+			_focus = _focus.lerp(point + Vector3(0, 1.0, 0), 1.0 - exp(-6.0 * delta))
 		var offset := Vector3(0, 0, dist).rotated(Vector3.RIGHT, deg_to_rad(pitch)).rotated(Vector3.UP, yaw)
 		cam_pos = _focus + offset
 		look = _focus
