@@ -4,10 +4,11 @@ UA = {"User-Agent": "JieYuLu-prototype/0.4 (asset fetch for a Godot game)"}
 OUT = sys.argv[1]
 MODELS = ["chinese_cabinet", "chinese_sofa", "chinese_tea_table", "chinese_screen_panels", "chinese_stool",
           "chinese_armchair", "chinese_console_table", "chinese_commode", "chinese_chandelier",
-          "ceramic_vase_01", "ceramic_vase_02", "ceramic_vase_03", "ceramic_pot", "folding_wooden_stool", "dead_tree_trunk"]
+          "ceramic_vase_01", "ceramic_vase_02", "ceramic_vase_03", "ceramic_pot", "folding_wooden_stool", "dead_tree_trunk",
+          "wicker_basket_01", "modular_wooden_pier", "shrub_02"]
 TEXTURES = ["grey_roof_tiles", "roof_09", "white_stucco", "beige_wall_001", "cobblestone_floor_08",
             "square_cobblestone", "snow_02", "brown_planks_09", "rock_face_03", "brown_mud_dry",
-            "rock_01", "brick_wall_09"]
+            "rock_01", "brick_wall_09", "old_wood_floor", "cobblestone_floor_001", "stone_floor", "bark_brown_01"]
 
 def get_json(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:

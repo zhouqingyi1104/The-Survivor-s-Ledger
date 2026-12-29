@@ -8,7 +8,7 @@ const LIMEWASH = preload("res://scripts/world/home_limewash.gdshader")
 const RUSH_WEAVE = preload("res://scripts/world/home_rush_weave.gdshader")
 const WINDOW_PAPER = preload("res://scripts/world/window_paper.gdshader")
 
-const PLANKS := [Color("#d2ad87"), Color("#cba681"), Color("#d9b58f"), Color("#d0ad85")]
+const PLANKS := [Color("#f3dec9"), Color("#ead1b7"), Color("#fce7d1"), Color("#f4d9c1")]
 const PAVERS := [Color("#acaeab"), Color("#a4a8a6"), Color("#bbbab1")]
 ## brown_planks_09 中七条实木的中心线。只取各条板芯，接缝由模型的实际边缘决定。
 const BOARD_CENTERS := [0.135, 0.272, 0.411, 0.558, 0.716, 0.853, 0.988]
@@ -19,7 +19,7 @@ const PAPER := Color("#e6dac4")
 # 取原扫描中四块避开苔斑和旧接缝的瓦身，每两块分给板瓦与盖瓦。
 const TILE_CROPS := [Vector2(0.296, 0.120), Vector2(0.242, 0.895),
 		Vector2(0.274, 0.082), Vector2(0.596, 0.374)]
-const TILE_DYES := [Color("#b8bcbd"), Color("#cbccc7"), Color("#aab1b1"), Color("#c6bdb0")]
+const TILE_DYES := [Color("#9bbbcd"), Color("#abc6d2"), Color("#8aaaba"), Color("#b7c6cb")]
 static var _finishes := {}
 
 
@@ -143,6 +143,7 @@ static func build_platform(room: Node3D, plan: PackedVector2Array, kitchen: bool
 	var palette := PAVERS if kitchen else PLANKS
 	var row_depth := 0.56 if kitchen else 0.30
 	var board_width := 0.96 if kitchen else 2.32
+	var inset := 0.008 if kitchen else 0.0035
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in ceili(bounds.size.y / row_depth):
@@ -151,9 +152,8 @@ static func build_platform(room: Node3D, plan: PackedVector2Array, kitchen: bool
 		var col := 0
 		while x < bounds.end.x:
 			var variation := posmod(row * 41 + col * 13 + row * col, 73)
-			var band: float = BOARD_CENTERS[variation % BOARD_CENTERS.size()]
-			var tile := PackedVector2Array([Vector2(x + 0.009, z + 0.009), Vector2(x + board_width - 0.009, z + 0.009),
-				Vector2(x + board_width - 0.009, z + row_depth - 0.009), Vector2(x + 0.009, z + row_depth - 0.009)])
+			var tile := PackedVector2Array([Vector2(x + inset, z + inset), Vector2(x + board_width - inset, z + inset),
+				Vector2(x + board_width - inset, z + row_depth - inset), Vector2(x + inset, z + row_depth - inset)])
 			for clipped in Geometry2D.intersect_polygons(plan, tile):
 				for index in Geometry2D.triangulate_polygon(clipped):
 					var p: Vector2 = clipped[index]
@@ -162,7 +162,9 @@ static func build_platform(room: Node3D, plan: PackedVector2Array, kitchen: bool
 					# 灶间取同一块石料的内部，避开扫描图里的灰缝。
 					var uv := Vector2(0.213 + 0.095 * along, 0.438 + 0.056 * across)
 					if not kitchen:
-						uv = Vector2(float(variation) * 0.173 + along * 0.84, band + (across - 0.5) * 0.084)
+						# 旧地板扫描横向有 29 道板芯，长缝、端缝与模型的边缘对齐。
+						uv = Vector2(variation * 0.173 + along * 0.42, (variation % 29 + 0.5 + (across - 0.5) * 0.88) / 29.0)
+						surface.set_uv2(Vector2(along, across))
 					var contact := 0.84 + 0.16 * smoothstep(0.0, 0.7, p.y - bounds.position.y)
 					surface.set_color((palette[variation % palette.size()] as Color).darkened(1.0 - contact))
 					surface.set_uv(uv)
@@ -173,10 +175,21 @@ static func build_platform(room: Node3D, plan: PackedVector2Array, kitchen: bool
 	var boards := MeshInstance3D.new()
 	surface.generate_tangents()
 	boards.mesh = surface.commit()
-	boards.material_override = floor_finish if floor_finish != null else _mapped("cobblestone_floor_08" if kitchen else "brown_planks_09")
+	boards.material_override = floor_finish if floor_finish != null else (_mapped("cobblestone_floor_08") if kitchen else oiled_boards())
 	room.add_child(boards)
 	for i in range(2, plan.size() - 1):
 		_rail(room, plan[i], plan[i + 1], 0.11, 0.085, 0.12, TRIM)
+
+
+static func oiled_boards() -> ShaderMaterial:
+	if not _finishes.has("floor"):
+		var finish := ShaderMaterial.new()
+		finish.shader = preload("res://scripts/world/worn_floor.gdshader")
+		finish.set_shader_parameter("wood_color", preload("res://assets/third_party/polyhaven/textures/old_wood_floor/old_wood_floor_diff.jpg"))
+		finish.set_shader_parameter("wood_normal", preload("res://assets/third_party/polyhaven/textures/old_wood_floor/old_wood_floor_nor.jpg"))
+		finish.set_shader_parameter("wood_arm", preload("res://assets/third_party/polyhaven/textures/old_wood_floor/old_wood_floor_arm.jpg"))
+		_finishes["floor"] = finish
+	return _finishes["floor"]
 
 
 ## 木板、门框与灰瓦有各自的裁片 UV；共用已有的扫描色图、切线法线与粗糙度。
@@ -286,6 +299,7 @@ static func plaster() -> Material:
 		var lime := ShaderMaterial.new()
 		lime.shader = LIMEWASH
 		lime.set_shader_parameter("lime", PLASTER)
+		lime.set_shader_parameter("plaster_color", preload("res://assets/third_party/polyhaven/textures/white_stucco/white_stucco_diff.jpg"))
 		lime.set_shader_parameter("plaster_normal", preload("res://assets/third_party/polyhaven/textures/white_stucco/white_stucco_nor.jpg"))
 		lime.set_shader_parameter("plaster_arm", preload("res://assets/third_party/polyhaven/textures/white_stucco/white_stucco_arm.jpg"))
 		_finishes["lime"] = lime

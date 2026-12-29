@@ -6,6 +6,8 @@ uniform sampler2D snow_arm : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D earth_color : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 season = vec3(0.0);
 uniform bool market = false;
+uniform vec3 street_z;
+uniform vec3 alley_x;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float patch_metres = 5.5;
 varying vec2 ground_m;
@@ -66,7 +68,7 @@ void fragment() {
 	}
 	ALBEDO = tint.rgb * snow;
 	float damp = 0.0;
-	if (season.x > 0.0) {
+	if (market || season.x > 0.0) {
 		// 融水先走低地。用两种尺度的原有土纹打散雪线，避免整片同时变色。
 		vec2 cross_grain = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * ground_m;
 		vec3 earth = mix(texture(earth_color, ground_m / 3.2).rgb, texture(earth_color, cross_grain / 4.7).rgb, 0.43);
@@ -76,8 +78,15 @@ void fragment() {
 		float buds = smoothstep(0.31, 0.76, low * 0.78 + 0.27 * season.y) * season.y;
 		// 沿铺面的货道、青云观阶前和桥头的往来会踏去新草。
 		if (market) {
-			float track = min(abs(ground_m.x) * 0.76, abs(ground_m.y - 3.9) * 0.72);
-			buds *= smoothstep(0.72, 2.13, track + (grains - 0.5) * 1.25);
+			vec3 dx_lane = abs(ground_m.x - alley_x);
+			vec3 dz_lane = abs(-ground_m.y - street_z);
+			float walk = min(min(dx_lane.x, dx_lane.y), dx_lane.z);
+			float cross_road = min(min(dz_lane.x, dz_lane.y), dz_lane.z);
+			float track = min(cross_road, walk) + (grains - 0.53) * 1.44 + (earth.r - 0.16) * 0.67;
+			float press = (1.0 - smoothstep(1.46, 2.85, track)) * (1.0 - smoothstep(22.0, 31.0, max(abs(ground_m.x), abs(ground_m.y))));
+			float wear = smoothstep(0.25, 0.83, (1.0 - grains) * 0.66 + press * 0.47 + 0.22 * earth.g);
+			buds *= 1.0 - 0.84 * press;
+			bare = max(bare, wear * 0.64);
 		}
 		vec3 field = mix(earth * vec3(1.18, 1.11, 1.01), vec3(0.155, 0.244, 0.078) * (0.50 + 2.03 * earth.g), buds);
 		damp = bare * season.z * (0.35 + 0.65 * low);

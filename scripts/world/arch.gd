@@ -99,13 +99,21 @@ static func ma_tou(parent: Node3D, x: float, z: float, d: float, eave_h: float, 
 static func hall(parent: Node3D, pos: Vector3, rot_y: float, w: float, d: float, h: float, walls: Array, gables := true) -> Dictionary:
 	var n := K.node(parent, pos, Vector3(0, rot_y, 0))
 	K.box(n, Vector3(w + 0.6, 0.1, d + 0.6), K.STONE_DARK, Vector3(0, 0.05, 0))
-	K.box(n, Vector3(w - 0.2, 0.02, d - 0.2), Assets.pbr("brown_planks_09", 2.3, Color("#aa8b70")), Vector3(0, 0.11, 0))
+	var x_edge := w * 0.5 - 0.10
+	var z_edge := d * 0.5 - 0.10
+	HomeHouse.build_platform(n, PackedVector2Array([Vector2(-x_edge, z_edge), Vector2(x_edge, z_edge),
+		Vector2(x_edge, -z_edge), Vector2(-x_edge, -z_edge)]), false)
+	var footing := Assets.pbr("rock_face_03", 2.8, Color("#a5acaa"))
 	if "back" in walls:
 		K.solid(n, Vector3(w, h, 0.3), HomeHouse.plaster(), Vector3(0, h / 2.0, -d / 2.0))
-		K.box(n, Vector3(w, 0.5, 0.32), K.WALL_SHADE, Vector3(0, 0.25, -d / 2.0))
+		K.box(n, Vector3(w, 0.5, 0.35), footing, Vector3(0, 0.25, -d / 2.0))
 	for side in [["left", -1], ["right", 1]]:
 		if side[0] in walls:
 			K.solid(n, Vector3(0.3, h, d), HomeHouse.plaster(), Vector3(side[1] * w / 2.0, h / 2.0, 0))
+			for k in ceili(d / 0.95):
+				var length := d / ceili(d / 0.95)
+				K.box(n, Vector3(0.36, 0.42, length - 0.012), footing, Vector3(side[1] * w * 0.5, 0.21, -d * 0.5 + length * (k + 0.5)))
+			K.box(n, Vector3(0.385, 0.075, d + 0.04), K.STONE_DARK, Vector3(side[1] * w * 0.5, 0.445, 0))
 	# 前檐柱 + 额枋 + 挂落
 	var bays := maxi(2, int(round(w / 3.0)))
 	for k in bays + 1:

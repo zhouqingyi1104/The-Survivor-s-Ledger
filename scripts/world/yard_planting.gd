@@ -62,16 +62,22 @@ static func plum_tree(parent: Node3D, pos: Vector3, collide := true) -> Node3D:
 static func _plum_mesh() -> ArrayMesh:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stem := SurfaceTool.new()
+	stem.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bark := Color("#4d3d35")
 	var wood := Color("#725349")
 	var crotch := Vector3(-0.14, 1.20, 0.06)
 	var knee := Vector3(0.09, 0.52, -0.03)
-	_twig(s, Vector3.ZERO, knee, 0.18, 0.137, bark, 11)
-	_twig(s, knee, crotch, 0.145, 0.111, bark, 10)
+	_twig(stem, Vector3.ZERO, knee, 0.18, 0.137, bark, 11)
+	_twig(stem, knee, crotch, 0.145, 0.111, bark, 10)
+	for i in 5:
+		var a := TAU * float(i) / 5.0
+		var reach := Vector3(cos(a), 0.0, sin(a)) * (0.28 + (i % 3) * 0.066)
+		_twig(stem, Vector3(0, 0.17, 0), reach + Vector3.DOWN * 0.041, 0.126, 0.048, bark)
 	var leader := crotch + Vector3(0.23, 0.48, -0.09)
 	var apex := leader + Vector3(-0.17, 0.40, -0.12)
-	_twig(s, crotch, leader, 0.110, 0.082, bark, 9)
-	_twig(s, leader, apex, 0.083, 0.058, bark, 8)
+	_twig(stem, crotch, leader, 0.110, 0.082, bark, 9)
+	_twig(stem, leader, apex, 0.083, 0.058, bark, 8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4921
 	for i in 5:
@@ -82,8 +88,8 @@ static func _plum_mesh() -> ArrayMesh:
 		var junction := crotch.lerp(leader, i * 0.40) if i < 3 else leader.lerp(apex, (i - 2) * 0.50)
 		var limb := junction + side * reach * 0.47 + Vector3.UP * (0.33 + 0.06 * i)
 		var elbow := limb + side * reach * 0.58 + cross_side * rng.randf_range(-0.16, 0.16) + Vector3.UP * 0.31
-		_twig(s, junction, limb, 0.083 - 0.006 * i, 0.056, bark, 8)
-		_twig(s, limb, elbow, 0.059, 0.037, bark, 7)
+		_twig(stem, junction, limb, 0.083 - 0.006 * i, 0.056, bark, 8)
+		_twig(stem, limb, elbow, 0.059, 0.037, bark, 7)
 		for j in 3:
 			var shoulder := limb.lerp(elbow, 0.18 + 0.39 * j)
 			var spread := float(j - 1)
@@ -109,7 +115,10 @@ static func _plum_mesh() -> ArrayMesh:
 					else:
 						var petal := Color("#dc9098").lerp(Color("#ffded2"), rng.randf())
 						_blossom(s, calyx, normal, rng.randf_range(0.056, 0.079), petal)
-	return _painted_mesh(s)
+	# 主枝用真实树皮，沿树干留长纹；小枝与花朵共用原来的一层顶点色。
+	stem.set_material(Assets.pbr("bark_brown_01", 1.24, Color("#a5a4a9")))
+	stem.index()
+	return stem.commit(_painted_mesh(s))
 
 static func _blossom(s: SurfaceTool, center: Vector3, normal: Vector3, radius: float, hue: Color) -> void:
 	var u := normal.cross(Vector3.UP).normalized()

@@ -88,6 +88,21 @@ func _market() -> void:
 	var city := City.new()
 	add_child(city)
 	city.setup_walker("scholar")
+	var landings := city.find_children("Landing", "MeshInstance3D", true, false)
+	check(landings.size() == 4, "河街有四处埠头")
+	for dock: MeshInstance3D in landings:
+		check(dock.mesh != null and dock.mesh == landings[0].mesh, "埠头复用同一节扫描栈桥")
+	var plants := 0
+	for group: MultiMeshInstance3D in city.find_children("Brush*", "MultiMeshInstance3D", true, false):
+		plants += group.multimesh.instance_count
+		check(group.visibility_range_end > 0 and group.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "远处灌木不投影")
+	check(plants == 32, "草木按河岸分组不漏株")
+	var blocks := city.get_node(^"Backstreets").get_children()
+	check(not blocks.is_empty() and blocks.size() < 32, "远处民宅按材质合并")
+	for item: MeshInstance3D in blocks:
+		check(item.mesh.surface_get_material(0) != null and item.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "远处保留材质，省去投影")
+	var lamps: Array = city._quarter._lamps
+	check(not lamps.is_empty(), "店铺有灯")
 	var roof: Vector3 = city._labels.home.position
 	eye.global_position = Vector3(0,13,24)
 	eye.look_at(Vector3(0,0,3))
@@ -109,4 +124,9 @@ func _market() -> void:
 	check(city._labels.home.position == roof, "备劫仍在屋檐题字")
 	check(city.sky.snow.emitting and city.sky.snow.amount == 220 and city.sky.spring == 0.0, "回到备劫")
 	check(city.season.snow().get_shader_parameter("season") == Vector3.ZERO, "雪地复原")
+	for hour in [3, 6, 9]:
+		prep.hour = hour
+		city.sync(prep)
+		for lamp: OmniLight3D in lamps:
+			check(lamp.visible == (hour != 6) and lamp.distance_fade_enabled, "店灯随晨昏开关并按距离淡出")
 	city.queue_free()

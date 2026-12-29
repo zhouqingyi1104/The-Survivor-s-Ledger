@@ -15,6 +15,7 @@ func _run() -> void:
 	await process_frame
 	var parent := Node3D.new()
 	var materials := 0
+	var scanned := []
 	for folder in ResourceLoader.list_directory(MODEL_ROOT):
 		if not folder.ends_with("/"):
 			continue
@@ -33,9 +34,12 @@ func _run() -> void:
 				materials += 1
 				_check_surface(mat, path)
 		_check(not seen.is_empty(), path + " has no surfaces")
+		scanned.append(folder.trim_suffix("/"))
 		instance.free()
 	parent.free()
-	_check(materials >= 15, "missing scanned models")
+	_check(materials >= 18 and scanned.size() >= 18, "missing scanned models")
+	for id in ["modular_wooden_pier", "wicker_basket_01", "shrub_02"]:
+		_check(id in scanned, "missing waterfront prop " + id)
 	print("[scanned_model_materials] materials=%d failures=%d" % [materials, failures])
 	quit(1 if failures else 0)
 

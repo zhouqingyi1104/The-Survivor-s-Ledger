@@ -300,8 +300,9 @@ static func _house(parent: Node3D, a: Dictionary, season: Season) -> void:
 	var h: float = a.h
 	var style: int = a.style
 	var n := K.node(parent, Vector3(float(a.x), 0, float(a.z)), Vector3(0, float(a.rot), 0))
-	# 门前小院雪场（盖住核心土黄地面，薄雪一片）
-	K.box(n, Vector3(w + 2.6, 0.04, d + 2.6), season.snow(), Vector3(0, 0.0, 0.4))
+	# 街市屋前已有连续的积雪，不再叠一块矩形雪场。
+	if not a.get("riverside", false):
+		K.box(n, Vector3(w + 2.6, 0.04, d + 2.6), season.snow(), Vector3(0, 0.0, 0.4))
 	# 台基
 	K.box(n, Vector3(w + 0.6, 0.3, d + 0.6), K.STONE_DARK, Vector3(0, 0.15, 0))
 	# 后墙 / 山墙
@@ -362,7 +363,7 @@ static func _winter_tree(parent: Node3D, pos: Vector3, blossom: bool, scale: flo
 	if blossom:
 		preload("res://scripts/world/yard_planting.gd").plum_tree(n, Vector3.ZERO, false)
 		return
-	var bark := K.mat(Color("#504238"))
+	var bark := K.Assets.pbr("bark_brown_01", 1.24, Color("#a5a4a9"))
 	var crotch := Vector3(0.12, 1.43, -0.08)
 	_branch(n, Vector3.ZERO, crotch, 0.135, 0.10, bark)
 	for i in 5:
@@ -371,6 +372,13 @@ static func _winter_tree(parent: Node3D, pos: Vector3, blossom: bool, scale: flo
 		var tip := elbow + dir * 0.54 + Vector3.UP * 0.54
 		_branch(n, crotch, elbow, 0.076, 0.055, bark)
 		_branch(n, elbow, tip, 0.058, 0.014, bark)
+		# 主枝弯折之后再出短枝，枝尾不齐头。与主干共用树皮材质。
+		for j in 3:
+			var base := elbow.lerp(tip, 0.16 + 0.27 * j)
+			var twist := Vector3(-dir.z, 0.45, dir.x) * (0.24 if (j + i) % 2 == 0 else -0.31)
+			var end := base + twist + Vector3.UP * 0.33 + dir * 0.11
+			_branch(n, base, end, 0.021, 0.006, bark)
+			_branch(n, end, end + Vector3.UP * 0.16 + dir * 0.13, 0.008, 0.001, bark)
 		_branch(n, tip - 0.20 * dir - 0.20 * Vector3.UP, tip + 0.32 * dir + Vector3.UP * 0.27, 0.026, 0.005, bark)
 		_branch(n, elbow, elbow + Vector3(-dir.z, 1.15, dir.x) * 0.37, 0.039, 0.007, bark)
 		_branch(n, elbow.lerp(tip, 0.13) + Vector3.UP * 0.041, elbow.lerp(tip, 0.66) + Vector3.UP * 0.028, 0.028, 0.016, K.mat(K.SNOW))
@@ -402,20 +410,42 @@ static func _lantern_body(parent: Node3D, pos: Vector3) -> void:
 
 # ---------- 中远景 ----------
 
-## 中景简化屋：一盒粉墙 + 暗门窗 + 三棱柱黛瓦 + 檐雪，4-5 个基本体。
+## 中景屋舍沿用简化坡顶。街巷内低机位可见门楣、腰线、纸窗和灰砖墙脚。
 static func _middle_house(parent: Node3D, a: Dictionary) -> void:
 	var w: float = a.w
 	var d: float = a.d
 	var h: float = a.h
 	var n := K.node(parent, Vector3(float(a.x), 0, float(a.z)), Vector3(0, float(a.rot), 0))
 	K.box(n, Vector3(w + 0.5, 0.25, d + 0.5), K.STONE_DARK, Vector3(0, 0.125, 0))
-	K.box(n, Vector3(w, h, d), K.WALL_SHADE, Vector3(0, h / 2.0, 0))
-	K.box(n, Vector3(1.1, h - 0.5, 0.06), K.mat(Color("#33241b"), 0.75),
-		Vector3(0, (h - 0.5) / 2.0, d / 2.0 + 0.02))
-	K.box(n, Vector3(0.8, 0.6, 0.05), K.mat(Color("#2b2722"), 0.85), Vector3(w * 0.28, 1.35, d / 2.0 + 0.02))
-	K.box(n, Vector3(0.8, 0.6, 0.05), K.mat(Color("#2b2722"), 0.85), Vector3(-w * 0.28, 1.35, d / 2.0 + 0.02))
+	var street := bool(a.get("riverside", false))
+	var wall := Arch.HomeHouse.plaster() if street else K.mat(K.WALL_SHADE)
+	K.box(n, Vector3(w, h, d), wall, Vector3(0, h / 2.0, 0))
+	var entry := minf(2.24, h - 0.42)
+	var front := d * 0.5
+	K.box(n, Vector3(1.18, entry, 0.086), K.WOOD, Vector3(0, entry * 0.5, front + 0.021))
+	if street:
+		var stone := K.Assets.pbr("rock_face_03", 2.8, Color("#a5acaa"))
+		K.box(n, Vector3(w + 0.09, 0.48, d + 0.095), stone, Vector3(0, 0.24, 0))
+		K.box(n, Vector3(w + 0.32, 0.18, d + 0.32), K.WOOD, Vector3(0, h - 0.1, 0))
+		K.box(n, Vector3(1.72, 0.16, 0.38), K.WOOD, Vector3(0, entry + 0.09, front + 0.13))
+		K.box(n, Vector3(1.62, 0.22, 0.44), stone, Vector3(0, 0.11, front + 0.20))
+		for side in [-1.0, 1.0]:
+			K.box(n, Vector3(0.16, entry, 0.18), K.WOOD_LIGHT, Vector3(side * 0.66, entry * 0.5, front + 0.08))
+			K.box(n, Vector3(0.19, h, 0.19), K.WOOD, Vector3(side * w * 0.49, h * 0.5, front))
+			_window(n, Vector3(w * side * 0.31, 1.4, front), 0.0)
+			_window(n, Vector3(w * side * 0.5, 1.55, -0.17), side * 90.0)
+		if h >= 4.1:
+			K.box(n, Vector3(w + 0.18, 0.16, d + 0.17), K.WOOD, Vector3(0, 2.52, 0))
+			for k in [-1,0,1]:
+				_window(n, Vector3(k * w * 0.28, 3.39, front), 0.0)
+	else:
+		for side in [-1.0, 1.0]:
+			K.box(n, Vector3(0.8, 0.6, 0.05), K.mat(Color("#2b2722"), 0.85), Vector3(side * w * 0.28, 1.35, front + 0.02))
 	var rise := d * 0.4
-	K.prism(n, Vector3(d + 0.9, rise, w + 0.9), K.Assets.pbr("grey_roof_tiles", 2.1, Color("#909ba3")), Vector3(0, h + rise / 2.0, 0), Vector3(0, 90, 0))
+	K.prism(n, Vector3(d + 0.9, rise, w + 0.9), K.Assets.pbr("grey_roof_tiles", 3.05, Color("#78929e")), Vector3(0, h + rise / 2.0, 0), Vector3(0, 90, 0))
+	if street:
+		for side in [-1.0, 1.0]:
+			K.box(n, Vector3(0.25, rise * 0.44, 0.30), K.ROOF_EDGE, Vector3(side * (w * 0.5 + 0.26), h + rise - 0.14, 0), Vector3(0, 0, side * 5.5))
 	for sz in [-1.0, 1.0]:
 		K.box(n, Vector3(w + 1.0, 0.05, 0.2), K.SNOW, Vector3(0, h + 0.03, sz * (d / 2.0 + 0.38)))
 	K.box(n, Vector3(w + 0.9, 0.1, 0.12), K.ROOF_EDGE, Vector3(0, h + rise + 0.02, 0))

@@ -27,6 +27,9 @@
 | `ceramic_vase_01`～`03`、`ceramic_pot` 陶瓷瓶罐 | 陈设、米缸、水缸 | 每个约 1.5 MB（未核实） |
 | `folding_wooden_stool` 木折凳 | 院中 | 约 1.5 MB（未核实） |
 | `dead_tree_trunk` 枯树干 | 柴垛、院外 | 约 3 MB（未核实） |
+| [编织货篮](https://polyhaven.com/a/wicker_basket_01) | 桥市铺面与临水货栈 | 2.73 MB |
+| [旧木栈桥](https://polyhaven.com/a/modular_wooden_pier) | 临水卸货处，共用一节带缆绳的栈桥 | 7.84 MB |
+| [冬灌丛](https://polyhaven.com/a/shrub_02) | 临水树根与小院围墙，四种株形分组绘制 | 1.96 MB |
 
 每套贴图包含 1K JPG 的颜色、法线和 ARM 三张图，合计约 0.27–2.87 MB。
 
@@ -41,8 +44,12 @@
 | [`brick_wall_09`](https://polyhaven.com/a/brick_wall_09) | 炉身和砖砌构件，砖缝按构件的实际尺寸铺开 |
 | `snow_02` | 雪地 |
 | `brown_planks_09` | 木作、门板 |
+| [褐色树皮](https://polyhaven.com/a/bark_brown_01) | 老梅主枝、巷旁冬树 |
+| [磨损木地板](https://polyhaven.com/a/old_wood_floor) | 宅院、阁楼与店面地板，沿板纹错缝裁片 |
+| [旧街石砖](https://polyhaven.com/a/cobblestone_floor_001) | 河街、院门外的车马路 |
+| [青石地面](https://polyhaven.com/a/stone_floor) | 观前街与通往山门的石巷 |
 
-独立地表贴图约 22 MB。15 件扫描模型的颜色、法线和表面贴图带多级缩小纹理，供远景和斜视角采样。13 件模型使用 ARM 红通道提供局部遮蔽；另外两件瓷瓶的灰度图只记录粗糙度。
+独立地表贴图约 31 MB。18 件扫描模型的颜色、法线和表面贴图带多级缩小纹理，供远景和斜视角采样。16 件模型使用 ARM 红通道提供局部遮蔽；另外两件瓷瓶的灰度图只记录粗糙度。
 
 ### 2. cs-studio「Low Poly Chinese Style Building Set 1 [FREE]」—— 临川城的铺子
 
@@ -116,7 +123,7 @@ CC-BY 的资源用上以后，必须在游戏里写明模型名、作者、许�
 ### 怎么重新生成（脚本在 `tools/pipeline/`）
 
 ```bash
-# 1. Poly Haven：15 个模型 + 12 套贴图（1K），写到 assets/third_party/polyhaven/
+# 1. Poly Haven：18 个模型 + 16 套贴图（1K），写到 assets/third_party/polyhaven/
 python -I tools/pipeline/polyhaven_dl.py assets/third_party/polyhaven
 
 # 2. cs-studio：itch.io 领取（免费）→ 解包 → FBX 转 GLB（"FBX|贴图编号|输出名"）

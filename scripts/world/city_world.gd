@@ -30,12 +30,15 @@ const MODEL_SHOPS := {
 }
 
 const Plan = preload("res://scripts/core/city_plan.gd")
+const Pavement = preload("res://scripts/world/market_ground.gd")
+const Quarter = preload("res://scripts/world/market_quarter.gd")
 const PLACES := Plan.PLACES
 const RIVER_Z := Plan.RIVER_Z
 const BRIDGE_HALF_WIDTH := Plan.BRIDGE_HALF_WIDTH
 const PAVING_TOP := Plan.PAVING_TOP
 
 var _streets := Plan.paving()
+var _quarter := Quarter.new()
 var season := Season.new()
 var sky: Dictionary
 ## 长街上可以跑开，进铺和过桥拐弯时收步。游戏内的赶路时辰由 Pre.travel 结算。
@@ -59,8 +62,9 @@ var _path: Array = []
 
 func _ready() -> void:
 	sky = SkyKit.make(self, 40.0, true)
-	sky.fog_mul = 0.18
+	sky.market = true
 	_ground()
+	_quarter.dress(self, season)
 	for id in PLACES:
 		_building(id)
 	# 静态的方块按材质合并；关门才显示的门板留着
@@ -72,12 +76,14 @@ func _ready() -> void:
 
 
 func _ground() -> void:
-	var bank_soil := season.snow(6.5, Color("#edf2f6"))
-	bank_soil.set_shader_parameter("market", true)
+	var bank_soil := Pavement.bank(season)
 	K.box(self, Vector3(160, 0.2, 120), bank_soil, Vector3(0, -0.1, -10))
 	# 河与河岸
 	var water := ShaderMaterial.new()
 	water.shader = preload("res://scripts/world/city_river.gdshader")
+	water.set_shader_parameter("spans", Vector3(Plan.BRIDGES[0], Plan.BRIDGES[1], Plan.BRIDGES[2]))
+	water.set_shader_parameter("river_z", Plan.RIVER_Z)
+	water.set_shader_parameter("detail", preload("res://assets/third_party/polyhaven/textures/snow_02/snow_02_nor.jpg"))
 	water = season.surface(water)
 	K.box(self, Vector3(160, 0.05, 6), water, Vector3(0, 0.02, RIVER_Z))
 	# 三处桥口在驳岸上各留足桥宽，走路与铺面均从城图取坐标。
@@ -100,9 +106,7 @@ func _ground() -> void:
 		K.box(pavilion.node, Vector3(3.2, 0.11, 0.41), K.WOOD_LIGHT, Vector3(0, 0.51, -1.15))
 		for x in [-1.35, 1.35]:
 			K.box(pavilion.node, Vector3(0.15, 0.47, 0.34), K.WOOD, Vector3(x, 0.26, -1.15))
-	# 南岸的树、远山
-	for x in [-12.0, -5.0, 6.0, 14.0]:
-		Props.plum_tree(self, Vector3(x, 0, RIVER_Z + 4.6))
+	# 远山
 	for k in 4:
 		var foothill := K.node(self, Vector3(-79 + k * 49.0, -2.0, -63.0 - (k % 2) * 9.0))
 		Craft.ridge(foothill, 84.0, 36.0, 13.0 + (k % 3) * 2.0, 3 + k)
@@ -126,12 +130,14 @@ func _pave() -> void:
 		edges.append(bed.position.y)
 		edges.append(bed.end.y)
 	edges.sort()
-	var stone := season.street()
+	var warm := Pavement.stones(season, false)
+	var grey := Pavement.stones(season, true)
 	for i in range(1, edges.size()):
 		var start := edges[i - 1]
 		var depth := edges[i] - start
 		if depth < 0.001: continue
 		var mid := start + depth * 0.5
+		var stone := grey if mid < float(Plan.LANES[1][0].y) - 1.71 else warm
 		var spans: Array[Rect2] = []
 		for bed: Rect2 in _streets:
 			if bed.position.y < mid and bed.end.y > mid: spans.append(bed)
@@ -151,8 +157,17 @@ func _temple_steps() -> void:
 	# 十六级、每级高二十厘米，最后一级与山门平台齐平。
 	for k in 16:
 		var h := 0.2 * (k + 1)
-		K.box(self, Vector3(3.65, h, 0.47), stone, Vector3(0, h * 0.5, base - 0.45 * (k + 0.5)))
+		K.box(self, Vector3(4.12, h, 0.47), stone, Vector3(0, h * 0.5, base - 0.45 * (k + 0.5)))
 	for side in [-1, 1]:
+		# 压阶石与踏步同坡，底端、折中和台口各压一对石望柱。
+		var rail := K.node(self, Vector3(side * 1.96, 0, base))
+		var cap := Assets.pbr("rock_01", 1.82, Color("#a4b0b7"))
+		K.box(rail, Vector3(0.31, 0.38, 7.88), cap, Vector3(0, 1.70, -3.6), Vector3(23.96, 0, 0))
+		for step in [0, 8, 16]:
+			var foot := K.node(rail, Vector3(0, 0.20 * step, -0.45 * step))
+			K.box(foot, Vector3(0.40, 1.0, 0.40), stone, Vector3.UP * 0.26)
+			K.box(foot, Vector3(0.49, 0.09, 0.49), cap, Vector3.UP * 0.75)
+			K.cyl(foot, 0.12, 0.25, 0.14, stone, Vector3.UP * 0.865, Vector3.ZERO, 8)
 		var terrace := K.node(self, Vector3(side * 5.3, 0, base - 6.74))
 		Craft.courses(terrace, 6.95, 2.18, 0.76)
 		K.box(terrace, Vector3(7.0, 0.18, 0.93), stone, Vector3(0, 2.24, 0))
@@ -193,7 +208,7 @@ func _building(id: String) -> void:
 		w = box.size.x
 		h = box.size.y * 0.72
 		if id == "temple":
-			K.cyl(root, 0.5, 0.6, 0.9, K.mat(Color("#6c5a3a"), 0.4), Vector3(0, 0.45, d / 2.0 + 1.6))
+			FieldProps.incense_table(K.node(root, Vector3(0, 0.0, d * 0.5 + 1.0)), true)
 	else:
 		# 半开粮铺、深柜当铺和高脊道观沿街有各自的尺度与檐深。
 		var size: Vector3 = {"rice_shop":Vector3(7.8, 3.35, 4.6),"market":Vector3(8.1, 3.1, 4.9),
@@ -204,6 +219,7 @@ func _building(id: String) -> void:
 		d = size.z
 		var hall := Arch.hall(root, Vector3.ZERO, 0, w, d, h, ["back", "left", "right"], id not in ["builder","market"])
 		Craft.shopfront(root, id, w, d, h)
+		_quarter.facade(root, id, w, d, h)
 		if id == "grocery":
 			MarketFittings.grocer_rack(root, d)
 		if id == "temple":
@@ -214,7 +230,7 @@ func _building(id: String) -> void:
 			for x in [-1.42, 1.42]:
 				K.box(shrine_wall, Vector3(0.18, 3.15, 0.22), K.WOOD, Vector3(x, 1.575, 0.02))
 			K.box(shrine_wall, Vector3(3.12, 0.2, 0.26), K.WOOD_LIGHT, Vector3(0, 3.01, 0.03))
-			K.cyl(root, 0.5, 0.6, 0.9, K.mat(Color("#6c5a3a"), 0.4), Vector3(0, 0.45, d / 2.0 + 1.6))
+			FieldProps.incense_table(K.node(root, Vector3(0, 0.0, d * 0.5 + 1.0)), true)
 	# 双吊耳挂住实木薄匾，保留铺内窗扇和柜台的视线。
 	var has_canopy := model == null and id in ["rice_shop", "market", "grocery", "bookshop"]
 	var board_w := clampf(0.59 * name_text.length() + 0.76, 1.90, 3.12)
@@ -402,6 +418,7 @@ func sync(run: Dictionary) -> void:
 		_place_walker(run.loc)
 	var hour := int(run.hour)
 	var t := clampf((hour - 3) / 6.0, 0.0, 1.0)
+	_quarter.light(t)
 	if t < 0.5:
 		SkyKit.blend(sky, "dawn", "noon", t * 2.0, 220)
 	else:
@@ -540,6 +557,7 @@ func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dict
 			walker.face(dir)
 	var amount := season.apply(run, sky, 220)
 	var t := clampf(minute/720.0,0.0,1.0)
+	_quarter.light(t)
 	if t < 0.5: SkyKit.blend(sky,"dawn","noon",t*2.0,amount)
 	else: SkyKit.blend(sky,"noon","dusk",(t-0.5)*2.0,amount)
 

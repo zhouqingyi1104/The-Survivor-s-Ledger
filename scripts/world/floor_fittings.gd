@@ -6,17 +6,11 @@ const Props = preload("res://scripts/world/props.gd")
 const House = preload("res://scripts/world/home_house.gd")
 const Craft = preload("res://scripts/world/building_craft.gd")
 const Workshop = preload("res://scripts/world/household_models.gd")
-const BOARD := "res://assets/third_party/polyhaven/textures/brown_planks_09/brown_planks_09_"
 const STONE := "res://assets/third_party/polyhaven/textures/rock_face_03/rock_face_03_"
 
 
 static func oiled_boards() -> ShaderMaterial:
-	var finish := ShaderMaterial.new()
-	finish.shader = preload("res://scripts/world/attic_floorboards.gdshader")
-	finish.set_shader_parameter("wood_color", load(BOARD + "diff.jpg"))
-	finish.set_shader_parameter("wood_normal", load(BOARD + "nor.jpg"))
-	finish.set_shader_parameter("wood_arm", load(BOARD + "arm.jpg"))
-	return finish
+	return House.oiled_boards()
 
 
 static func stone_floor(room: Node3D) -> void:

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const House := preload("res://scripts/world/home_house.gd")
 const Household := preload("res://scripts/world/household_models.gd")
 
 
@@ -42,8 +43,33 @@ func _initialize() -> void:
 		push_error("Coals need both dark crust and visible embers")
 		quit(1)
 		return
+	var room := Node3D.new()
+	House.build_platform(room, PackedVector2Array([Vector2(-2, -1), Vector2(2, -1), Vector2(2, 1), Vector2(-2, 1)]), false)
+	var valid := _has_timber(room)
+	room.free()
+	if not valid:
+		push_error("Wooden floor must have grain, relief, roughness and per-board edge coordinates")
+		quit(1)
+		return
 	print("[household_finishes] PASS")
 	quit()
+
+
+func _has_timber(room: Node3D) -> bool:
+	var mat := House.oiled_boards()
+	for key in ["wood_color", "wood_normal", "wood_arm"]:
+		var tex := mat.get_shader_parameter(key) as Texture2D
+		if tex == null or not tex.resource_path.contains("old_wood_floor"): return false
+	for item: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
+		if item.material_override != mat: continue
+		var data := item.mesh.surface_get_arrays(0)
+		if data[Mesh.ARRAY_TEX_UV2] == null or data[Mesh.ARRAY_TANGENT] == null: return false
+		var board: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		var span := Rect2(board[0], Vector2.ZERO)
+		for edge in board: span = span.expand(edge)
+		return board.size() == uv.size() and span.size.x > 0.95 and span.size.y > 0.95 and span.size.x <= 1.0 and span.size.y <= 1.0
+	return false
 
 
 func _cells(mesh: Mesh) -> Dictionary:

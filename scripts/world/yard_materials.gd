@@ -10,7 +10,23 @@ const SNOW := preload("res://assets/third_party/polyhaven/textures/snow_02/snow_
 static var _materials := {}
 
 static func street() -> BaseMaterial3D:
-	return Assets.pbr("square_cobblestone", 4.2, Color("#a6a69f"))
+	if not _materials.has("cobbles"):
+		# 该扫描件只有粗糙度数据，空白的红通道不能用于环境遮蔽。
+		var scan := Assets.pbr("cobblestone_floor_001", 3.10) as ORMMaterial3D
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = scan.albedo_texture
+		m.albedo_color = Color("#d2dce3")
+		m.texture_filter = scan.texture_filter
+		m.normal_enabled = true
+		m.normal_texture = scan.normal_texture
+		m.normal_scale = 0.72
+		m.roughness_texture = scan.orm_texture
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.uv1_scale = scan.uv1_scale
+		m.uv1_world_triplanar = true
+		m.uv1_triplanar = true
+		_materials["cobbles"] = m
+	return _materials["cobbles"]
 
 
 static func snow(patch_metres := 3.0, tint := Color(1.22, 1.22, 1.28)) -> ShaderMaterial:

@@ -180,6 +180,19 @@ static func set_values(h: Dictionary, p: Dictionary) -> void:
 	env.ambient_light_energy = float(p.amb_e) * (1.0 - 0.15 * daylight)
 	env.fog_light_color = p.fog
 	env.fog_density = float(p.fog_d) * float(h.get("fog_mul", 1.0))
+	if h.get("market", false):
+		# 低斜阳从河道方向照进店面。檐下留有天光，避免南岸屋脊遮黑一整条街。
+		sun.rotation_degrees = Vector3(-maxf(22.5, float(p.elev) - 2.5), float(p.az) - 24.0, 0)
+		sun.light_energy *= 1.14
+		env.ambient_light_color = Color(p.ambient).lerp(Color("#c6daed"), 0.58)
+		env.ambient_light_energy = float(p.amb_e) * 1.26
+		env.tonemap_exposure = 1.02
+		# 只在城墙以远起山岚，近景铺面、石路和水面不蒙一层白。
+		env.fog_mode = Environment.FOG_MODE_DEPTH
+		env.fog_depth_begin = 37.0
+		env.fog_depth_end = 113.0
+		env.fog_depth_curve = 1.5
+		env.fog_density = 0.65
 	var cloud := daylight * float(h.get("cloud", 0.0))
 	var spring := daylight * float(h.get("spring", 0.0)) * (1.0 - cloud)
 	if cloud > 0.0 or spring > 0.0:
@@ -188,6 +201,6 @@ static func set_values(h: Dictionary, p: Dictionary) -> void:
 		env.ambient_light_energy *= 1.0 + cloud * 0.43 + spring * 0.18
 		env.ambient_light_color = env.ambient_light_color.lerp(Color("#afc9d8"), cloud * 0.68)
 		env.fog_light_color = env.fog_light_color.lerp(Color("#9eb6c2"), cloud * 0.68)
-		env.fog_density *= 1.0 + 2.1 * cloud - 0.45 * spring
+		env.fog_density = minf(0.94, env.fog_density * (1.0 + 2.1 * cloud - 0.45 * spring))
 		sky.sky_top_color = sky.sky_top_color.lerp(Color("#788d9e"), cloud)
 		sky.sky_horizon_color = sky.sky_horizon_color.lerp(Color("#b4c6cf"), cloud)
