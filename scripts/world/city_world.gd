@@ -313,8 +313,9 @@ func _residence(root: Node3D) -> void:
 		K.prism(root, Vector3(0.65, 0.25, 0.63), K.ROOF, Vector3(side * 1.02, 1.39, gate_z))
 		K.box(root, Vector3(0.11, 1.02, 0.68), K.WOOD, Vector3(side * 1.02, 0.69, gate_z - 0.44))
 	var slab := season.ground(true, false)
-	for z in [3.72, 3.10, 2.48, 1.86]:
-		K.box(root, Vector3(1.42, 0.085, 0.55), slab, Vector3(0, 0.17, z))
+	# 门外留出 41 厘米平地，回家转身时脚尖也落在街面上。
+	for z in [3.36, 2.86, 2.36, 1.86]:
+		K.box(root, Vector3(1.42, 0.085, 0.46), slab, Vector3(0, 0.17, z))
 	K.box(root, Vector3(1.66, 0.085, 0.55), slab, Vector3(-1.58, 0.17, 1.86))
 	for i in 3:
 		var top := 0.23 + i * 0.09

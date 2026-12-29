@@ -93,6 +93,18 @@ func _ready() -> void:
 			if absf(visible_y - ground._street_height(sample_point)) >= 0.01:
 				failures += 1
 				push_error("Uneven bridge at %s: %.3f" % [sample_point, visible_y])
+	ground._building("home")
+	# 转身时脚尖会探向门内。用实景网格检查门外两只鞋的落脚范围，台口仍须高于街面。
+	var door: Vector3 = City.PLACES.home[0]
+	for x: float in [-0.23, 0.0, 0.23]:
+		for z: float in [0.0, 0.16, 0.35, 0.50]:
+			var landing := door + Vector3(x, 0, z)
+			var top := _rendered_height(ground, landing)
+			cases += 1
+			var clear := absf(top - ground._street_height(landing)) < 0.01 if z < 0.4 else top > 0.19
+			if not clear:
+				failures += 1
+				push_error("家门口 %s 的落脚石高度异常：%.3f m" % [landing, top])
 	City.Quarter._waterfront(ground, ground.water)
 	cases += 1
 	if not _moorings(ground):
