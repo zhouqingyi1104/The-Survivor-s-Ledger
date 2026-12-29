@@ -122,6 +122,10 @@ func _initialize() -> void:
 		cfg.set_value("video", "quality", broken)
 		cfg.save(VideoCfg.cfg_path)
 		check(VideoCfg.read().quality == VideoCfg.BALANCED, "画质脏值回到均衡")
+	for mode in [VideoCfg.ECONOMY, VideoCfg.BALANCED, VideoCfg.FINE]:
+		VideoCfg.apply_quality(root, mode)
+		for renderer in [&"forward_plus", &"mobile", &"gl_compatibility"]:
+			check(VideoCfg.foot_contact(renderer) == (mode == VideoCfg.FINE and renderer == &"forward_plus"), "脚下投影只在 Forward+ 精细档启用")
 	VideoCfg.apply_quality(root, VideoCfg.ECONOMY)
 	for renderer in [&"forward_plus", &"mobile"]:
 		check(VideoCfg.economy_aa(renderer) == Viewport.SCREEN_SPACE_AA_FXAA, "流畅档使用 FXAA")

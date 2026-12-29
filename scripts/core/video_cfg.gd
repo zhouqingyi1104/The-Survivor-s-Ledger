@@ -67,6 +67,11 @@ static func apply_quality(view: Viewport, value: int) -> void:
 		if inset != view: apply_to_view(inset)
 	for holder: WorldEnvironment in view.get_tree().get_nodes_in_group(&"adaptive_sky"):
 		_light(holder.environment, holder.get_meta(&"key_light"))
+	view.get_tree().call_group(&"adaptive_foot_contact", &"_sync_foot_contact")
+
+
+static func foot_contact(renderer: StringName) -> bool:
+	return quality == FINE and renderer == &"forward_plus"
 
 
 static func economy_aa(renderer: StringName) -> Viewport.ScreenSpaceAA:

@@ -4,6 +4,8 @@ extends Node3D
 ## 衣服是 Blender 里从身体网格派生的（见 tools 里的 bl_dress.py），材质名 Robe / Pants / Shoes 可以按身份改色。
 
 const K = preload("res://scripts/world/kit.gd")
+const VideoCfg = preload("res://scripts/core/video_cfg.gd")
+const FootContact = preload("res://scripts/world/foot_contact.gd")
 
 const Gear = preload("res://scripts/world/character_gear.gd")
 const WEAVE := preload("res://assets/models/folk/dyed_weave.png")
@@ -94,6 +96,7 @@ var _ap: AnimationPlayer
 var _cur := ""
 var _t := 0.0
 var _fallen := false
+var _contact: FootContact
 var _last_pos := Vector3.INF
 var _measured := 0.0
 var _step_phase := -1
@@ -190,7 +193,21 @@ func setup(k: String, robe := Color(0, 0, 0, 0)) -> Node3D:
 	if _battle_active: set_battle_active(true)
 	_play(_look.get("idle", "Idle"), 0.0)
 	_ap.seek(randf() * _ap.current_animation_length, true)
+	if kind != "jiangshi" and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == &"forward_plus":
+		add_to_group(&"adaptive_foot_contact")
+		_sync_foot_contact()
 	return self
+
+
+func _sync_foot_contact() -> void:
+	if VideoCfg.foot_contact(RenderingServer.get_current_rendering_method()):
+		if _contact != null: return
+		_contact = FootContact.new()
+		add_child(_contact)
+		_contact.follow(_skel, _rig.own_dress)
+	elif _contact != null:
+		_contact.free()
+		_contact = null
 
 
 ## 主角：换成女身，身份色往月白里提一提。Quaternius 女身走端正步，Mixamo 女身用专有的三段步态。
