@@ -37,6 +37,8 @@ const RIVER_Z := Plan.RIVER_Z
 const BRIDGE_HALF_WIDTH := Plan.BRIDGE_HALF_WIDTH
 const PAVING_TOP := Plan.PAVING_TOP
 
+static var _decks: ArrayMesh
+
 var _streets := Plan.paving()
 var _quarter := Quarter.new()
 var season := Season.new()
@@ -95,6 +97,9 @@ func _ground() -> void:
 		_bank(start, 80.0, bank)
 	for x: float in Plan.BRIDGES:
 		Craft.bridge(self, Vector3(x, 0, RIVER_Z))
+	if _decks == null: _decks = Craft.bridge_decks(Plan.BRIDGES, BRIDGE_HALF_WIDTH)
+	var treads := K._mesh(self, _decks, season.ground(true, false), Vector3(0, 0, RIVER_Z))
+	treads.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pave()
 	_temple_steps()
 	# 西桥北侧的歇脚亭，给通向观前街的巷子让路。
@@ -577,7 +582,7 @@ func speaker_active(place: String, active: bool) -> void:
 
 func _street_height(pos: Vector3) -> float:
 	var height := 0.0
-	if absf(pos.z - RIVER_Z) < 3.9:
+	if absf(pos.z - RIVER_Z) < Craft.BRIDGE_END:
 		for x: float in Plan.BRIDGES:
 			if absf(pos.x - x) <= BRIDGE_HALF_WIDTH:
 				height = Craft.bridge_height(pos.z - RIVER_Z)

@@ -31,11 +31,19 @@ void fragment() {
 	float strength;
 	if (flagstone) {
 		// Hewn faces keep their mineral veins. Passing feet polish the crest of the stone.
-		float polish = 1.0 - smoothstep(0.25, 1.25, abs(yard_pos.x));
-		vec3 mineral = mix(vec3(value), scan, 0.15);
-		ALBEDO = mix(vec3(0.19), mineral, 0.63) * vec3(1.31, 1.43, 1.44) * COLOR.rgb * (1.0 - 0.31 * wet);
-		ROUGHNESS = clamp(0.53 + 0.33 * arm.g - 0.13 * polish - 0.24 * wet, 0.30, 0.94);
-		strength = mix(0.23, 0.13, polish);
+		vec2 gap = min(UV, UV2 - UV);
+		float joint = max(0.0, min(gap.x, gap.y));
+		float worn = step(0.15, UV2.x) * (1.0 - smoothstep(0.0, 0.055, joint));
+		float stain = worn * (1.0 - smoothstep(0.03, 0.25, value)) * (0.48 + 0.52 * arm.r);
+		float polish = (courtyard ? 1.0 - smoothstep(0.25, 1.25, abs(yard_pos.x)) : 0.44) * (1.0 - worn);
+		vec3 mineral = mix(vec3(value), scan, 0.23);
+		vec3 face = mix(vec3(0.19), mineral, 0.74) * vec3(1.33, 1.46, 1.48) * COLOR.rgb;
+		// Porous edges stay darker after rain. Exposed corners catch a thin strip of light.
+		face = mix(face, face * vec3(0.50, 0.60, 0.45), stain);
+		face *= 1.0 + 0.12 * worn * smoothstep(0.011, 0.022, joint);
+		ALBEDO = face * (1.0 - 0.30 * wet - 0.11 * rain * worn);
+		ROUGHNESS = clamp(0.53 + 0.33 * arm.g - 0.13 * polish + 0.13 * worn - 0.24 * wet, 0.30, 0.94);
+		strength = mix(0.31, 0.14, polish);
 	} else {
 		// Frost remains in the lee of the trees and walls. The ground under the winch stays damp.
 		float drift = max(1.0 - length((yard_pos - vec2(-7.5, 5.5)) / vec2(3.4, 2.1)),

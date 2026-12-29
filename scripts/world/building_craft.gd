@@ -3,6 +3,9 @@ extends RefCounted
 const K = preload("res://scripts/world/kit.gd")
 const Assets = preload("res://scripts/world/assets.gd")
 const MarketFittings = preload("res://scripts/world/market_fittings.gd")
+const Flagstone = preload("res://scripts/world/flagstone.gd")
+const BRIDGE_ROWS := 24
+const BRIDGE_END := 3.9
 const House = preload("res://scripts/world/home_house.gd")
 
 static var _ashlar: BaseMaterial3D
@@ -83,11 +86,22 @@ static func courses(parent: Node3D, width: float, height: float, thickness: floa
 
 
 static func bridge_height(offset: float) -> float:
-	if absf(offset) >= 3.9:
+	if absf(offset) >= BRIDGE_END:
 		return 0.0
 	if absf(offset) >= 3.6:
-		return (3.9 - absf(offset)) * 0.5
+		return (BRIDGE_END - absf(offset)) * 0.5
 	return 0.15 + 0.90 * (1.0 - pow(offset / 3.6, 2))
+
+
+## 多座桥的踏石共用一次绘制。桥身下沉七毫米作灰缝，石面与拱背按相同的纵断面分段。
+static func bridge_decks(axes: Array, half_width: float) -> ArrayMesh:
+	var tread := SurfaceTool.new()
+	tread.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x: float in axes:
+		var deck := Rect2(x - half_width, -BRIDGE_END, 2.0 * half_width, 2.0 * BRIDGE_END)
+		Flagstone.pave(tread, deck, 3, BRIDGE_ROWS, bridge_height)
+	tread.index()
+	return tread.commit()
 
 
 static func bridge(parent: Node3D, pos: Vector3) -> void:
@@ -103,14 +117,15 @@ static func bridge(parent: Node3D, pos: Vector3) -> void:
 		var value := 0.81 + 0.026 * posmod(i * 7, 5)
 		_stone_block(s, outline, -1.62, 1.62, Color(value * 0.98, value, value * 1.015))
 	# 拱背至踏面逐段填实。阶石顶面的曲线和行人使用同一高度。
-	for i in 24:
-		var z0 := -3.90 + i * 0.325 + 0.004
-		var z1 := z0 + 0.317
-		var h0 := bridge_height(z0)
-		var h1 := bridge_height(z1)
+	var span := 2.0 * BRIDGE_END / BRIDGE_ROWS
+	for i in BRIDGE_ROWS:
+		var z0 := -BRIDGE_END + i * span
+		var z1 := z0 + span
+		var h0 := bridge_height(z0) - Flagstone.BED_DEPTH
+		var h1 := bridge_height(z1) - Flagstone.BED_DEPTH
 		var low0 := minf(h0 - 0.12, -0.30 + 1.20 * sqrt(maxf(0, 1.0 - pow(z0 / 3.13, 2))))
 		var low1 := minf(h1 - 0.12, -0.30 + 1.20 * sqrt(maxf(0, 1.0 - pow(z1 / 3.13, 2))))
-		_stone_block(s, PackedVector2Array([Vector2(z0, low0), Vector2(z1, low1), Vector2(z1, h1), Vector2(z0, h0)]), -1.59, 1.59, Color("#b9bfbd"))
+		_stone_block(s, PackedVector2Array([Vector2(z0, low0), Vector2(z1, low1), Vector2(z1, h1), Vector2(z0, h0)]), -1.59, 1.59, Color("#939995"))
 	_stone_mesh(pier, s)
 	var grey := Assets.pbr("rock_01", 2.4, Color("#c9d1d1"))
 	for flank in [-1.0, 1.0]:

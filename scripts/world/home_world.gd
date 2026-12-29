@@ -5,6 +5,7 @@ extends Node3D
 ## 可交互的物件都登记在 spot_nodes 里（碰撞体带 "spot" 标记），界面靠它做悬停描边、点击菜单和头顶标签。
 
 const K = preload("res://scripts/world/kit.gd")
+const Flagstone = preload("res://scripts/world/flagstone.gd")
 const Season = preload("res://scripts/world/season.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 const HomeHouse = preload("res://scripts/world/home_house.gd")
@@ -154,11 +155,12 @@ func _ground() -> void:
 	K.box(self, Vector3(20.0, 0.04, 14.9), season.ground(false), Vector3(0, 0.015, -0.45))
 	var paving := SurfaceTool.new()
 	paving.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_pave(paving, Rect2(-1.15, -4.7, 2.3, 11.75), 2, 16)
-	_pave(paving, Rect2(-6.24, -1.8, 5.09, 1.55), 5, 2)
-	_pave(paving, Rect2(1.15, -1.8, 5.09, 1.55), 5, 2)
+	Flagstone.pave(paving, Rect2(-1.15, -4.7, 2.3, 11.75), 2, 16)
+	Flagstone.pave(paving, Rect2(-6.24, -1.8, 5.09, 1.55), 5, 2)
+	Flagstone.pave(paving, Rect2(1.15, -1.8, 5.09, 1.55), 5, 2)
 	# 井台四周留落脚的干地，踏石通向中路。石面低于可购买的装修地砖。
-	_pave(paving, Rect2(-4.46, 0.1, 2.9, 2.9), 3, 4)
+	Flagstone.pave(paving, Rect2(-4.46, 0.1, 2.9, 2.9), 3, 4)
+	paving.index()
 	var slab := season.ground(true)
 	var paths := MeshInstance3D.new()
 	paths.mesh = paving.commit()
@@ -220,38 +222,6 @@ func walking_height(at: Vector3) -> float:
 	_last_foot_point = local
 	_last_foot_height = to_global(Vector3(local.x, high, local.z)).y
 	return _last_foot_height
-
-
-func _pave(surface: SurfaceTool, rect: Rect2, columns: int, rows: int) -> void:
-	var row_depth := rect.size.y / rows
-	var width := rect.size.x / columns
-	for row in rows:
-		var stagger := width * 0.5 * (row % 2)
-		for col in range(columns + row % 2):
-			var left := maxf(rect.position.x, rect.position.x + col * width - stagger)
-			var right := minf(rect.end.x, rect.position.x + (col + 1) * width - stagger)
-			var stone := Rect2(left, rect.position.y + row * row_depth, right - left, row_depth).grow(-0.012)
-			var tone := 0.84 + 0.04 * posmod(row * 7 + col * 3 + floori(left), 5)
-			var sample_id := posmod(row * 37 + col * 17 + floori(left * 21.0), 251)
-			surface.set_color(Color(tone, tone, tone, sample_id / 255.0))
-			# 单次绘制整条路。窄斜面接住侧光，缝口露出下方泥土。
-			var rim := PackedVector2Array([stone.position, Vector2(stone.end.x, stone.position.y), stone.end, Vector2(stone.position.x, stone.end.y)])
-			var inner := stone.grow(-0.029)
-			var top := PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)])
-			surface.set_normal(Vector3.UP)
-			for k in [0, 1, 2, 0, 2, 3]:
-				surface.add_vertex(Vector3(top[k].x, 0.078, top[k].y))
-			for k in 4:
-				var j := (k + 1) % 4
-				var edge := rim[j] - rim[k]
-				var outward := Vector2(edge.y, -edge.x).normalized()
-				surface.set_normal(Vector3(outward.x, 1.0, outward.y).normalized())
-				var a := Vector3(rim[k].x, 0.043, rim[k].y)
-				var b := Vector3(rim[j].x, 0.043, rim[j].y)
-				var c := Vector3(top[j].x, 0.078, top[j].y)
-				var d := Vector3(top[k].x, 0.078, top[k].y)
-				for point: Vector3 in [a, b, c, a, c, d]:
-					surface.add_vertex(point)
 
 
 func _buildings() -> void:
@@ -701,7 +671,8 @@ func _sync_side_yard(run: Dictionary) -> bool:
 		K.box(_side_yard, Vector3(6.1, 0.045, 4.2), season.ground(false, false), Vector3(13.3, 0.022, 4.7))
 		var flags := SurfaceTool.new()
 		flags.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_pave(flags, Rect2(10.25, 2.60, 6.1, 4.2), 6, 6)
+		Flagstone.pave(flags, Rect2(10.25, 2.60, 6.1, 4.2), 6, 6)
+		flags.index()
 		K._mesh(_side_yard, flags.commit(), season.ground(true, false), Vector3.ZERO)
 		_side_lantern = Arch.lantern(_side_yard, Vector3(15.8, 2.2, 3.0))
 		Arch.set_lantern(_side_lantern, _night)

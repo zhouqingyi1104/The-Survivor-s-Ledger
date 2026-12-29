@@ -82,6 +82,15 @@ func _ready() -> void:
 				if not correct:
 					failures += 1
 					push_error("桥口 %.2f, %.2f 的可见石面高度异常：%.3f m" % [probe.x, probe.z, surface])
+	for axis: float in City.Plan.BRIDGES:
+		# Along the crest, joints and both ramps, including the 7 mm recessed bed.
+		for offset in [-3.75, -3.20, -1.92, -0.33, 0.0, 0.72, 1.95, 3.05, 3.78]:
+			var sample_point := Vector3(axis, 0, City.RIVER_Z + offset)
+			var visible_y := _rendered_height(ground, sample_point + Vector3.UP * ground._street_height(sample_point))
+			cases += 1
+			if absf(visible_y - ground._street_height(sample_point)) >= 0.01:
+				failures += 1
+				push_error("Uneven bridge at %s: %.3f" % [sample_point, visible_y])
 	ground.free()
 	print("City routes: %d cases, %d failures" % [cases, failures])
 	await get_tree().process_frame

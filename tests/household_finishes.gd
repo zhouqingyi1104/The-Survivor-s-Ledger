@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Flagstone := preload("res://scripts/world/flagstone.gd")
 const House := preload("res://scripts/world/home_house.gd")
 const Household := preload("res://scripts/world/household_models.gd")
 
@@ -51,6 +52,10 @@ func _initialize() -> void:
 		push_error("Wooden floor must have grain, relief, roughness and per-board edge coordinates")
 		quit(1)
 		return
+	if not _check_flags():
+		push_error("Flagstones must have reproducible, varied cuts and stay below the finished floor")
+		quit(1)
+		return
 	print("[household_finishes] PASS")
 	quit()
 
@@ -69,6 +74,32 @@ func _has_timber(room: Node3D) -> bool:
 		var span := Rect2(board[0], Vector2.ZERO)
 		for edge in board: span = span.expand(edge)
 		return board.size() == uv.size() and span.size.x > 0.95 and span.size.y > 0.95 and span.size.x <= 1.0 and span.size.y <= 1.0
+	return false
+
+
+func _check_flags() -> bool:
+	var rect := Rect2(-1.15, -4.7, 2.3, 11.75)
+	var first: Array = []
+	for pass_index in 2:
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		Flagstone.pave(tool, rect, 2, 16)
+		tool.index()
+		var mesh := tool.commit()
+		if mesh.get_surface_count() != 1: return false
+		var data := mesh.surface_get_arrays(0)
+		if pass_index == 1: return data == first
+		first = data
+		if data[Mesh.ARRAY_TEX_UV] == null or data[Mesh.ARRAY_TEX_UV2] == null: return false
+		var sizes := {}
+		for i in data[Mesh.ARRAY_VERTEX].size():
+			var point: Vector3 = data[Mesh.ARRAY_VERTEX][i]
+			if not rect.has_point(Vector2(point.x, point.z)) or point.y > 0.079 or point.y < 0.032: return false
+			var dist: Vector2 = data[Mesh.ARRAY_TEX_UV][i]
+			var size: Vector2 = data[Mesh.ARRAY_TEX_UV2][i]
+			if not Rect2(Vector2.ZERO, size).grow(0.001).has_point(dist): return false
+			sizes[roundi(size.x * 100)] = true
+		if sizes.size() < 10 or not is_equal_approx(mesh.get_aabb().end.y, 0.078): return false
 	return false
 
 
