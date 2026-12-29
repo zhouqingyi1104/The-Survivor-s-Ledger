@@ -11,6 +11,7 @@ var signs := preload("res://scripts/ui/street_labels.gd").new()
 var _bridge: Node3D
 var _portrait: Node3D
 var _target := ""
+var _framed := ""
 var _talking := false
 var _before := Vector3.ZERO
 var _framing: Tween
@@ -43,8 +44,15 @@ func build_market(place: String, arrived: Callable) -> void:
 func sync_market(place: String, speakers: Dictionary, reopened: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
 	world.sync_visit(Game.run,place,speakers,reopened,minute,home_sign)
 	if not world.walking:
+		if _framed != place:
+			_framed = place
+			rig.yaw = _bearing(place)
 		rig.target = _bridge if place == "home" else world.walker
 		rig.snap()
+
+
+func _bearing(place: String) -> float:
+	return 0.0 if place == "home" else deg_to_rad(float(CityWorld.PLACES[place][1]))
 
 
 func follow_speaker(place: String, talking: bool) -> void:
@@ -60,14 +68,15 @@ func follow_speaker(place: String, talking: bool) -> void:
 	if talking:
 		_before = Vector3(rig.yaw,rig.pitch,rig.dist)
 		# 右栏占去四成画面，让两位说话人落在左侧空处的中间。
-		_portrait.position = world.walker.position+Vector3(1.15,0.13,0)
+		_portrait.position = world.walker.position + Vector3(1.15,0.13,0).rotated(Vector3.UP, _bearing(place))
 		rig.target = _portrait
 	else:
 		rig.target = world.walker
 	_framing = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_framing.tween_property(rig,"dist",7.4 if talking else _before.z,0.46)
 	_framing.tween_property(rig,"pitch",-22.0 if talking else _before.y,0.46)
-	_framing.tween_property(rig,"yaw",0.0 if talking else _before.x,0.46)
+	var angle := _bearing(place) if talking else _before.x
+	_framing.tween_property(rig,"yaw",rig.yaw + angle_difference(rig.yaw, angle),0.46)
 
 
 func walk(from: String, to: String) -> void:

@@ -81,10 +81,69 @@ func _sweep() -> void:
 	check(shown>2 and clipped>2,"既能看到标记也有出屏的标记 "+str([shown,clipped]))
 
 
+func _map() -> void:
+	var screen = main._screen
+	var before := Game.run.duplicate(true)
+	var fares := {}
+	for value in screen.hud.find_children("*", "Label", true, false):
+		if value.has_meta("city_fare"): fares[value.get_meta("city_fare")] = value.text
+	if not check(fares.size() == 9 and not fares.has("home") and fares.rice_shop == "1 时辰" and fares.builder == "2 时辰", "当前地点不显示零时辰，桥头和西工巷耗时不同"): return
+	await click(_find_button(screen.hud, "看城图"))
+	if not check(main.has_modal("city_map") and screen.signs.hit.is_empty(), "城图打开时不能点穿街牌"): return
+	var chart = main._modals.city_map.find_child("Linchuan", true, false)
+	if not check(is_instance_valid(chart) and chart._buttons.size() == 10, "十处地点都要在城图上"): return
+	var occupied := []
+	for id: String in chart._buttons:
+		var pin: Button = chart._buttons[id]
+		var box := pin.get_global_rect()
+		if not check(get_viewport().get_visible_rect().encloses(box) and not occupied.any(func(r: Rect2): return box.intersects(r)), "地名出界或重叠 " + id): return
+		occupied.append(box)
+		await click(pin)
+		if not check(chart._selected == id and chart._confirm.disabled == (id == "home"), "点地名只选路线 " + id): return
+		if not check(not chart._details.get_global_rect().intersects(chart._confirm.get_global_rect()), "行程文字压住了出发键 " + id): return
+		if id == "builder": await _save("signs-04-map")
+	if not check(before == Game.run and not screen.world.walking, "预览改动了存档、随机数或时辰"): return
+	await key(KEY_ESCAPE)
+	await frames(3)
+	if not check(not main.has_modal("city_map") and before == Game.run, "合上城图不结算行程"): return
+
+
+func _map_trip() -> void:
+	var screen = main._screen
+	var start := int(Game.run.hour)
+	await click(_find_button(screen.hud, "看城图"))
+	if not check(main.has_modal("city_map"), "在米行也能打开城图"): return
+	var chart = main._modals.city_map.find_child("Linchuan", true, false)
+	await click(chart._buttons["home"])
+	if not check(not chart._confirm.disabled and chart._confirm.text == "回家卸货", "回家路线可确认"): return
+	await click(chart._confirm)
+	if not check(not main.has_modal("city_map") and Game.run.loc == "home" and Game.run.hour == start + 1 and screen.world.walking, "从城图出发只扣一趟路费"): return
+	screen.world.finish_walk()
+	await frames()
+	if not check(not main.has_modal("shop") and Game.run.hour == start + 1, "城图出发跳步不得重复结算"): return
+	Game.run.day = 3
+	Game.run.hour = 4
+	Game.run.loc = "pharmacy"
+	Game.refresh()
+	await frames(4)
+	await click(_find_button(screen.hud, "看城图"))
+	if not check(main.has_modal("city_map"), "第三天也能看临近打烊的店"): return
+	chart = main._modals.city_map.find_child("Linchuan", true, false)
+	await click(chart._buttons["rice_shop"])
+	if not check(chart._confirm.disabled and chart._confirm.tooltip_text.contains("关门"), "到米行正好午时禁止出发"): return
+	await click(chart._buttons["builder"])
+	if not check(Pre.travel_cost(Game.run, "builder") == 3 and not chart._details.get_global_rect().intersects(chart._confirm.get_global_rect()), "跨城路线或最拥挤的说明栏异常"): return
+	await _save("signs-05-deadlines")
+	await key(KEY_ESCAPE)
+	await frames(3)
+
+
 func _city() -> void:
 	Game.run = State.new_run("scholar",Game.meta,5000,"normal",[],[],[],true)
 	Game.go("pre")
 	await frames(9)
+	await _map()
+	if failed: return
 	if not _inspect(): return
 	await _sweep()
 	var start := int(Game.run.hour)
@@ -102,7 +161,8 @@ func _city() -> void:
 	check(main.has_modal("shop") and main._screen.signs.hit.is_empty(),"进铺后不隔窗点选街道")
 	await key(KEY_ESCAPE)
 	await frames()
-	check(Game.run.hour==start+cost,"跳过步行不重收时辰")
+	if not check(Game.run.hour==start+cost,"跳过步行不重收时辰"): return
+	await _map_trip()
 
 
 func _visit() -> void:

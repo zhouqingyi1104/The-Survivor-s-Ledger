@@ -1713,7 +1713,7 @@ func test_vehicle() -> void:
 	check(Inv.count(r.home, "donkey_cart") + Inv.count(r.cart, "donkey_cart") == 0, "灾后驴车没清掉")
 	check(Inv.count(r.home, "cart") + Inv.count(r.cart, "cart") == 0, "灾后独轮车没清掉")
 	print("载具：徒步 %d 斤 / 近处 %d 时辰 / 营造坊 %d 时辰；板车 +20、独轮车 +40、驴车 +70 且远路 %d 时辰" % [
-		walk_cap, walk_cost, int(Pre.shop("builder").travel), far])
+		walk_cap, walk_cost, Pre.Plan.hours("home", "builder"), far])
 	_ok("test_vehicle")
 
 

@@ -1,6 +1,5 @@
 extends Node3D
-## 临川城（备劫三日）：一条河东西横穿，家在南岸，过石拱桥是北岸的长街，铺子一字排开、门脸朝南；
-## 长街正中有石阶上山，山上是青云观。
+## 临川城（备劫三日）。南岸东西两市，过三座桥通往河街，穿巷到观前街，循石阶登青云观。
 ## 点铺子 → 主角沿街走过去。铺子门口人越来越多（拥挤 / 哄抢），关门的钉上门板。光随时辰走。
 
 signal arrived(place: String)
@@ -30,25 +29,13 @@ const MODEL_SHOPS := {
 	"grocery": ["clothing_store_brown", 0.0, 0.7], "builder": ["horse_room", 90.0, 0.7], "temple": ["bookstore_green", -90.0, 0.8],
 }
 
-## 地点：[门前站位, 朝向（门面朝哪）, 所在街道 z]
-## [门前站位, 门脸朝向（0° 朝南，对着镜头）, 所在街道 z]
-const PLACES := {
-	"home":      [Vector3(0, 0, 13.0), 180.0, 13.0],
-	"rice_shop": [Vector3(-9, 0, -2.0), 0.0, -1.0],
-	"market":    [Vector3(9, 0, -2.0), 0.0, -1.0],
-	"grocery":   [Vector3(-19, 0, -2.0), 0.0, -1.0],
-	"smithy":    [Vector3(19, 0, -2.0), 0.0, -1.0],
-	"pharmacy":  [Vector3(-29, 0, -2.0), 0.0, -1.0],
-	"bookshop":  [Vector3(29, 0, -2.0), 0.0, -1.0],
-	"pawnshop":  [Vector3(-39, 0, -2.0), 0.0, -1.0],
-	"builder":   [Vector3(44, 0, -2.0), 0.0, -1.0],
-	"temple":    [Vector3(0, 0, -9.0), 0.0, -1.0],
-}
-const RIVER_Z := 5.0
-const BRIDGE_HALF_WIDTH := 1.59
-const STREETS := [Rect2(-47.0, -2.8, 96.0, 3.6), Rect2(-1.8, 8.0, 3.6, 6.0)]
-const PAVING_TOP := 0.05
+const Plan = preload("res://scripts/core/city_plan.gd")
+const PLACES := Plan.PLACES
+const RIVER_Z := Plan.RIVER_Z
+const BRIDGE_HALF_WIDTH := Plan.BRIDGE_HALF_WIDTH
+const PAVING_TOP := Plan.PAVING_TOP
 
+var _streets := Plan.paving()
 var season := Season.new()
 var sky: Dictionary
 ## 长街上可以跑开，进铺和过桥拐弯时收步。游戏内的赶路时辰由 Pre.travel 结算。
@@ -79,7 +66,7 @@ func _ready() -> void:
 	# 静态的方块按材质合并；关门才显示的门板留着
 	K.merge_static(self, _boards.values() + _crowds.values())
 	walker = Figure.new()
-	walker.step_sound = "step_snow"
+	walker.step_sound = "step_stone"
 	walker.hero = true
 	add_child(walker)
 
@@ -93,34 +80,21 @@ func _ground() -> void:
 	water.shader = preload("res://scripts/world/city_river.gdshader")
 	water = season.surface(water)
 	K.box(self, Vector3(160, 0.05, 6), water, Vector3(0, 0.02, RIVER_Z))
-	for bank in [-1, 1]:
-		# 驳岸从两侧接到桥缘，中间留出宽 3.18 米的斜桥面。
-		for side in [-1, 1]:
-			var bank_x: float = side * (80.0 + BRIDGE_HALF_WIDTH) * 0.5
-			K.box(self, Vector3(80.0 - BRIDGE_HALF_WIDTH, 0.40, 0.54), K.STONE_DARK, Vector3(bank_x, 0.09, RIVER_Z + bank * 3.2))
-			var stone_x: float = side * (19.0 + BRIDGE_HALF_WIDTH) * 0.5
-			var pier := K.node(self, Vector3(stone_x, -0.11, RIVER_Z + bank * 3.18))
-			Craft.courses(pier, 19.0 - BRIDGE_HALF_WIDTH, 0.45, 0.62)
-	Craft.bridge(self, Vector3(0, 0, RIVER_Z))
-	# 北岸长街、过桥到家的路、上山的石阶
-	var road := season.street()
-	for street: Rect2 in STREETS:
-		var at := street.get_center()
-		K.box(self, Vector3(street.size.x, 0.04, street.size.y), road, Vector3(at.x, PAVING_TOP - 0.02, at.y))
-	for k in 8:
-		K.box(self, Vector3(3.5, 0.4 * (k + 1), 0.9), K.STONE, Vector3(0, 0.2 * (k + 1), -9.6 - k * 0.85))
-	# 青云观的台地沿阶道退台；平台前缘开口，石阶与山门接通。
-	for side in [-1, 1]:
-		var terrace := K.node(self, Vector3(side * 5.48, 0, -17.9))
-		Craft.courses(terrace, 7.15, 2.18, 0.76)
-		K.box(terrace, Vector3(7.3, 0.18, 0.93), K.STONE, Vector3(0, 2.24, 0))
-		var inner := K.node(self, Vector3(side * 4.7, 2.12, -18.47))
-		Craft.courses(inner, 5.62, 1.0, 0.62)
-	K.box(self, Vector3(16.7, 3.09, 8.0), K.STONE_DARK, Vector3(0, 1.54, -22.6))
-	K.box(self, Vector3(17.25, 0.15, 8.4), season.ground(true, false), Vector3(0, 3.125, -22.5))
-	# 南岸河边一座凉亭（cs-studio）
-	if Assets.building(self, "gazebo", Vector3(-8.5, 0, RIVER_Z + 6.2), 0.0, 0.5) == null:
-		var pavilion := Arch.hall(self, Vector3(-8.5, 0, RIVER_Z + 6.2), 0, 3.6, 2.8, 2.55, [], false)
+	# 三处桥口在驳岸上各留足桥宽，走路与铺面均从城图取坐标。
+	for bank: int in [-1, 1]:
+		var start := -80.0
+		for x: float in Plan.BRIDGES:
+			_bank(start, x - BRIDGE_HALF_WIDTH, bank)
+			start = x + BRIDGE_HALF_WIDTH
+		_bank(start, 80.0, bank)
+	for x: float in Plan.BRIDGES:
+		Craft.bridge(self, Vector3(x, 0, RIVER_Z))
+	_pave()
+	_temple_steps()
+	# 西桥北侧的歇脚亭，给通向观前街的巷子让路。
+	var rest := Vector3(-23, 0, -14)
+	if Assets.building(self, "gazebo", rest, 0.0, 0.5) == null:
+		var pavilion := Arch.hall(self, rest, 0, 3.6, 2.8, 2.55, [], false)
 		for side in [-1, 1]:
 			K.cyl(pavilion.node, 0.11, 0.13, 2.55, K.WOOD, Vector3(side * 1.72, 1.275, -1.28))
 		K.box(pavilion.node, Vector3(3.2, 0.11, 0.41), K.WOOD_LIGHT, Vector3(0, 0.51, -1.15))
@@ -136,6 +110,57 @@ func _ground() -> void:
 		Craft.ridge(summit, 117.0, 49.0, 34.0 + (k % 3) * 5.0, 12 + k, true)
 
 
+func _bank(left: float, right: float, bank: int) -> void:
+	var material := Assets.pbr("rock_01", 2.4, Color("#9a9c99"))
+	K.box(self, Vector3(right - left, 0.40, 0.54), material, Vector3((left + right) * 0.5, 0.09, RIVER_Z + bank * 3.2))
+	var a := maxf(-31, left)
+	var b := minf(31, right)
+	var pier := K.node(self, Vector3((a + b) * 0.5, -0.11, RIVER_Z + bank * 3.18))
+	Craft.courses(pier, b - a, 0.45, 0.62)
+
+
+## 沿 Z 切片并合并重叠的横段，十字路口只铺一层，转镜头时不会有两块石面闪烁。
+func _pave() -> void:
+	var edges: Array[float] = []
+	for bed: Rect2 in _streets:
+		edges.append(bed.position.y)
+		edges.append(bed.end.y)
+	edges.sort()
+	var stone := season.street()
+	for i in range(1, edges.size()):
+		var start := edges[i - 1]
+		var depth := edges[i] - start
+		if depth < 0.001: continue
+		var mid := start + depth * 0.5
+		var spans: Array[Rect2] = []
+		for bed: Rect2 in _streets:
+			if bed.position.y < mid and bed.end.y > mid: spans.append(bed)
+		spans.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.x < b.position.x)
+		var right := -INF
+		var left := -INF
+		for j in spans.size():
+			if right < spans[j].position.x: left = spans[j].position.x
+			right = maxf(right, spans[j].end.x)
+			if j + 1 == spans.size() or right < spans[j + 1].position.x:
+				K.box(self, Vector3(right - left, PAVING_TOP, depth), stone, Vector3((left + right) * 0.5, PAVING_TOP * 0.5, mid))
+
+
+func _temple_steps() -> void:
+	var base: float = PLACES.temple[0].z - 1.5
+	var stone := Assets.pbr("rock_01", 2.6, Color("#cbd0d3"))
+	# 十六级、每级高二十厘米，最后一级与山门平台齐平。
+	for k in 16:
+		var h := 0.2 * (k + 1)
+		K.box(self, Vector3(3.65, h, 0.47), stone, Vector3(0, h * 0.5, base - 0.45 * (k + 0.5)))
+	for side in [-1, 1]:
+		var terrace := K.node(self, Vector3(side * 5.3, 0, base - 6.74))
+		Craft.courses(terrace, 6.95, 2.18, 0.76)
+		K.box(terrace, Vector3(7.0, 0.18, 0.93), stone, Vector3(0, 2.24, 0))
+		var inner := K.node(self, Vector3(side * 4.7, 2.12, base - 7.31))
+		Craft.courses(inner, 5.62, 1.0, 0.62)
+	K.box(self, Vector3(16.7, 3.09, 8.0), K.STONE_DARK, Vector3(0, 1.54, base - 11.2))
+	K.box(self, Vector3(17.25, 0.15, 8.4), season.ground(true, false), Vector3(0, 3.125, base - 11.4))
+
 
 func _building(id: String) -> void:
 	var spot: Vector3 = PLACES[id][0]
@@ -143,7 +168,7 @@ func _building(id: String) -> void:
 	var dir := Vector3(sin(deg_to_rad(facing)), 0, cos(deg_to_rad(facing)))
 	var center := spot - dir * 4.0
 	if id == "temple":
-		center = Vector3(0, 3.2, -21.0)
+		center = spot + Vector3(0, 3.2, -13.0)
 	var w := 7.0
 	var d := 4.5
 	var h := 3.4
@@ -501,7 +526,7 @@ func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dict
 				add_child(person)
 				var hue := fposmod(float(hash(entry.person))*0.00031,1.0)
 				person.setup("villager",Color.from_hsv(hue,0.39,0.57))
-			person.position = PLACES[id][0] + Vector3(-1.32,0,0.35)
+			person.position = PLACES[id][0] + Vector3(-1.32,0,0.35).rotated(Vector3.UP, deg_to_rad(PLACES[id][1]))
 			person.position.y = _street_height(person.position)
 			person.face(PLACES[id][0] - person.position)
 			var nameplate := K.text3d(person,entry.person,Vector3(0,2.3,0),36,Color("#ffe5ac"),true,0.008)
@@ -533,8 +558,13 @@ func speaker_active(place: String, active: bool) -> void:
 
 
 func _street_height(pos: Vector3) -> float:
-	var height := Craft.bridge_height(pos.z - RIVER_Z) if absf(pos.x) <= BRIDGE_HALF_WIDTH else 0.0
-	for street: Rect2 in STREETS:
+	var height := 0.0
+	if absf(pos.z - RIVER_Z) < 3.9:
+		for x: float in Plan.BRIDGES:
+			if absf(pos.x - x) <= BRIDGE_HALF_WIDTH:
+				height = Craft.bridge_height(pos.z - RIVER_Z)
+				break
+	for street: Rect2 in _streets:
 		if street.has_point(Vector2(pos.x, pos.z)):
 			return maxf(height, PAVING_TOP)
 	return height
@@ -555,18 +585,13 @@ func setup_walker(kind: String) -> void:
 	walker.setup(kind)
 
 
-## 同街沿街直达；只有跨河换街时才绕到中央桥头。
+## 结算、城图预览与实际行走共用起终点和拐点。
 func walk(from: String, dest: String) -> void:
 	var a: Vector3 = PLACES[from][0]
-	var b: Vector3 = PLACES[dest][0]
-	var za: float = PLACES[from][2]
-	var zb: float = PLACES[dest][2]
-	_path = [Vector3(a.x, 0, za)]
-	if za != zb:
-		_path.append(Vector3(0, 0, za))
-		_path.append(Vector3(0, 0, zb))
-	_path.append(Vector3(b.x, 0, zb))
-	_path.append(b)
+	var path := Plan.route(from, dest)
+	_path.clear()
+	for i in range(1, path.size()):
+		_path.append(Vector3(path[i].x, 0, path[i].y))
 	walker.position = a
 	walker.position.y = _street_height(a)
 	_travel_speed = 0.0

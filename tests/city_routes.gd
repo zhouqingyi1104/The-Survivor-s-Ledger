@@ -2,6 +2,23 @@ extends Node
 ## Check the actual walk() route for every ordered pair of city destinations.
 const City = preload("res://scripts/world/city_world.gd")
 
+const Pre = preload("res://scripts/core/pre.gd")
+const State = preload("res://scripts/core/state.gd")
+const ORDER := ["home", "rice_shop", "market", "grocery", "smithy", "pharmacy", "bookshop", "pawnshop", "builder", "temple"]
+# 独立列出从门口到街心、走最近的横街与桥梁、再进到另一家门口的总长。
+const DISTANCE := [
+	[0, 24, 15, 23, 24, 24, 40, 16, 38, 31],
+	[24, 0, 29, 19, 28, 46, 32, 38, 16, 27],
+	[15, 29, 0, 36, 11, 37, 41, 29, 25, 44],
+	[23, 19, 36, 0, 45, 29, 35, 31, 33, 26],
+	[24, 28, 11, 45, 0, 46, 40, 38, 24, 53],
+	[24, 46, 37, 29, 46, 0, 62, 12, 60, 53],
+	[40, 32, 41, 35, 40, 62, 0, 54, 24, 15],
+	[16, 38, 29, 31, 38, 12, 54, 0, 52, 45],
+	[38, 16, 25, 33, 24, 60, 24, 52, 0, 37],
+	[31, 27, 44, 26, 53, 53, 15, 45, 37, 0],
+]
+
 class Ground extends City:
 	func _ready() -> void:
 		_ground()
@@ -20,25 +37,29 @@ func _ready() -> void:
 			city.walk(source, destination)
 			var start: Vector3 = City.PLACES[source][0]
 			var finish: Vector3 = City.PLACES[destination][0]
-			var za: float = City.PLACES[source][2]
-			var zb: float = City.PLACES[destination][2]
 			var length := 0.0
 			var previous := start
-			var safe_crossing := true
-			for point in city._path:
+			var safe := true
+			for point: Vector3 in city._path:
 				length += previous.distance_to(point)
-				# A segment crossing the river must stay on the bridge axis.
-				if minf(previous.z, point.z) < 2.0 and maxf(previous.z, point.z) > 8.0:
-					safe_crossing = safe_crossing and is_zero_approx(previous.x) and is_zero_approx(point.x)
+				safe = safe and _on_street(city, previous, point)
 				previous = point
-			var expected := absf(start.z - za) + absf(finish.z - zb)
-			if za == zb:
-				expected += absf(start.x - finish.x)
-			else:
-				expected += absf(start.x) + absf(za - zb) + absf(finish.x)
-			if not is_equal_approx(length, expected) or previous != finish or not safe_crossing:
+			var expected: int = DISTANCE[ORDER.find(source)][ORDER.find(destination)]
+			var return_path := City.Plan.route(destination, source)
+			return_path.reverse()
+			var route_ok := is_equal_approx(length, expected) and safe and previous == finish
+			route_ok = route_ok and return_path == City.Plan.route(source, destination)
+			if not route_ok:
 				failures += 1
 				push_error("Bad route %s -> %s: %s" % [source, destination, city._path])
+			cases += 1
+			if not _clock(source, destination, expected):
+				failures += 1
+				push_error("行程或结算不符 %s -> %s：应走 %d" % [source, destination, expected])
+	cases += 1
+	if not _deadlines():
+		failures += 1
+		push_error("临近打烊、宵禁或非法地点的结算异常")
 	for hz in [30, 60, 120]:
 		cases += 1
 		if not _run_to_shop(city, hz):
@@ -48,22 +69,71 @@ func _ready() -> void:
 	city.free()
 	var ground := Ground.new()
 	add_child(ground)
-	for bank: int in [-1, 1]:
-		for x: float in [-2.15, -0.74, 0.0, 0.74, 2.15]:
-			cases += 1
-			var probe := Vector3(x, 0.0, City.RIVER_Z + bank * 3.45)
-			var surface := _rendered_height(ground, probe)
-			var on_bridge := absf(x) < 1.0
-			var correct := absf(surface - ground._street_height(probe)) < 0.01 if on_bridge else surface >= 0.285
-			if is_zero_approx(x):
-				print("桥口 z=%.2f 实际网格 %.3f m，落脚 %.3f m" % [probe.z, surface, ground._street_height(probe)])
-			if not correct:
-				failures += 1
-				push_error("桥口 %.2f, %.2f 的可见石面高度异常：%.3f m" % [x, probe.z, surface])
+	for axis: float in [-18.0, 0.0, 18.0]:
+		for bank: int in [-1, 1]:
+			for x: float in [-2.15, -0.74, 0.0, 0.74, 2.15]:
+				cases += 1
+				var probe := Vector3(axis + x, 0.0, City.RIVER_Z + bank * 3.45)
+				var surface := _rendered_height(ground, probe)
+				var on_bridge := absf(x) < 1.0
+				var correct := absf(surface - ground._street_height(probe)) < 0.01 if on_bridge else surface >= 0.285
+				if is_zero_approx(x):
+					print("桥口 x=%.2f z=%.2f 实际网格 %.3f m，落脚 %.3f m" % [axis, probe.z, surface, ground._street_height(probe)])
+				if not correct:
+					failures += 1
+					push_error("桥口 %.2f, %.2f 的可见石面高度异常：%.3f m" % [probe.x, probe.z, surface])
 	ground.free()
 	print("City routes: %d cases, %d failures" % [cases, failures])
 	await get_tree().process_frame
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+func _on_street(city: City, first: Vector3, last: Vector3) -> bool:
+	if first.x != last.x and first.z != last.z: return false
+	# 每二十五厘米取一个落脚点，包括所有拐角。河道里每一步都必须在三座桥的轴线上。
+	var steps := ceili(first.distance_to(last) * 4.0)
+	if steps <= 0: return false
+	for index in steps + 1:
+		var p := first.lerp(last, float(index) / steps)
+		if p.z >= 2.0 and p.z <= 8.0:
+			if p.x not in [-18.0, 0.0, 18.0] or first.x != last.x: return false
+		if city._street_height(p) < City.PAVING_TOP - 0.0001: return false
+	return true
+
+
+func _clock(source: String, destination: String, units: int) -> bool:
+	var run := State.new_run("scholar", State.new_meta(), 5000, "normal", [], [], [], true)
+	run.loc = source
+	var before := run.duplicate(true)
+	var cost := 1 if units <= 24 else (2 if units <= 48 else 3)
+	if Pre.travel_cost(run, destination) != cost or Pre.travel_cost(run, source) != 0: return false
+	if Pre.travel_block(run, destination) != "" or before != run: return false
+	if Pre.travel(run, destination) != "" or run.loc != destination or run.hour != before.hour + cost: return false
+	if Pre.travel_cost(run, source) != cost: return false
+	run.home.donkey_cart = 1
+	return Pre.travel_cost(run, source) == (2 if cost == 3 else 1)
+
+
+func _deadlines() -> bool:
+	var run := State.new_run("scholar", State.new_meta(), 5000, "normal", [], [], [], true)
+	run.day = 3
+	run.hour = 4
+	run.loc = "pharmacy"
+	var before := run.duplicate(true)
+	if not Pre.travel(run, "rice_shop").contains("关门") or before != run: return false
+	if Pre.travel(run, "unknown") == "" or before != run: return false
+	run.loc = "home"
+	if Pre.travel_block(run, "rice_shop") != "": return false
+	run.loc = "pharmacy"
+	run.hour = 6
+	before = run.duplicate(true)
+	if not Pre.travel(run, "builder").contains("宵禁") or before != run: return false
+	run.loc = "smithy"
+	if Pre.travel_block(run, "builder") != "": return false
+	run.loc = "builder"
+	run.hour = 8
+	run.cart.rice = 1
+	return Pre.travel(run, "home") == "" and run.cart.is_empty() and Pre.hours_left(run) == -1
 
 
 func _rendered_height(ground: Node3D, probe: Vector3) -> float:

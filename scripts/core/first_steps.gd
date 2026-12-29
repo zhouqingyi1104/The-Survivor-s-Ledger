@@ -89,18 +89,29 @@ static func prep(run: Dictionary) -> Dictionary:
 	if not builder.is_empty() and int(run.day) == int(Pre.shop("builder").order_last_day) and _count(run, "rice") + _count(run, "millet") > 0 and _count(run, "firewood") + _count(run, "charcoal") > 0:
 		return builder
 	var keep_trip: bool = run.loc != "home" and Pre.vow_risk(run, "home_trips") != ""
+	var unloaded := {}
+	if not run.cart.is_empty() and run.loc != "home" and not keep_trip:
+		unloaded = run.duplicate()
+		unloaded.hour = int(run.hour) + Pre.travel_cost(run, "home")
+		unloaded.loc = "home"
+		unloaded.home = run.home.duplicate()
+		Inv.add_all(unloaded.home, run.cart)
+		unloaded.cart = {}
 	for row in supplies(run):
 		if int(row.have) >= int(row.need): continue
 		if row.shop != run.loc and Pre.travel_block(run, row.shop) != "": continue
-		if not _offer(run, row).is_empty():
+		var direct := _offer(run, row)
+		# 顺路卸掉沉货可以免跑第二趟。绕路会错过关门或宵禁就不指回家。
+		if not unloaded.is_empty() and Pre.travel_block(unloaded, row.shop) == "":
+			var via_home := int(unloaded.hour) - int(run.hour) + Pre.travel_cost(unloaded, row.shop)
+			if direct.is_empty() or via_home <= Pre.travel_cost(run, row.shop):
+				var after := _offer(unloaded, row)
+				if not after.is_empty() and direct.is_empty():
+					return _step("home", "回家卸货", "车上装不下%s了。卸货后还有时间再去%s。" % [row.name, Pre.shop(row.shop).name])
+				if int(after.get("count", 0)) > int(direct.get("count", 0)):
+					return _step("home", "顺路卸货", "回家卸车再去%s，路上仍只需 %d 时辰，还能多带些%s。" % [Pre.shop(row.shop).name, via_home, row.name])
+		if not direct.is_empty():
 			return _step(row.shop, "去" + Pre.shop(row.shop).name, row.hint)
-		if not run.cart.is_empty() and run.loc != "home" and not keep_trip:
-			var unloaded := run.duplicate()
-			unloaded.home = run.home.duplicate()
-			Inv.add_all(unloaded.home, run.cart)
-			unloaded.cart = {}
-			if not _offer(unloaded, row).is_empty():
-				return _step("home", "回家卸货", "车上装不下%s了。半途回家只算路程，还能再出门。" % row.name)
 	if not builder.is_empty(): return builder
 	if keep_trip:
 		return _step("end", "回家歇息", "已单独回过一趟。收工会顺便卸车，不会破「一趟」。")

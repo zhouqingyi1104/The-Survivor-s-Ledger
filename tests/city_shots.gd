@@ -5,16 +5,17 @@ extends Node3D
 const CityWorld = preload("res://scripts/world/city_world.gd")
 const State = preload("res://scripts/core/state.gd")
 
-const VIEWS := [
-	["grocery", Vector3(-19, 5, 12), Vector3(-19, 2, -5)],
-	["pawnshop", Vector3(-39, 5, 12), Vector3(-39, 2, -5)],
-	["market", Vector3(9, 5, 12), Vector3(9, 2, -5)],
-	["bookshop", Vector3(29, 5, 12), Vector3(29, 2, -5)],
-	["builder", Vector3(44, 5, 12), Vector3(44, 2, -5)],
-	["temple", Vector3(0, 9, 4), Vector3(0, 4, -20)],
-	["gazebo", Vector3(-8.5, 6, 22), Vector3(-8.5, 1, 11)],
-	["wide", Vector3(0, 30, 34), Vector3(0, 0, -4)],
-]
+func _views() -> Array:
+	var views := []
+	for id in CityWorld.PLACES:
+		if id == "temple": continue
+		var at: Vector3 = CityWorld.PLACES[id][0]
+		var front := Vector3.BACK.rotated(Vector3.UP, deg_to_rad(CityWorld.PLACES[id][1]))
+		views.append([id, at + front * 10.0 + Vector3.UP * 5.0, at - front * 3.0 + Vector3.UP * 2.0])
+	views.append(["temple", Vector3(0, 9, -8), Vector3(0, 4, -30)])
+	views.append(["gazebo", Vector3(-23, 6, -3), Vector3(-23, 1, -14)])
+	views.append(["wide", Vector3(0, 38, 40), Vector3(0, 0, -4)])
+	return views
 
 
 func _ready() -> void:
@@ -37,7 +38,7 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	DirAccess.make_dir_recursive_absolute(out)
-	for v in VIEWS:
+	for v in _views():
 		cam.global_position = v[1]
 		cam.look_at(v[2], Vector3.UP)
 		for k in 6:

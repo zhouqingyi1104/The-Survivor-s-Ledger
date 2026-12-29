@@ -2,6 +2,7 @@ extends "res://scripts/ui/screens/world_screen.gd"
 ## 备劫三日（3D 临川城）：点铺子（或左边的地名）走过去，到了自动打开铺子。对应原版 PreDisasterMap。
 
 const Pre = preload("res://scripts/core/pre.gd")
+const CityMap = preload("res://scripts/ui/dialogs/city_map.gd")
 const PrepWork = preload("res://scripts/ui/dialogs/prep_work.gd")
 const CityWorld = preload("res://scripts/world/city_world.gd")
 const CamRig = preload("res://scripts/world/cam_rig.gd")
@@ -17,15 +18,36 @@ var _work_destination := ""
 var _framed_loc := ""
 
 
-## 不同地点要不同的机位，原因见 _frame()。
+var _vista: Node3D
+var _turn: Tween
+
+
+## 过桥前就能看清对岸，抵店后从门面这一侧看进铺子。
+func _bearing(loc: String) -> float:
+	return deg_to_rad(-11.0 if loc == "home" else float(CityWorld.PLACES[loc][1]))
+
+
 func _frame(loc: String) -> void:
-	# 从桥侧斜看自家门庭，开着的院门和屋内陈设同时入画；沿街的铺子仍正面取景。
-	rig.yaw = deg_to_rad(152.0) if loc == "home" else 0.0
-	if loc == "home" and is_equal_approx(rig.dist, 30.0):
-		rig.dist = 23.5
-	elif _framed_loc == "home" and is_equal_approx(rig.dist, 23.5):
-		rig.dist = 30.0
+	rig.target = _vista if loc == "home" else world.walker
+	if _framed_loc == loc: return
+	_cancel_turn()
+	rig.yaw = _bearing(loc)
 	rig.snap()
+	_framed_loc = loc
+
+
+func _cancel_turn() -> void:
+	if _turn and _turn.is_valid(): _turn.kill()
+
+
+func _pan_to(id: String) -> void:
+	_cancel_turn()
+	rig.target = world.walker
+	_framed_loc = id
+	var delta_yaw := angle_difference(rig.yaw, _bearing(id))
+	if absf(delta_yaw) < 0.01: return
+	_turn = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_turn.tween_property(rig, "yaw", rig.yaw + delta_yaw, 0.65 + absf(delta_yaw) * 0.55)
 
 
 func build_world() -> void:
@@ -35,8 +57,12 @@ func build_world() -> void:
 	world.arrived.connect(_on_arrived)
 	rig = CamRig.new()
 	rig.target = world.walker
-	rig.pitch = -46.0
-	rig.dist = 30.0
+	_vista = Node3D.new()
+	world.add_child(_vista)
+	_vista.position = CityWorld.PLACES.home[0] + Vector3(0, 0, -6.7)
+	rig.pitch = -43.0
+	rig.dist = 32.0
+	rig.orbit_started.connect(_cancel_turn)
 	rig.max_dist = 48.0
 	world.add_child(rig)
 
@@ -49,11 +75,7 @@ func build_overlay() -> void:
 func sync_world() -> void:
 	world.sync(Game.run)
 	if not world.walking:
-		# 只在换地点时重新取景，玩家自己转过的角度不会被每帧重置
-		if _framed_loc != str(Game.run.loc):
-			_frame(str(Game.run.loc))
-			_framed_loc = str(Game.run.loc)
-		rig.snap()
+		_frame(str(Game.run.loc))
 
 
 func _process(_delta: float) -> void:
@@ -104,9 +126,14 @@ func _depart(id: String, for_work: bool) -> void:
 		return
 	_work_destination = id if for_work else ""
 	world.walk(from, id)
+	_pan_to(id)
 
 
 func _on_arrived(_place: String) -> void:
+	if _turn and _turn.is_valid():
+		_cancel_turn()
+		rig.yaw = _bearing(Game.run.loc)
+	_frame(Game.run.loc)
 	Game.changed.emit()
 	if _work_destination != "":
 		var arrived_for_work: bool = Game.run.loc == _work_destination
@@ -237,11 +264,21 @@ func _status(run: Dictionary) -> void:
 	corner_panel(v, Control.PRESET_TOP_LEFT)
 
 
+func _open_map() -> void:
+	if world.walking or modal_open() or Game.run.phase != "pre": return
+	CityMap.open(go_to)
+
+
 func _places(run: Dictionary) -> void:
 	var v := UI.vbox(3)
 	var heading := UI.hbox(6)
 	heading.add_child(Marks.icon(&"route", 24))
 	heading.add_child(UI.heading("临川城", 20, UI.DAI))
+	heading.add_child(UI.spacer())
+	var map := UI.button("看城图", _open_map, world.walking, "先看走法和到家时辰，再决定是否出发。")
+	map.add_theme_font_size_override("font_size", 16)
+	map.set_meta("city_map", true)
+	heading.add_child(map)
 	v.add_child(heading)
 	var ids := ["home"]
 	ids.append_array(Data.table("shops").keys())
@@ -252,15 +289,20 @@ func _places(run: Dictionary) -> void:
 		var title: String = "家" if id == "home" else ("★ " if star else "") + Pre.shop(id).name
 		var block := "" if here else Pre.travel_block(run, id)
 		var suffix := ("（跳过赶路）" if world.walking else "（在此）") if here else ""
-		var b := UI.button(title + suffix, func(): go_to(id), block != "" and not here, block)
+		var hint := "" if here else Pre.route_summary(run, id)
+		var b := UI.button(title + suffix, func(): go_to(id), block != "" and not here, hint)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size.x = 150
 		h.add_child(Marks.on_button(b, id, 24))
 		if here:
 			b.add_theme_stylebox_override("normal", UI._box(Color("#e3dbc4"), UI.DAI, 1, 3, 12, 6))
+		if not here:
+			var cost := Pre.travel_cost(run, id)
+			var timing := UI.label("%d 时辰" % cost, 14, UI.INK_FAINT if block != "" else (UI.DAI if cost == 1 else UI.EMBER))
+			timing.set_meta("city_fare", id)
+			h.add_child(timing)
 		if id != "home":
 			var status := Pre.status(run, id)
-			h.add_child(UI.label("%d 时辰" % Pre.travel_cost(run, id), 14, UI.INK_FAINT))
 			h.add_child(UI.tag(status, STATUS_COLORS.get(status, UI.INK_SOFT)))
 		v.add_child(h)
 	var p := corner_panel(v, Control.PRESET_CENTER_LEFT, 14, 0.82)

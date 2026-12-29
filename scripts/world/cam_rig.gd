@@ -2,6 +2,8 @@ extends Node3D
 ## 跟随镜头：斜俯视，滚轮缩放，右键（或中键）拖动转视角：左右转向、上下调俯仰。
 ## 演出时可以临时挪到别处（goto / release）。
 
+signal orbit_started
+
 var target: Node3D
 var yaw := 0.0
 var pitch := -54.0
@@ -58,6 +60,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			dist = minf(max_dist, dist + 1.0)
 	var mm := event as InputEventMouseMotion
 	if mm != null and (mm.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)) != 0:
+		orbit_started.emit()
 		yaw -= mm.relative.x * 0.006
 		pitch = clampf(pitch - mm.relative.y * 0.25, -80.0, -20.0)
 

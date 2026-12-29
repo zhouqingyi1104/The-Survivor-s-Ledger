@@ -2,6 +2,7 @@ extends RefCounted
 ## 备劫三日：城中采购。对应原版 PreDisasterMap / ShopUI / ChecklistManager：
 ## 走动耗时辰，独轮车有负重上限，回家才能卸货；铺子越往后越挤、越贵，有的会关门。
 
+const Plan = preload("res://scripts/core/city_plan.gd")
 const Data = preload("res://scripts/core/data.gd")
 const Inv = preload("res://scripts/core/inv.gd")
 const Rng = preload("res://scripts/core/rng.gd")
@@ -103,8 +104,41 @@ static func cart_weight(run: Dictionary) -> float:
 static func travel_cost(run: Dictionary, dest: String) -> int:
 	if dest == run.loc:
 		return 0
-	var base := int(shop(run.loc).travel) if dest == "home" else int(shop(dest).travel)
+	var base := Plan.hours(run.loc, dest)
 	return maxi(1, int(round(float(base) * float(vehicle(run).get("travel", 1.0)))))
+
+
+## 预览只读档，不抽堵路的随机数。出发后到店和再回家的时刻都以当前载具估算。
+static func route_info(run: Dictionary, dest: String) -> Dictionary:
+	var cost := travel_cost(run, dest)
+	var eta := int(run.hour) + cost
+	var there := run.duplicate()
+	there.loc = dest
+	there.hour = eta
+	var back := travel_cost(there, "home")
+	var bridge := Plan.crossing(run.loc, dest)
+	var via := "过" + bridge
+	if bridge == "":
+		via = "沿%s走" % Plan.PLACES[dest][3] if Plan.PLACES[dest][3] == Plan.PLACES[run.loc][3] else "沿街穿巷，不必过桥"
+	var tips := PackedStringArray()
+	if dest != "home":
+		if dest == "builder" and int(run.day) > int(shop(dest).order_last_day):
+			tips.append("工匠已停接新活。")
+		if status(there, dest) == "哄抢": tips.append("人多，可能多耗 1 时辰。")
+		if eta + back >= State.CURFEW_HOUR:
+			tips.append("再回家就赶不上出门了。可直接收工卸货。")
+	elif eta >= State.CURFEW_HOUR:
+		tips.append("到家已宵禁，也可以直接收工卸货。")
+	return {"cost": cost, "arrival": State.HOURS[eta % 12], "via": via, "back": back,
+		"home": State.HOURS[(eta + back) % 12], "warning": "".join(tips)}
+
+
+static func route_summary(run: Dictionary, dest: String) -> String:
+	var trip := route_info(run, dest)
+	var block := travel_block(run, dest)
+	var hint := "%s · %d 时辰 · 约%s时到" % [trip.via, trip.cost, trip.arrival]
+	if block != "": return hint + "\n" + block
+	return hint + ("\n" + trip.warning if trip.warning != "" else "")
 
 
 static func hours_left(run: Dictionary) -> int:
@@ -190,13 +224,16 @@ static func move_rain_grain(run: Dictionary, choice: String) -> String:
 static func travel_block(run: Dictionary, dest: String) -> String:
 	if run.phase != "pre":
 		return "现在不能出门。"
+	if dest not in Plan.PLACES or run.get("loc", "") not in Plan.PLACES:
+		return "城图上找不到这条路。"
 	if dest == run.loc:
 		return "已经在这里了。"
 	if dest != "home":
-		if int(run.hour) + travel_cost(run, dest) >= State.CURFEW_HOUR:
+		var eta := int(run.hour) + travel_cost(run, dest)
+		if eta >= State.CURFEW_HOUR:
 			return "赶到时已经宵禁了。"
 		var arrival := run.duplicate()
-		arrival.hour = int(run.hour) + travel_cost(run, dest)
+		arrival.hour = eta
 		if status(arrival, dest) == "关门":
 			if status(run, dest) != "关门":
 				return "赶到时已经关门了。"
