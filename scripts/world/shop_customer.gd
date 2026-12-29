@@ -7,6 +7,14 @@ const PLACES := [
 	Vector2(1.77, 2.36), Vector2(-2.65, 1.77), Vector2(3.72, 1.45), Vector2(-2.76, 2.69),
 ]
 
+## 远景由同一套导入网格离线合批。原身、头发和衣服沿用同一个骨架，单独保留每人的外袍染色。
+const DISTANT := {
+	"male_short": preload("res://assets/models/folk/market_male_short.res"),
+	"female_short": preload("res://assets/models/folk/market_female_short.res"),
+}
+var _near_meshes: Array[MeshInstance3D] = []
+var _far_mesh: MeshInstance3D
+
 var _rng := RandomNumberGenerator.new()
 var _counter := Vector3.ZERO
 var _road := Vector3.ZERO
@@ -42,16 +50,36 @@ func join_shop(shop: String, index: int, height_at: Callable) -> void:
 	var robe := Color.from_hsv(_rng.randf_range(0.0, 0.15), _rng.randf_range(0.2, 0.45), _rng.randf_range(0.3, 0.6))
 	setup("villager", robe)
 	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if part.visible: _near_meshes.append(part)
 		if part.name in [&"Eyebrows", &"Eyes"]:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# 只调节引擎导入时生成的细节层次。近看仍使用原来的网格和衣料。
 		part.lod_bias = 0.68
+	_prepare_distance(robe)
 	move_speed = 0.0
+
+
+func _prepare_distance(robe: Color) -> void:
+	var body := _model.find_child("Body", true, false) as MeshInstance3D
+	if body == null or not DISTANT.has(_look.body): return
+	_far_mesh = MeshInstance3D.new()
+	_far_mesh.name = "Distant"
+	_far_mesh.visible = false
+	_far_mesh.mesh = DISTANT[_look.body]
+	_far_mesh.skin = body.skin
+	_far_mesh.skeleton = body.skeleton
+	_far_mesh.transform = body.transform
+	var coat := _far_mesh.mesh.surface_get_material(1).duplicate() as StandardMaterial3D
+	coat.albedo_color = robe
+	_far_mesh.set_surface_override_material(1, coat)
+	body.get_parent().add_child(_far_mesh)
 
 
 ## 远处约四十像素高的排队街坊分批求骨骼姿态。走路、朝向和交谈时钟仍逐帧更新。
 func set_distant(distant: bool) -> void:
 	if distant == (_pose_interval > 0.0): return
+	if _far_mesh != null:
+		_far_mesh.visible = distant
+		for part in _near_meshes: part.visible = not distant
 	if distant:
 		_pose_interval = 1.0 / 30.0
 		_pose_elapsed = _pose_interval * fposmod(float(get_index()) * 0.618 + _exchange_start, 1.0)

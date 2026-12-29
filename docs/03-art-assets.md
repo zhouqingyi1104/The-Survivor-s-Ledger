@@ -75,6 +75,8 @@
 用法：在 Blender 里把动画套到人物上、换上服装、改配色，导出 GLB 给 Godot。
 主角、街上的百姓都用它；僵尸用同一副骨骼，套上官帽、黄符，配僵直的蹦跳动作。
 
+市集排队的街坊使用两套远景网格 `assets/models/folk/market_{male,female}_short.res`（合计约 163 KiB）。原有短衣男女的头发、脸和内衫合为一个表面，外袍单独染色。距离按镜头到各铺人群中心计算，超过 28 米换远景，回到 24 米以内恢复近景，前后沿用同一副骨架。需要重烘时在导入完毕的项目副本内运行 `godot --headless -s res://tools/pipeline/bake_market_lod.gd`，复核 `npc_scene_motion` 和远近景同机位画面后更新资源。
+
 ## 二、可选（要登录 Sketchfab 才能下载，需要你自己下）
 
 Sketchfab 的下载需要登录账号，我不能代为注册或登录。以下都是 **CC-BY**，用的话要在游戏里署名：

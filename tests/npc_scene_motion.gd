@@ -108,9 +108,30 @@ func _check_queue_budget(city: City, run: Dictionary, shop: Node3D) -> void:
 	check(shop.get_child_count() == 10 and city._incoming.is_empty(), "an open shop never filled up")
 	var lead := shop.get_child(0) as City.Customer
 	check(shop.visible and shop.can_process() and lead._pose_interval > 0.0, "visible distant queue is frozen or not budgeted")
+	var meshes := {}
+	for customer: City.Customer in shop.get_children():
+		var far := customer._far_mesh
+		check(far != null and far.is_visible_in_tree(), "distant streetfolk need a skinned mesh")
+		if far == null: return
+		var body := customer._model.find_child("Body", true, false) as MeshInstance3D
+		check(far.skin == body.skin and far.get_node(far.skeleton) == customer._skel, "the distance switch must retain skin and skeleton")
+		check(customer._near_meshes.all(func(m): return not m.visible), "far view drew both meshes")
+		check(far.mesh.get_surface_count() == 2 and (far.get_active_material(1) as BaseMaterial3D).albedo_color == customer._look.robe, "clothes keep their colour in two batches")
+		var indices := 0
+		for i in far.mesh.get_surface_count():
+			var arrays := far.mesh.surface_get_arrays(i)
+			indices += arrays[Mesh.ARRAY_INDEX].size()
+			check(arrays[Mesh.ARRAY_WEIGHTS].size() == arrays[Mesh.ARRAY_VERTEX].size() * 4, "distant skin weights")
+		check(indices > 3000 and indices < 15000, "distant mesh triangle budget")
+		var type: String = customer._look.body
+		if meshes.has(type): check(meshes[type] == far.mesh, "identical outfits share geometry")
+		meshes[type] = far.mesh
+	check(meshes.size() == 2, "both streetfolk cuts need a distant version")
+	var skeleton := lead._skel
 	camera.position.z -= 24
 	city._update_crowds()
 	check(shop.can_process() and is_zero_approx(lead._pose_interval) and lead._ap.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, "close-up poses must be smooth")
+	check(not lead._far_mesh.visible and lead._near_meshes.all(func(m): return m.visible) and lead._skel == skeleton, "return to detailed streetfolk in place")
 	camera.position.z += 24
 	camera.rotation.y = PI
 	city._update_crowds()
