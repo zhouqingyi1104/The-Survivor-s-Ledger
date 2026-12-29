@@ -8,6 +8,19 @@ const PH_TEX := "res://assets/third_party/polyhaven/textures/%s/%s_%s.jpg"
 const PACKED_EARTH := preload("res://assets/materials/packed_earth.webp")
 const BUILDINGS := "res://assets/models/buildings/%s.glb"
 
+const BODIES := {
+	"male_short": "res://assets/models/characters/male_short.glb",
+	"male_long": "res://assets/models/characters/male_long.glb",
+	"female_short": "res://assets/models/characters/female_short.glb",
+	"female_long": "res://assets/models/characters/female_long.glb",
+	# 两个女身来自 413 Games，许可见 assets/third_party/413games/NOTICE.txt。
+	"maid": "res://assets/third_party/413games/base-motion-v7.glb",
+	"moon": "res://assets/third_party/413games/moon-motion-v7.glb",
+}
+const ANIM_LIB := "res://assets/third_party/quaternius/ual/UAL1_Standard.glb"
+# 预读和角色创建从同一处选择主角。moon 为戴尖帽的月，maid 为女仆装。
+const HERO_BODY := "moon"
+
 static var _scenes := {}
 static var _mats := {}
 

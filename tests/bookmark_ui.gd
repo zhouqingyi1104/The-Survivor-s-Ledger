@@ -87,6 +87,7 @@ func _regular() -> void:
 	r.cart = {"rice":2}
 	_save(r)
 	if not await _reload("续写此录"): return
+	check(main._screen.opens_in_city, "按备荒书签预读城内场景")
 	check("米行" in labels_in(main._screen),"显示备荒上次停的店铺")
 	await _capture("resume-01-cart")
 	Game.run = r
@@ -96,6 +97,7 @@ func _regular() -> void:
 	day.play_time.periods[2] = 7261000
 	_save(day)
 	if not await _reload("续写此录"): return
+	check(not main._screen.opens_in_city, "按宅院书签预读，不能误用内存里的备荒局面")
 	var lines := labels_in(main._screen)
 	check("半扇医馆门" in lines and "08:40" in lines and "2:01:01" in lines,"以磁盘卷为准，显示篇章、小时和有效时长")
 	check(get_viewport().gui_get_focus_owner()==menu_button("续写此录"),"键盘首项仍是续写")

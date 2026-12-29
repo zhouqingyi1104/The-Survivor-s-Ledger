@@ -5,6 +5,8 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 const Demo = preload("res://scripts/dev/demo.gd")
 const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 
+const OpeningTextures = preload("res://scripts/world/opening_textures.gd")
+
 const SCREENS := {
 	"title": "res://scripts/ui/screens/title_screen.gd",
 	"roles": "res://scripts/ui/screens/roles_screen.gd",
@@ -32,6 +34,7 @@ var _backdrop: Control
 var _reading_wash: ColorRect
 var _was_reading := false
 var _play_time := preload("res://scripts/core/play_time.gd").new()
+var _opening: OpeningTextures
 var _quitting := false
 var _world_started_ms := -1
 var _world_started_frame := -1
@@ -181,6 +184,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _opening != null:
+		_opening.collect()
+		_opening = null
 	if RenderingServer.frame_post_draw.is_connected(_on_world_drawn):
 		RenderingServer.frame_post_draw.disconnect(_on_world_drawn)
 	Sfx.end_session()
@@ -269,7 +275,14 @@ func _show(target: String) -> void:
 	_screen = UI.full_rect(load(SCREENS[target]).new())
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
+	# 切到实景前收回在途文件，直接让 load() 复用缓存。创建树后才释放多余引用。
+	var entering := "uses_world" in _screen
+	if entering and _opening != null: _opening.collect()
 	_holder.add_child(_screen)
+	if entering:
+		_opening = null
+	elif target == "title" and _opening == null and DisplayServer.get_name() != "headless":
+		_opening = OpeningTextures.new(_screen.opens_in_city)
 	if target=="post" and Game.reading():
 		preload("res://scripts/ui/dialogs/reading_room.gd").practice(Game.take_reading_intro())
 	if "uses_world" in _screen and DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
@@ -283,6 +296,7 @@ func _show(target: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _opening != null: _opening.step()
 	if not _toast_entries.is_empty(): _place_notices()
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return

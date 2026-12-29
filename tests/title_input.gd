@@ -60,7 +60,7 @@ func world_shortcuts(main: Control) -> void:
 	check(false, "未找到宅院速度按钮")
 
 
-func keyboard_journey(main: Control) -> void:
+func keyboard_journey(main: Control, before: Resource) -> void:
 	Game.go("title")
 	if not await activate("自选开局"): return
 	if not await activate("就是他了"): return
@@ -79,6 +79,12 @@ func keyboard_journey(main: Control) -> void:
 		check(current != null and current.get_meta("challenge_choice", "") == choice, "勾选后焦点没有回到该选项")
 	if not await activate("按所选开局"): return
 	check(Game.screen == "pre" and Game.run.difficulty == "mild", "纯键盘自选开局没有进入指定难度的城镇")
+	check(main._opening == null, "进入实景没有释放预读引用")
+	var reused := false
+	for material: ShaderMaterial in main._screen.world.season._materials.values():
+		if material.shader == preload("res://scripts/world/market_ground.gd").SURFACE and material.get_shader_parameter("paving_color") == before:
+			reused = true
+	check(before != null and reused, "进城没有复用标题读到的石板纹理")
 	for ending in ["dead", "ending"]:
 		Game.hold_screen = false
 		preload("res://scripts/dev/demo.gd").setup(ending)
@@ -103,6 +109,13 @@ func _ready() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	await get_tree().create_timer(0.2).timeout
+	const Assets = preload("res://scripts/world/assets.gd")
+	var paving: String = Assets.PH_TEX % ["stone_floor", "stone_floor", "diff"]
+	var warming = main._opening
+	if warming == null:
+		push_error("标题没有安排预读")
+		get_tree().quit(1)
+		return
 	var button: Button
 	for node in main.find_children("*", "Button", true, false):
 		# 「新开一卷」现在直接开局（见 quick_start），这里点「自选开局」验路由
@@ -126,7 +139,14 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var passed: bool = Game.screen == "roles"
 	print("Title mouse click: ", "PASS" if passed else "FAIL")
-	await keyboard_journey(main)
+	while not warming._todo.is_empty() or not warming._pending.is_empty():
+		await get_tree().process_frame
+	var before := ResourceLoader.get_cached_ref(paving)
+	check(before is Texture2D and before in warming._held, "标题没有预读临川的青石路面")
+	check(ResourceLoader.has_cached(Assets.ROWBOAT.get_base_dir().path_join("hull_diff.jpg")), "备荒开局缺少河埠纹理")
+	check(Game.screen == "roles" and Game.run.is_empty(), "资源预读不能开局")
+	warming = null
+	await keyboard_journey(main, before)
 	await world_shortcuts(main)
 	print("键盘开局与结算：%d 处失败" % failures)
 	main.queue_free()

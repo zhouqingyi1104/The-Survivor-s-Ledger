@@ -14,6 +14,7 @@ const SEAL := Color("#9c453b")
 const GOLD := Color("#d8b26a")
 
 var _vig
+var opens_in_city := true
 
 
 func build() -> void:
@@ -124,8 +125,10 @@ func build() -> void:
 	scroll.add_child(menu)
 
 	var meta: Dictionary = Game.meta
+	opens_in_city = true
 	if Game.has_save():
 		var source := Game.bookmark()
+		opens_in_city = source.get("run", {}).get("phase", "pre") == "pre"
 		var page := Bookmark.page(source)
 		if not page.is_empty():
 			var slip := Slip.new()

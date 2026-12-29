@@ -17,16 +17,8 @@ const NIGHT_MIXAMO := preload("res://assets/models/folk/night_mixamo.res")
 const NIGHT_BLADE := preload("res://assets/models/folk/night_blade.res")
 const COMBAT_HIT_BEAT := 0.105
 
-const BODIES := {
-	"male_short": "res://assets/models/characters/male_short.glb",
-	"male_long": "res://assets/models/characters/male_long.glb",
-	"female_short": "res://assets/models/characters/female_short.glb",
-	"female_long": "res://assets/models/characters/female_long.glb",
-	# 413games 的两套女身（CC0，见 assets/third_party/413games/NOTICE.txt）：女儿节的女仆和戴尖帽的月
-	"maid": "res://assets/third_party/413games/base-motion-v7.glb",
-	"moon": "res://assets/third_party/413games/moon-motion-v7.glb",
-}
-const ANIM_LIB := "res://assets/third_party/quaternius/ual/UAL1_Standard.glb"
+const BODIES := K.Assets.BODIES
+const ANIM_LIB := K.Assets.ANIM_LIB
 
 ## 两套骨骼：Quaternius 那套骨头叫 Head / spine_03 / pelvis，动作取 UAL 动画库；
 ## 413games 那套是 Mixamo 骨头（冒号被 Godot 换成下划线），自带 Camp_ 待机/互动，主角移动另用重定向的 UAL。
@@ -62,9 +54,7 @@ const LOOKS := {
 	"villager_f": {"body": "female_short", "robe": Color("#8a5a4a"), "pants": Color("#3b342c"), "hat": ""},
 }
 
-## 主角（hero）：一律换成女身，加「仙气」这一套装束——披帛、腰绦、步摇、灵光，衣料改丝绸。
-## moon = 戴尖帽那一套（仙气），maid = 女仆那一套，想换直接改这一个值。
-const HERO_BODY := "moon"
+const HERO_BODY := K.Assets.HERO_BODY
 
 ## 仙气配色：月白的衣、青灰的绦、墨黑的发、冷白的光。身份色只用来染一点，别盖过去。
 const FAIRY_ROBE := Color("#eef1f4")
@@ -72,7 +62,6 @@ const FAIRY_SASH := Color("#b9d6e2")
 const FAIRY_HAIR := Color("#241f27")
 const FAIRY_GLOW := Color("#cfeaff")
 
-static var _scenes := {}
 static var _lib: AnimationLibrary
 static var _surface_finishes := {}
 
@@ -130,9 +119,7 @@ var _fixes: Array = []
 
 
 static func _scene(path: String) -> PackedScene:
-	if not _scenes.has(path):
-		_scenes[path] = load(path)
-	return _scenes[path]
+	return K.Assets._scene(path)
 
 
 static func _anim_library() -> AnimationLibrary:
