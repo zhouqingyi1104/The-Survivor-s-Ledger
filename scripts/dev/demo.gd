@@ -242,7 +242,11 @@ static func after_screen(scene: String, screen: Node) -> void:
 
 ## 按一份像样的采购单买完三日，进入劫中第一日。
 static func _to_post() -> void:
+	# 从标题直达宅院，备荒交易照常结算，省掉同一帧内就会被移除的整座临川城。
+	var holding := Game.hold_screen
+	if Game.screen == "title": Game.hold_screen = true
 	Game.new_game("escort")
+	Game.hold_screen = holding
 	var run: Dictionary = Game.run
 	Pre.travel(run, "builder")
 	for f in ["door_bar", "water_vat", "stove"]:

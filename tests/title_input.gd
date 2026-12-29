@@ -36,7 +36,14 @@ func activate(text: String) -> bool:
 
 
 func world_shortcuts(main: Control) -> void:
+	Game.go("title")
+	var visits := []
+	var record := func(where: String): visits.append(where)
+	Game.screen_changed.connect(record)
 	preload("res://scripts/dev/demo.gd").setup("post")
+	Game.screen_changed.disconnect(record)
+	check(visits == ["post"] and not Game.hold_screen, "直达宅院应只建一个世界，且不锁住后续切屏")
+	check(Game.run.phase == "post" and Game.run.pday == 1 and Game.run.home.get("rice", 0) > 0, "直达宅院应保留三日采买所得")
 	Game.hold_screen = false
 	Game.go("post")
 	for i in 6: await get_tree().process_frame

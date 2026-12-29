@@ -179,8 +179,7 @@ func _ready() -> void:
 	Game.screen_changed.connect(_show)
 	Game.toast.connect(show_toast)
 	get_viewport().gui_focus_changed.connect(_reveal_focus)
-	_show(Game.screen)
-	_run_demo_if_asked()
+	_open_initial_screen()
 
 
 func _exit_tree() -> void:
@@ -554,7 +553,8 @@ func _expire_toast(text: String, panel: PanelContainer) -> void:
 # ---------- 截图演示 ----------
 # godot --path . -- --demo=post --shot=res://shots/post.png
 
-func _run_demo_if_asked() -> void:
+## 普通启动立即显示标题。命令行指定去处时，由演示第一次切屏直接搭建目标界面。
+func _open_initial_screen() -> void:
 	var demo := ""
 	var shot := ""
 	var delay := 1.2
@@ -566,10 +566,14 @@ func _run_demo_if_asked() -> void:
 		elif arg.begins_with("--delay="):
 			delay = float(arg.trim_prefix("--delay="))
 	if demo == "":
+		_show(Game.screen)
 		return
 	Game.no_save = true
 	await get_tree().process_frame
+	if _quitting or not is_inside_tree(): return
 	Demo.setup(demo)
+	# 参数未知，或演示沿用当前界面而未发出切屏信号。
+	if _screen == null: _show(Game.screen)
 	for k in 3:
 		await get_tree().process_frame
 	Demo.after_screen(demo, _screen)
