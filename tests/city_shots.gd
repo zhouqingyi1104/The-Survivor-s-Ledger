@@ -47,7 +47,25 @@ func _ready() -> void:
 		var img := get_viewport().get_texture().get_image()
 		if img.save_png(out.path_join("%s.png" % v[0])) != OK:
 			push_error("写图失败：" + str(v[0]))
-			get_tree().quit(1)
+			await _finish(1)
 			return
 		print("saved ", v[0])
-	get_tree().quit()
+	await _finish(0)
+
+
+## 这个工具单独启动城景，不经过主窗口的退出流程。等最后一帧交给渲染线程，
+## 再确认已排队的低优先级编译任务都已开始，避免冷启动拍完图后卡在退出。
+func _finish(status: int) -> void:
+	var tree := get_tree()
+	if OS.has_feature("windows") and RenderingServer.get_current_rendering_method() == &"forward_plus":
+		await tree.process_frame
+		RenderingServer.force_sync()
+		var marker := WorkerThreadPool.add_task(_queue_tail, false, "City shots exit")
+		while not WorkerThreadPool.is_task_completed(marker):
+			await tree.process_frame
+		WorkerThreadPool.wait_for_task_completion(marker)
+	tree.quit(status)
+
+
+static func _queue_tail() -> void:
+	pass

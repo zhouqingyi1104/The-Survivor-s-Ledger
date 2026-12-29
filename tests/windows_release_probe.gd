@@ -149,9 +149,21 @@ func _start() -> void:
 		if not await _visual(game):
 			return
 		print("[windows_release_probe] VISUAL PASS: four difficulty cards with real multipliers/descriptions; title mouse quick-start; first-day 08:00 offline event mouse choice; visible remaining travel/08:30 arrival/09:30 return; courtyard HUD/clock; 59 inventory cards; 6 screenshots; default save roundtrip")
+	# Like the chapter journey, test the real window's shutdown. Direct SceneTree.quit()
+	# skips mixer and render queue cleanup on a cold first visit.
+	if _only != "headless":
+		var session = get_tree().current_scene
+		if not _require(session != null and session != self and session.has_method("quit_game"), "main window cannot close normally"):
+			return
+		session.quit_game()
+		var sound = root.get_node_or_null("Sfx")
+		if not _require(session.process_mode == Node.PROCESS_MODE_DISABLED and sound != null
+				and sound._closing and sound._streams.is_empty(),
+				"normal quit must stop input and release active audio streams"):
+			return
 	_completed = true
 	print("[windows_release_probe] COMPLETE PASS only=%s checks=%d" % [_only, _checks])
-	quit(0)
+	if _only == "headless": quit(0)
 
 
 ## Start on a new player's default title. Keep the initial tutorial, clocks, walking,
