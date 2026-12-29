@@ -79,6 +79,9 @@ static func make(parent: Node3D, snow_extent := 24.0, residential := false) -> D
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 60.0
 	if residential:
+		# 鸟瞰院落和市集时，最近的两层阴影往往落在相机与屋顶间的空气里。
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = 0.41
 		sun.shadow_blur = 0.85
 		sun.directional_shadow_blend_splits = true
 	parent.add_child(sun)

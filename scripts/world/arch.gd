@@ -63,6 +63,7 @@ static func _ridge_caps(parent: Node3D, length: float, rise: float, material: Ma
 	var batch := MultiMeshInstance3D.new()
 	batch.multimesh = mm
 	batch.material_override = material
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(batch)
 
 

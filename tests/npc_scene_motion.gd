@@ -92,7 +92,40 @@ func _check_market(run: Dictionary) -> void:
 	run.hour = 6
 	city._sync_place(run, "rice_shop")
 	check(shop.get_child_count() == 0, "closed shop kept a visible crowd")
+	_check_queue_budget(city, run, shop)
 	city.free()
+
+
+func _check_queue_budget(city: City, run: Dictionary, shop: Node3D) -> void:
+	var camera := Camera3D.new()
+	city.add_child(camera)
+	camera.current = true
+	camera.position = shop.position + Vector3(0, 1.7, 33)
+	run.hour = 4
+	city._sync_place(run, "rice_shop", true)
+	check(shop.get_child_count() == 1 and city._incoming.get("rice_shop") == 10, "queues should grow over several frames")
+	for i in 12: city._update_crowds()
+	check(shop.get_child_count() == 10 and city._incoming.is_empty(), "an open shop never filled up")
+	var lead := shop.get_child(0) as City.Customer
+	check(shop.visible and shop.can_process() and lead._pose_interval > 0.0, "visible distant queue is frozen or not budgeted")
+	camera.position.z -= 24
+	city._update_crowds()
+	check(shop.can_process() and is_zero_approx(lead._pose_interval) and lead._ap.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE, "close-up poses must be smooth")
+	camera.position.z += 24
+	camera.rotation.y = PI
+	city._update_crowds()
+	check(not shop.visible and not shop.can_process(), "crowd behind the camera still ticking")
+	camera.rotation.y = 0.0
+	city._update_crowds()
+	check(shop.visible and shop.can_process() and shop.get_child(0) == lead, "camera return lost or replaced the queue")
+	run.day = 2
+	city._sync_place(run, "rice_shop", true)
+	run.day = 3
+	city._sync_place(run, "rice_shop", true)
+	run.hour = 6
+	city._sync_place(run, "rice_shop", true)
+	city._update_crowds()
+	check(shop.get_child_count() == 0 and city._incoming.is_empty(), "delayed arrivals entered after closing")
 
 
 func _check_home(run: Dictionary) -> void:

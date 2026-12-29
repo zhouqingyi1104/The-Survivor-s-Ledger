@@ -20,6 +20,8 @@ var _neighbor: Node3D
 var _speaks_first := false
 var _exchange_time := 0.0
 var _exchange_start := 0.0
+var _pose_interval := 0.0
+var _pose_elapsed := 0.0
 
 
 func join_shop(shop: String, index: int, height_at: Callable) -> void:
@@ -39,7 +41,25 @@ func join_shop(shop: String, index: int, height_at: Callable) -> void:
 	face(_waiting_facing)
 	var robe := Color.from_hsv(_rng.randf_range(0.0, 0.15), _rng.randf_range(0.2, 0.45), _rng.randf_range(0.3, 0.6))
 	setup("villager", robe)
+	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if part.name in [&"Eyebrows", &"Eyes"]:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# 只调节引擎导入时生成的细节层次。近看仍使用原来的网格和衣料。
+		part.lod_bias = 0.68
 	move_speed = 0.0
+
+
+## 远处约四十像素高的排队街坊分批求骨骼姿态。走路、朝向和交谈时钟仍逐帧更新。
+func set_distant(distant: bool) -> void:
+	if distant == (_pose_interval > 0.0): return
+	if distant:
+		_pose_interval = 1.0 / 30.0
+		_pose_elapsed = _pose_interval * fposmod(float(get_index()) * 0.618 + _exchange_start, 1.0)
+		_ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	else:
+		_ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		_pose_interval = 0.0
+		_pose_elapsed = 0.0
 
 
 func wait_with(other: Node3D, speaks_first: bool) -> void:
@@ -52,6 +72,11 @@ func wait_with(other: Node3D, speaks_first: bool) -> void:
 
 func _process(delta: float) -> void:
 	if not _height.is_valid() or delta <= 0.0: return
+	if _pose_interval > 0.0:
+		_pose_elapsed += delta
+		if _pose_elapsed >= _pose_interval:
+			_ap.advance(_pose_elapsed)
+			_pose_elapsed = 0.0
 	if is_instance_valid(_neighbor) and _neighbor.is_inside_tree():
 		_exchange_time = fmod(_exchange_time + delta, 15.0)
 		if _exchange_time < 5.0:

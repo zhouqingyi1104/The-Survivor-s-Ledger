@@ -593,6 +593,8 @@ static func lay_tiles(parent: Node3D, width: float, depth: float, material: Mate
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = mm
 		batch.material_override = material
+		# 瓦下的整块屋面已经投影，留住筒瓦本身的受光和檐口起伏。
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(batch)
 
 

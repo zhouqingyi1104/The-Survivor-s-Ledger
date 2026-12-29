@@ -36,7 +36,9 @@ static func material(base: Material, part: StringName, role: String, look: Dicti
 	var label := base.resource_name
 	if part != &"Hair" and part != &"Eyebrows" and part != &"Eyes" and not label.begins_with("MI_Superhero") and label not in ["Robe", "Pants", "Binding", "Shoes"]:
 		return null
-	var key := [base.get_instance_id(), part, role, look.body, look.robe, look.pants]
+	# 顾客的袍色各异，只有外袍材质需要跟着染色。肤色、眼睛、滚边等同款共用。
+	var dye: Color = look.robe if label == "Robe" else (look.pants if label == "Pants" else Color.WHITE)
+	var key := [base.get_instance_id(), part, role, look.body, dye]
 	if _materials.has(key):
 		return _materials[key]
 	var mat := base.duplicate() as StandardMaterial3D

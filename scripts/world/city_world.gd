@@ -58,6 +58,10 @@ var _shop_facing := 0.0
 var walker: Node3D
 var walking := false
 var _crowds := {}
+var _incoming := {}
+var _distant := {}
+var _last_eye := Transform3D.IDENTITY
+var _last_view := Vector2.ZERO
 var _witnesses := {}
 var _labels := {}
 var _signs := []
@@ -368,7 +372,7 @@ func sync(run: Dictionary) -> void:
 	var grain := str(run.get("flags", {}).get("rain_grain", ""))
 	_rice_hoist.show_grain(grain == "beam", {"rice": 1, "millet": 1} if grain == "" else {})
 	for id in PLACES:
-		_sync_place(run, id)
+		_sync_place(run, id, true)
 	if not walking:
 		_place_walker(run.loc)
 	var hour := int(run.hour)
@@ -379,7 +383,7 @@ func sync(run: Dictionary) -> void:
 		SkyKit.blend(sky, "noon", "dusk", (t - 0.5) * 2.0, 220)
 
 
-func _sync_place(run: Dictionary, id: String) -> void:
+func _sync_place(run: Dictionary, id: String, stagger := false) -> void:
 	var label: Label3D = _labels[id]
 	if id == "home":
 		label.position = label.get_meta("roof")
@@ -402,7 +406,47 @@ func _sync_place(run: Dictionary, id: String) -> void:
 	var n: int = {"正常": 1, "拥挤": 5, "哄抢": 10, "关门": 0}.get(status, 0)
 	if Pre.shop(id).kind != "goods":
 		n = mini(n, 2)
-	_set_crowd(id,n)
+	# 开门、关门立刻生效；拥挤时从各店交替入队，避免换日那一帧生成几十套骨架。
+	var current: int = _crowds[id].get_child_count()
+	if stagger and n > maxi(1, current):
+		_incoming[id] = n
+		if current == 0: _set_crowd(id, 1)
+	else:
+		_incoming.erase(id)
+		_set_crowd(id, n)
+
+
+func _update_crowds() -> void:
+	if not _incoming.is_empty():
+		var until := Time.get_ticks_usec() + 1500
+		for id in _incoming.keys():
+			var n: int = _crowds[id].get_child_count() + 1
+			var total: int = _incoming[id]
+			_incoming.erase(id)
+			if n < total: _incoming[id] = total
+			_set_crowd(id, n)
+			if Time.get_ticks_usec() >= until: break
+	var eye := get_viewport().get_camera_3d()
+	if eye == null: return
+	var size := eye.get_viewport().get_visible_rect().size
+	if eye.global_transform == _last_eye and size == _last_view: return
+	_last_eye = eye.global_transform
+	_last_view = size
+	var planes := eye.get_frustum()
+	for id in _crowds:
+		var crowd: Node3D = _crowds[id]
+		var center := crowd.global_transform * Vector3(0.4, 1, 1.8)
+		# 含摊位两端、两名走动顾客和转镜头的余量。屏外再留一段斜阳的影长。
+		var outside := 0.0
+		for plane: Plane in planes:
+			outside = maxf(outside, plane.distance_to(center))
+		crowd.process_mode = PROCESS_MODE_DISABLED if outside > 6.0 else PROCESS_MODE_INHERIT
+		crowd.visible = outside <= 11.0
+		var was_far: bool = _distant.get(id, false)
+		var far := eye.global_position.distance_to(center) > (24.0 if was_far else 28.0)
+		if far != was_far:
+			_distant[id] = far
+			for f: Customer in crowd.get_children(): f.set_distant(far)
 
 
 func _set_crowd(id: String, n: int) -> void:
@@ -415,6 +459,7 @@ func _set_crowd(id: String, n: int) -> void:
 		var f := Customer.new()
 		crowd.add_child(f)
 		f.join_shop(id, k, func(local: Vector3) -> float: return _street_height(crowd.transform * local))
+		f.set_distant(_distant.get(id, false))
 	if n >= 5:
 		var front: Customer = crowd.get_child(1)
 		var next: Customer = crowd.get_child(4)
@@ -427,6 +472,7 @@ func _set_crowd(id: String, n: int) -> void:
 ## 重游时只看已经修通的街和本次约好的人。沿用备劫的街道、桥、铺面和行走路径，
 ## 不触发旧银两、采买、雨粮或备劫时钟。证人站在铺面一侧，给主角留出街道。
 func sync_visit(run: Dictionary, place: String, speakers: Dictionary, open: Dictionary, minute: int, home_sign := "桥头 · 回家") -> void:
+	_incoming.clear()
 	_rice_hoist.show_grain(false,{})
 	_labels.home.text = home_sign
 	# 归市的镜头看向桥心，屋脊上的牌子投影会压到角色脸上。
@@ -528,6 +574,7 @@ func walk(from: String, dest: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_inside_tree(): _update_crowds()
 	if not walking:
 		walker.face_travel(Vector3(sin(_shop_facing), 0.0, cos(_shop_facing)), delta)
 		return
