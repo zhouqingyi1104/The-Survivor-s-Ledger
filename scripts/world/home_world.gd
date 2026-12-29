@@ -1280,7 +1280,7 @@ func set_time(run: Dictionary) -> void:
 	if _floor == "courtyard":
 		var visitor: ChronicleVisitor = spot_nodes.get(ChronicleVisitor.SPOT)
 		if visitor != null:
-			visitor.actor.global_position.y = walking_height(visitor.actor.global_position)
+			visitor.settle(walking_height)
 		if _dynamic.case_work.get_child_count() > 0:
 			var station: CaseScene = _dynamic.case_work.get_child(0)
 			station.partner.global_position.y = walking_height(station.partner.global_position)

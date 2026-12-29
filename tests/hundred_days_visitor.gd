@@ -86,6 +86,15 @@ func _ready() -> void:
 			screen.world.set_time(Game.run)
 			var guest: Dictionary = screen.world.spot_info(Visitor.SPOT)
 			check(str(guest.get("name", "")).begins_with(person) and guest.get("event") == event.id, "姓名、角色、信件一致 " + person)
+			var visitor := screen.world.spot_nodes.get(Visitor.SPOT) as Visitor
+			if visitor != null and Visitor.PEOPLE[person][4] in ["bucket", "basket", "pole"]:
+				var baggage := visitor.baggage
+				if check(baggage != null, "行李没有随身来 " + person):
+					var base := baggage.global_position
+					var delta := base - visitor.actor.global_position
+					check(Vector2(delta.x, delta.z).length() >= 0.64, "行李避开双脚 " + person)
+					check(base.distance_to(Visitor.STAND) > 0.72, "行李不占来客交谈位 " + person)
+					check(is_equal_approx(base.y, screen.world.walking_height(base)) and base.y > 0.05, "行李落在石板上 " + person)
 			seen[person] = true
 		Game.run.hundred_days.choices[event.id] = event.options[0].id
 	check(seen.size() == 9, "九名有名街坊均已现身")
