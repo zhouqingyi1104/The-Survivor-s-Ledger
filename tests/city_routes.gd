@@ -39,6 +39,10 @@ func _ready() -> void:
 	if not _batch_bounds():
 		failures += 1
 		push_error("临川实例的变换、染色或裁剪范围不正确")
+	cases += 1
+	if not _vertex_tints():
+		failures += 1
+		push_error("临川顶点色未区分手绘 sRGB、线性染色和不使用顶点色的表面")
 	for source in City.PLACES:
 		for destination in City.PLACES:
 			if source == destination:
@@ -170,6 +174,19 @@ func _batch_bounds() -> bool:
 	if batch.buffer.slice(28) != PackedFloat32Array([1, 0.5, 0.25, 1]) or batch.custom_aabb != bounds: return false
 	var plain := City.K.instances(mesh, poses)
 	return plain.buffer.size() == 24 and plain.buffer.slice(12) == rows and plain.custom_aabb == bounds
+
+
+func _vertex_tints() -> bool:
+	var finish := City.Stream.Finish.new()
+	for use_tint in [true, false]:
+		for srgb in [true, false]:
+			var base := StandardMaterial3D.new()
+			base.vertex_color_use_as_albedo = use_tint
+			base.vertex_color_is_srgb = srgb
+			var paint := finish.surface(base) as ShaderMaterial
+			if not paint or paint.get_shader_parameter("tint_vertices") != use_tint: return false
+			if paint.get_shader_parameter("tint_srgb") != (use_tint and srgb): return false
+	return true
 
 
 ## 两处近岸有系舟。核对导入的网格、吃水和码头间隙，防止改导入轴向后穿板或漂在水面上。

@@ -24,6 +24,7 @@ func surface(base: BaseMaterial3D) -> Material:
 	m.set_shader_parameter("dye", base.albedo_color)
 	m.set_shader_parameter("pigment", base.albedo_texture)
 	m.set_shader_parameter("tint_vertices", base.vertex_color_use_as_albedo)
+	m.set_shader_parameter("tint_srgb", base.vertex_color_use_as_albedo and base.vertex_color_is_srgb)
 	m.set_shader_parameter("double_sided", base.cull_mode == BaseMaterial3D.CULL_DISABLED)
 	m.set_shader_parameter("repeat_scale", base.uv1_scale)
 	m.set_shader_parameter("offset", base.uv1_offset)

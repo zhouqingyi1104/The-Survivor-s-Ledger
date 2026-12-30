@@ -23,6 +23,7 @@ uniform float threshold = 0.0;
 uniform float lining = 0.0;
 uniform float fiber = 0.0;
 uniform bool tint_vertices = false;
+uniform bool tint_srgb = false;
 uniform bool use_arm = false;
 uniform bool occlusion = false;
 uniform bool glow_mask = false;
@@ -37,6 +38,12 @@ varying vec3 weight;
 varying vec3 cloth_pos;
 
 void vertex() {
+	// 手绘梅花、竹叶和石料在插值前还原到线性空间。导入模型的线性染色保持原值。
+	if (tint_srgb && !OUTPUT_IS_SRGB) {
+		vec3 tint = COLOR.rgb;
+		COLOR.rgb = mix(pow((tint + 0.055) / 1.055, vec3(2.4)), tint / 12.92,
+			lessThan(tint, vec3(0.04045)));
+	}
 	UV = UV * repeat_scale.xy + offset.xy;
 	weight = vec3(0.0);
 	p = vec3(0.0);
