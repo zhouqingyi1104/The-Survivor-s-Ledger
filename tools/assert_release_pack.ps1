@@ -1,11 +1,21 @@
 # Inspect the standalone Windows release PCK in place. Never mount or execute its contents.
-param([Parameter(Mandatory = $true)][string]$PackPath, [byte[]]$EncryptionKey)
+param([Parameter(Mandatory = $true)][string]$PackPath, [byte[]]$EncryptionKey, [string]$OpeningCache)
 $ErrorActionPreference = 'Stop'
 $encrypted = $PSBoundParameters.ContainsKey('EncryptionKey')
 if ($encrypted) {
     if ($EncryptionKey.Length -ne 32 -or -not ($EncryptionKey -ne 0)) { throw 'A nonzero 256-bit PCK audit key is required.' }
     . (Join-Path $PSScriptRoot 'windows_pck_encryption.ps1')
 }
+# A standard audit never accepts shader cache entries. The optional release path requires
+# a second inventory from the same clean Shader Baker invocation, outside the encrypted PCK.
+$shaders = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+if ($PSBoundParameters.ContainsKey('OpeningCache')) {
+    if (-not $encrypted -or -not $OpeningCache) { throw 'Opening shaders require an encrypted release and a fresh cache.' }
+    . (Join-Path $PSScriptRoot 'windows_templates.ps1')
+    . (Join-Path $PSScriptRoot 'windows_shaders.ps1')
+    $shaders = Get-LedgerShaderInventory $OpeningCache
+}
+$shaderCount = $shaders.Count
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $stream = [IO.File]::OpenRead((Get-Item -LiteralPath $PackPath).FullName)
 $reader = [IO.BinaryReader]::new($stream)
@@ -36,7 +46,8 @@ try {
         $name = $utf8.GetString($table.ReadBytes($length)).TrimEnd([char]0)
         $allowedRoot = $name -cmatch '^(assets|data|scenes|scripts)/|^\.godot/(imported/|exported/|global_script_class_cache\.cfg$|uid_cache\.bin$)|^(project\.binary|icudt_godot\.dat)$'
         $developmentFile = $name -match '(^|/)(\.env[^/]*|override\.cfg|project\.godot)$|\.(gd|tscn|tres|pdb|debugsymbols(?:\.zip)?|map|cs|c|cpp|h|hpp|py|js|mjs|ts|ps1|psm1|sh|bat|cmd|pfx|p12|key|pem)$'
-        if (-not $allowedRoot -or $developmentFile -or $name -match '(^|/)\.{1,2}(/|$)|//|[\\:\x00-\x1f]' -or -not $names.Add($name)) {
+        $baked = $shaders.ContainsKey($name)
+        if ((-not $allowedRoot -and -not $baked) -or $developmentFile -or $name -match '(^|/)\.{1,2}(/|$)|//|[\\:\x00-\x1f]' -or -not $names.Add($name)) {
             throw "Unexpected source, development file or invalid path in release PCK: $name"
         }
         $offset = $table.ReadUInt64()
@@ -49,14 +60,18 @@ try {
         $scriptEntry = $name.EndsWith('.gdc', [StringComparison]::OrdinalIgnoreCase)
         $remapEntry = $name.EndsWith('.gd.remap', [StringComparison]::OrdinalIgnoreCase)
         if ($remapEntry -and $size -gt 32768) { throw "Invalid script remap length: $name" }
-        $prefixSize = if ($scriptEntry) { 16 } elseif ($remapEntry) { [int]$size } else { 0 }
+        if ($baked -and $size -ne $shaders[$name].size_bytes) { throw 'Shader differs from fresh export.' }
+        $prefixSize = if ($baked) { [int]$size } elseif ($scriptEntry) { 16 } elseif ($remapEntry) { [int]$size } else { 0 }
         $stream.Position = $fileBase + $offset
         if ($encrypted) {
             $prefix = Read-LedgerEncryptedBlock -Reader $reader -End $directory -Key $EncryptionKey -ExpectedSize $size -ExpectedHash $digest -Keep $prefixSize
         } elseif ($prefixSize -gt 0) {
             $prefix = $reader.ReadBytes([int][Math]::Min([long]$size, [long]$prefixSize))
         }
-        if ($scriptEntry) {
+        if ($baked) {
+            Assert-LedgerShaderBytes $prefix $shaders[$name]
+            $null = $shaders.Remove($name)
+        } elseif ($scriptEntry) {
             # GDSC, tokenizer format, original length, then the Zstandard frame.
             if ($size -le 16 -or [BitConverter]::ToUInt32($prefix, 0) -ne 0x43534447) { throw "Missing GDScript token header: $name" }
             if ([BitConverter]::ToUInt32($prefix, 8) -eq 0 -or [BitConverter]::ToUInt32($prefix, 12) -ne [uint32]4247762216) { throw "Expected compressed GDScript tokens: $name" }
@@ -75,6 +90,11 @@ try {
     if ($scripts.Count -eq 0 -or -not $scripts.SetEquals($remaps)) { throw 'Missing compressed scripts or unmatched script remaps in release PCK.' }
     foreach ($required in @('project.binary', 'scenes/main.tscn.remap')) {
         if (-not $names.Contains($required)) { throw "Missing release project entry: $required" }
+    }
+    if ($shaders.Count) { throw 'Missing compiled shader in release PCK.' }
+    if ($shaderCount) {
+        if (-not $names.Contains('scenes/OpeningPalette.scn')) { throw 'Missing opening palette.' }
+        Write-Output "Vulkan shader audit PASS ($shaderCount exact compiler outputs)."
     }
     $protection = if ($encrypted) { ', encrypted directory and every file verified' } else { '' }
     Write-Output "Release PCK content PASS ($count files, $($scripts.Count) compressed scripts$protection)."

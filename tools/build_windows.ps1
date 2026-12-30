@@ -19,7 +19,8 @@ param(
 	[ValidateSet("auto", "release", "portable")]
 	[string]$Mode = "auto",
 	[string]$TemplatesDir = '',
-	[string]$KeyFile = ''
+	[string]$KeyFile = '',
+	[switch]$BakeOpening
 )
 
 $ErrorActionPreference = "Stop"
@@ -53,6 +54,19 @@ if ($Mode -eq "auto") {
 	$Mode = if ($hasTemplates -or ($usingDefaultDirectory -and (Test-Path -LiteralPath $officialTemplates))) { "release" } else { "portable" }
 }
 $playerRelease = $Mode -eq 'release' -and $playerPreset
+$generated = Join-Path $root '.godot/exported'
+if ($BakeOpening) {
+	if (-not $playerRelease -or -not (Test-Path -LiteralPath (Join-Path $root 'scenes/OpeningPalette.scn') -PathType Leaf)) {
+		throw 'Use build_windows_clean.ps1 -Mode release -BakeOpening to generate the opening palette.'
+	}
+	Assert-LedgerPlainPath $generated
+	if (Test-Path -LiteralPath $generated) {
+		foreach ($folder in Get-ChildItem -LiteralPath $generated -Directory -Force) {
+			Assert-LedgerPlainPath $folder.FullName
+			if (Test-Path -LiteralPath (Join-Path $folder.FullName 'shader_baker')) { throw 'A fresh shader export directory is required.' }
+		}
+	}
+}
 if ($playerRelease) {
 	$Preset = 'Windows Desktop'
 	. (Join-Path $PSScriptRoot 'windows_build_key.ps1')
@@ -149,7 +163,7 @@ try {
 		$isolatedTemplates = Join-Path $env:APPDATA "Godot\export_templates\$version"
 		$isolatedTemplate = Copy-VerifiedWindowsTemplates $verifiedTemplate $isolatedTemplates $version
 		if ($playerRelease) {
-			$exportExit = Invoke-LedgerEncryptedExport -Editor $godot -ProjectRoot $root -Preset $Preset -OutputPath $exe -EncryptionKey $key
+			$exportExit = Invoke-LedgerEncryptedExport -Editor $godot -ProjectRoot $root -Preset $Preset -OutputPath $exe -EncryptionKey $key -BakeOpening:$BakeOpening
 		} else {
 			& $godot --headless --path $root --export-release $Preset $exe
 			$exportExit = $LASTEXITCODE
@@ -172,7 +186,17 @@ try {
 		throw "导出没有生成非空程序：$exe；原输出未替换。"
 	}
 	if ($playerRelease) {
-		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck -EncryptionKey $key
+		$auditOptions = @{}
+		if ($BakeOpening) {
+			$caches = @(foreach ($folder in Get-ChildItem -LiteralPath $generated -Directory -Force) {
+				Assert-LedgerPlainPath $folder.FullName
+				$cache = Join-Path $folder.FullName 'shader_baker/Windows/vulkan'
+				if ($folder.Name -cmatch '^[0-9]+$' -and (Test-Path -LiteralPath $cache -PathType Container)) { $cache }
+			})
+			if ($caches.Count -ne 1) { throw 'Expected exactly one fresh Godot Vulkan shader export.' }
+			$auditOptions.OpeningCache = $caches[0]
+		}
+		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck -EncryptionKey $key @auditOptions
 		. (Join-Path $PSScriptRoot 'windows_integrity.ps1')
 		Install-LedgerIntegrityLauncher -Stage $stage -GameName '劫余录'
 	}

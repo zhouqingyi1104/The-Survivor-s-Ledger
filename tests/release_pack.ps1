@@ -64,6 +64,54 @@ try {
     New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries @{'scripts/game.gdc' = $tokenHeader}
     Expect-Rejection 'Expected compressed GDScript tokens' $options
     Expect-Rejection 'nonzero 256-bit PCK audit key' @{EncryptionKey = [byte[]]::new(32)}
+    # Only the matching output of this clean Windows export can extend the inventory.
+    $shaderDir = Join-Path ([IO.Path]::GetDirectoryName($pack)) ('ledger-shaders-' + [Guid]::NewGuid().ToString('N'))
+    $shaderPath = 'SceneForwardClusteredShaderRD/' + ('b' * 64) + '/' + ('a' * 40) + '.vulkan.cache'
+    $shaderName = '.godot/shader_cache/' + $shaderPath
+    $shaderFile = Join-Path $shaderDir $shaderPath
+    $list = Join-Path $shaderDir 'file_cache'
+    $cache = @{ EncryptionKey = $key; OpeningCache = $shaderDir }
+    $folder = [IO.Path]::GetDirectoryName($shaderFile)
+    if (Test-Path -LiteralPath $shaderDir) { throw 'Expected a new shader fixture directory.' }
+    $null = [IO.Directory]::CreateDirectory($folder)
+    try {
+        $fixture = [IO.MemoryStream]::new()
+        $writer = [IO.BinaryWriter]::new($fixture)
+        try {
+            foreach ($word in @(0x43534447, 4, 2, 0, 24, 0x43535247, 2, 0x43565053, 1, 1, 1)) { $writer.Write([uint32]$word) }
+            $shader = $fixture.ToArray()
+        } finally { $writer.Dispose() }
+        $palette = 'scenes/OpeningPalette.scn'
+        $entries = @{ $shaderName = $shader; $palette = $utf8.GetBytes('palette') }
+        [IO.File]::WriteAllBytes($shaderFile, $shader)
+        [IO.File]::WriteAllText($list, $shaderPath)
+        New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries $entries
+        Expect-Rejection 'Unexpected source' $options
+        Expect-Rejection 'require an encrypted release' @{ OpeningCache = $shaderDir }
+        $null = & $check -PackPath $pack @cache
+        $checks++
+        [IO.File]::WriteAllText($list, '../' + $shaderPath)
+        Expect-Rejection 'Invalid Vulkan shader path' $cache
+        [IO.File]::WriteAllText($list, $shaderPath)
+        New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries $entries -Omit $shaderName
+        Expect-Rejection 'Missing compiled shader' $cache
+        New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries $entries -Omit $palette
+        Expect-Rejection 'Missing opening palette' $cache
+        New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries $entries -UnencryptedEntry $shaderName
+        Expect-Rejection 'Invalid PCK entry bounds or flags' $cache
+        $shader[28] = 0
+        New-ReleasePackFixture -Path $pack -EncryptionKey $key -Entries $entries
+        Expect-Rejection 'Shader differs from fresh export' $cache
+        [IO.File]::WriteAllBytes($shaderFile, $shader)
+        Expect-Rejection 'Invalid Godot Vulkan shader container' $cache
+    } finally {
+        foreach ($owned in @($shaderFile, $list)) {
+            if (Test-Path -LiteralPath $owned -PathType Leaf) { Remove-Item -LiteralPath $owned -Force }
+        }
+        [IO.Directory]::Delete($folder)
+        [IO.Directory]::Delete([IO.Path]::GetDirectoryName($folder))
+        [IO.Directory]::Delete($shaderDir)
+    }
     Write-Output "[release_pack] PASS ($checks checks)"
 } finally {
     Remove-Item -LiteralPath $pack

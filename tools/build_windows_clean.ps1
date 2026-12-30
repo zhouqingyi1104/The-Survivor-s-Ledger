@@ -6,7 +6,8 @@ param(
     [string]$Mode = 'portable',
     [string]$TemplatesDir = '',
     [string]$KeyFile = '',
-    [switch]$WithFirstClear
+    [switch]$WithFirstClear,
+    [switch]$BakeOpening
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\')
@@ -33,6 +34,10 @@ if ($WithFirstClear -and ($Mode -ne 'release' -or $paths -cnotcontains 'tests/fi
     throw '随包试读需要支持百日试读的提交和 release 模式。'
 }
 $encrypted = $Mode -eq 'release' -and $paths -ccontains 'tools/windows_pck_encryption.ps1'
+if ($BakeOpening -and (-not $encrypted -or $paths -cnotcontains 'tools/pipeline/bake_opening.gd' -or
+    $paths -cnotcontains 'tools/windows_shaders.ps1' -or $paths -ccontains 'scenes/OpeningPalette.scn')) {
+    throw 'Opening shaders require a supported release revision and a fresh generated palette.'
+}
 if ($encrypted) {
     . (Join-Path $PSScriptRoot 'windows_build_key.ps1')
     if (-not $TemplatesDir) { $TemplatesDir = Join-Path $root "tools/godot/encrypted/templates/$version" }
@@ -122,6 +127,19 @@ try {
     $builderArgs = @('-NoProfile', '-File', $builder, '-Mode', $Mode)
     if ($Mode -eq 'release') { $builderArgs += @('-TemplatesDir', $isolatedTemplate.Directory) }
     if ($encrypted) { $builderArgs += @('-KeyFile', $KeyFile) }
+    if ($BakeOpening) {
+        # Generate only inside this clean archive. Never write a palette in the user's project.
+        $paletteLog = Join-Path $work 'palette.log'
+        & $sourceConsole --headless --audio-driver Dummy --path $source --script res://tools/pipeline/bake_opening.gd -- --bake-opening *> $paletteLog
+        $status = $LASTEXITCODE
+        if ($status -ne 0 -or (Select-String -LiteralPath $paletteLog -Pattern 'SCRIPT ERROR|^ERROR:|^WARNING:') -or
+            -not (Select-String -LiteralPath $paletteLog -Pattern '^\[palette\] COMPLETE [1-9][0-9]*\s*$') -or
+            -not (Test-Path -LiteralPath (Join-Path $source 'scenes/OpeningPalette.scn') -PathType Leaf)) {
+            Get-Content -LiteralPath $paletteLog -Tail 12 | Write-Host
+            throw 'Failed to collect opening materials.'
+        }
+        $builderArgs += '-BakeOpening'
+    }
     & powershell.exe @builderArgs
     if ($LASTEXITCODE -ne 0) { throw "$Mode 包构建失败（退出码 $LASTEXITCODE）。" }
     $package = Join-Path $source 'build/windows'

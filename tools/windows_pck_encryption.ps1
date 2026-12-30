@@ -6,7 +6,8 @@ function Invoke-LedgerEncryptedExport {
         [Parameter(Mandatory = $true)][string]$Preset,
         [Parameter(Mandatory = $true)][string]$OutputPath,
         [Parameter(Mandatory = $true)][byte[]]$EncryptionKey,
-        [switch]$PackOnly
+        [switch]$PackOnly,
+        [switch]$BakeOpening
     )
     if ($EncryptionKey.Length -ne 32 -or -not ($EncryptionKey -ne 0)) { throw 'A nonzero 256-bit PCK export key is required.' }
     $info = [Diagnostics.ProcessStartInfo]::new()
@@ -15,7 +16,14 @@ function Invoke-LedgerEncryptedExport {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $action = if ($PackOnly) { '--export-pack' } else { '--export-release' }
-    $arguments = @('--headless', '--path', $info.WorkingDirectory, $action, $Preset, [IO.Path]::GetFullPath($OutputPath))
+    $arguments = @('--headless')
+    if ($BakeOpening) {
+        if ($PackOnly -or $Preset -cne 'Windows Desktop') { throw 'Only the Windows player release can bake the opening.' }
+        $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+        $arguments = @('--audio-driver', 'Dummy', '--windowed', '--position', '24000,23000',
+            '--rendering-method', 'forward_plus', '--rendering-driver', 'vulkan')
+    }
+    $arguments += @('--path', $info.WorkingDirectory, $action, $Preset, [IO.Path]::GetFullPath($OutputPath))
     $info.Arguments = ($arguments | ForEach-Object { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' }) -join ' '
     $process = $null
     try {
