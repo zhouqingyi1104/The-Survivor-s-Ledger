@@ -10,9 +10,9 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机 0.15.4 来自 `5da2ba2`。进入 `build/lanes-20261230/delivery/Windows-0.15.4/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。点「新开一卷」，渡船退场后就能走动。临川桥两岸先出现，远处街巷边走边加载。点「看城图」比较过桥路线和到店时辰。如需降低显卡负载，可在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [进城耗时和画面实测](docs/50-windows-release.md#临川分区加载) |
+| Windows 试玩包 | 本机 0.15.6 来自 `6a56467`。进入 `build/lanes-20261230/delivery/Windows-0.15.6/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。点「新开一卷」，渡船退场后就能走动。临川桥两岸先出现，远处街巷边走边加载。点「看城图」比较过桥路线和到店时辰。如需降低显卡负载，可在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [进城耗时和画面实测](docs/50-windows-release.md#临川进城提速) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
-| 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
+| 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。源码启动默认现场搭建临川，体验分区加载请用上面的 Windows 试玩包。 |
 
 标题页「新开一卷」直接进城。「自选开局」可选身份、难度、誓约和同行者。已有旧卷时会先确认。源码版可选接入本机 Node.js 与已认证的 ARK CLI，让后台导演预排三日世情。独立 Windows 试玩包使用离线事件。[动态世情](docs/13-dynamic-director.md) · [Windows 试玩包](docs/50-windows-release.md)
 
