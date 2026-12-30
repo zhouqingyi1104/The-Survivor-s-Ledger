@@ -12,7 +12,7 @@ config_version=5
 
 config/name="劫余录"
 config/description="古风尸变生存模拟（原型）"
-config/version="0.15.2"
+config/version="0.15.3"
 config/icon="res://assets/ui/application-icon.svg"
 boot_splash/image="res://assets/ui/boot-book.png"
 boot_splash/fullsize=false
@@ -150,7 +150,7 @@ locale/fallback="zh_CN"
 [rendering]
 
 renderer/rendering_method="forward_plus"
-; 首入临川产生约 40 MiB 的驱动缓存，合并首帧附近的重复写盘。正常退出仍写完增量。
+; 合并首帧附近的驱动缓存写盘。正常退出仍写完增量。
 rendering_device/pipeline_cache/save_chunk_size_mb.windows=24.0
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=1
