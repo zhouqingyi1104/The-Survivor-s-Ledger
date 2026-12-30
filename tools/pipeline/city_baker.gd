@@ -52,7 +52,9 @@ func bake() -> bool:
 		group.hide()
 		_index.add_child(group)
 		group.owner = _index
-		for panel in group.get_children(): panel.owner = _index
+		for panel in group.get_children():
+			_align(panel)
+			panel.owner = _index
 	_index.set_meta("locations", locations)
 	for child in _city.get_children():
 		_gather(child, Transform3D.IDENTITY, _shops.get(child, ""))
@@ -111,7 +113,12 @@ func _add_sample(arrays: Array, paint: Material, flags := 0) -> void:
 func _save_samples(snow: ShaderMaterial) -> bool:
 	var shapes := BoxMesh.new().get_mesh_arrays()
 	_add_sample(shapes, _finish.surface(K.mat(Color.WHITE, 0.9, 0.0, 0.75)))
-	_fill_attributes(shapes, true)
+	# 雪地样片与街景着色器共用顶点色和第二层 UV 的布局。
+	var white := PackedColorArray()
+	white.resize(shapes[Mesh.ARRAY_VERTEX].size())
+	white.fill(Color.WHITE)
+	shapes[Mesh.ARRAY_COLOR] = white
+	shapes[Mesh.ARRAY_TEX_UV2] = shapes[Mesh.ARRAY_TEX_UV]
 	_add_sample(shapes, snow)
 	print("[streets] ", _sampled.size(), " vertex layouts")
 	return ResourceSaver.save(_samples, Stream.SAMPLE) == OK
@@ -201,27 +208,6 @@ func _mesh(source: Mesh) -> Mesh:
 	return _mesh_cache[source]
 
 
-## 缺少顶点色、UV 或第二层 UV 的网格会令同一个着色器分裂成多套管线。
-## 只补齐静态表面的空槽。保留原顶点、索引、各级 LOD、阴影代理与材质。
-func _fill_attributes(arrays: Array, second_uv: bool) -> bool:
-	var count: int = arrays[Mesh.ARRAY_VERTEX].size()
-	var changed := false
-	if arrays[Mesh.ARRAY_COLOR] == null:
-		var colors := PackedColorArray()
-		colors.resize(count)
-		colors.fill(Color.WHITE)
-		arrays[Mesh.ARRAY_COLOR] = colors
-		changed = true
-	for channel in [Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
-		if channel == Mesh.ARRAY_TEX_UV2 and not second_uv: continue
-		if arrays[channel] != null: continue
-		var pairs := PackedVector2Array()
-		pairs.resize(count)
-		arrays[channel] = pairs
-		changed = true
-	return changed
-
-
 func _align(part: Node) -> void:
 	var mesh: ArrayMesh
 	var material: Material
@@ -233,37 +219,66 @@ func _align(part: Node) -> void:
 		material = part.material_override if part.material_override != null else mesh.surface_get_material(0)
 	else:
 		return
-	if not material is ShaderMaterial or mesh.get_blend_shape_count() > 0: return
+	if not material is ShaderMaterial: return
 	var second_uv: bool = material.shader == _relief.shader
-	var key := [mesh, second_uv]
-	if not _formats.has(key):
-		_formats[key] = _aligned_mesh(mesh, second_uv)
+	var aligned := _prepared_mesh(mesh, second_uv)
 	if not second_uv:
-		var aligned: ArrayMesh = _formats[key]
 		for i in aligned.get_surface_count(): _sample_layout(aligned, i)
-	if part is MeshInstance3D: part.mesh = _formats[key]
-	else: part.multimesh.mesh = _formats[key]
+	if part is MeshInstance3D: part.mesh = aligned
+	else: part.multimesh.mesh = aligned
+
+
+func _prepared_mesh(mesh: ArrayMesh, second_uv: bool) -> ArrayMesh:
+	if mesh.get_blend_shape_count() > 0: return mesh
+	var key := [mesh, second_uv]
+	if not _formats.has(key): _formats[key] = _aligned_mesh(mesh, second_uv)
+	return _formats[key]
+
+
+## 对齐着色器使用的顶点属性。Godot 4.7.2 把颜色、UV 和自定义通道交错存放，
+## 压缩模型每组 UV 占 4 字节，普通模型占 8 字节。询问引擎每个通道的真实位置，
+## 原通道直接按字复制，避免对压缩 UV 重新量化。骨骼、法线、LOD、阴影和顶点流不动。
+static func _pad_attributes(record: Dictionary, second_uv: bool) -> bool:
+	var before: int = record.format
+	var after := before | Mesh.ARRAY_FORMAT_COLOR | Mesh.ARRAY_FORMAT_TEX_UV
+	if second_uv: after |= Mesh.ARRAY_FORMAT_TEX_UV2
+	if after == before: return false
+	var count: int = record.vertex_count
+	var src: PackedByteArray = record.get("attribute_data", PackedByteArray())
+	var stride := RenderingServer.mesh_surface_get_format_attribute_stride(before, count)
+	var width := RenderingServer.mesh_surface_get_format_attribute_stride(after, count)
+	var dst := PackedByteArray()
+	dst.resize(width * count)
+	dst.fill(0)
+	if not (before & Mesh.ARRAY_FORMAT_COLOR):
+		for vertex in count: dst.encode_u32(vertex * width, 0xffffffff)
+	# 从末通道往回走，上一个偏移量就是这一段的终点。空 UV 留零，空颜色用白色。
+	var end := stride
+	for channel in range(Mesh.ARRAY_CUSTOM3, Mesh.ARRAY_COLOR - 1, -1):
+		if not (before & (1 << channel)): continue
+		var start := RenderingServer.mesh_surface_get_format_offset(before, count, channel)
+		var offset := RenderingServer.mesh_surface_get_format_offset(after, count, channel)
+		for index in range(start, end, 4):
+			for vertex in count:
+				dst.encode_u32(vertex * width + offset, src.decode_u32(vertex * stride + index))
+			offset += 4
+		end = start
+	record.attribute_data = dst
+	record.format = after
+	return true
 
 
 func _aligned_mesh(mesh: ArrayMesh, second_uv: bool) -> ArrayMesh:
-	# 只在 4.7.2 导出器里换属性流，直接沿用已有的 LOD 和投影网格。
 	var surfaces := mesh._get_surfaces()
 	var changed := false
-	for i in surfaces.size():
-		var record: Dictionary = surfaces[i]
-		if record.has("skin_data") or record.format & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: continue
-		var arrays := mesh.surface_get_arrays(i)
-		if not _fill_attributes(arrays, second_uv): continue
-		var sample := ArrayMesh.new()
-		sample.add_surface_from_arrays(record.primitive, arrays)
-		var padded: Dictionary = sample._get_surfaces()[0]
-		record.attribute_data = padded.attribute_data
-		record.format = padded.format
-		changed = true
+	for record: Dictionary in surfaces:
+		if _pad_attributes(record, second_uv): changed = true
 	if not changed: return mesh
 	var output := ArrayMesh.new()
 	output._set_surfaces(surfaces)
 	output.shadow_mesh = mesh.shadow_mesh
+	output.custom_aabb = mesh.custom_aabb
+	output.resource_name = mesh.resource_name
 	return output
 
 
@@ -344,9 +359,10 @@ func _models() -> bool:
 
 
 func _finishes(mesh: ArrayMesh) -> Array:
-	var row := [_mesh(mesh)]
+	var prepared := _prepared_mesh(_mesh(mesh) as ArrayMesh, false)
+	var row := [prepared]
 	for i in mesh.get_surface_count():
-		_sample_layout(mesh, i)
+		_sample_layout(prepared, i)
 		var original := mesh.surface_get_material(i)
 		row.append(original.duplicate() if original else null)
 	return row

@@ -40,6 +40,10 @@ func _ready() -> void:
 		failures += 1
 		push_error("临川实例的变换、染色或裁剪范围不正确")
 	cases += 1
+	if not _packed_channels():
+		failures += 1
+		push_error("街区导出改变了已有顶点通道，或新通道缺少默认值")
+	cases += 1
 	if not _vertex_tints():
 		failures += 1
 		push_error("临川顶点色未区分手绘 sRGB、线性染色和不使用顶点色的表面")
@@ -174,6 +178,39 @@ func _batch_bounds() -> bool:
 	if batch.buffer.slice(28) != PackedFloat32Array([1, 0.5, 0.25, 1]) or batch.custom_aabb != bounds: return false
 	var plain := City.K.instances(mesh, poses)
 	return plain.buffer.size() == 24 and plain.buffer.slice(12) == rows and plain.custom_aabb == bounds
+
+
+## 检查导出器补齐属性时是否破坏原本的通道，尤其是压缩 UV 和跟在空槽后面的数据。
+func _packed_channels() -> bool:
+	const Baker = preload("res://tools/pipeline/city_baker.gd")
+	for compressed in [false, true]:
+		var arrays := BoxMesh.new().get_mesh_arrays()
+		var count: int = arrays[Mesh.ARRAY_VERTEX].size()
+		var extra := PackedFloat32Array()
+		for i in count: extra.append(i * 0.25 - 1.0)
+		arrays[Mesh.ARRAY_CUSTOM0] = extra
+		var flags := Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		if compressed:
+			flags |= Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+		else:
+			arrays[Mesh.ARRAY_TEX_UV2] = arrays[Mesh.ARRAY_TEX_UV]
+			arrays[Mesh.ARRAY_TEX_UV] = null
+		var original := ArrayMesh.new()
+		original.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
+		var surfaces := original._get_surfaces()
+		if not Baker._pad_attributes(surfaces[0], true): return false
+		if Baker._pad_attributes(surfaces[0], true): return false
+		var result := ArrayMesh.new()
+		result._set_surfaces(surfaces)
+		var before := original.surface_get_arrays(0)
+		var after := result.surface_get_arrays(0)
+		for channel in Mesh.ARRAY_MAX:
+			if before[channel] != null and after[channel] != before[channel]: return false
+		var blank_uv := Mesh.ARRAY_TEX_UV2 if compressed else Mesh.ARRAY_TEX_UV
+		if after[Mesh.ARRAY_COLOR].size() != count or after[blank_uv].size() != count: return false
+		for i in count:
+			if after[Mesh.ARRAY_COLOR][i] != Color.WHITE or after[blank_uv][i] != Vector2.ZERO: return false
+	return true
 
 
 func _vertex_tints() -> bool:
