@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0soly0qad2pq"
-path.bptc="res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.bptc.ctex"
+path.s3tc="res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -15,17 +15,17 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/household/household_HouseholdRelief.png"
-dest_files=["res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.bptc.ctex"]
+dest_files=["res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

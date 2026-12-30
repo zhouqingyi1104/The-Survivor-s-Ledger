@@ -3,7 +3,7 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ksuswqbm3lx2"
-path.bptc="res://.godot/imported/cobblestone_floor_08_nor.jpg-ad571ae5c297bab0e48b7b16637bbf57.bptc.ctex"
+path.s3tc="res://.godot/imported/cobblestone_floor_08_nor.jpg-ad571ae5c297bab0e48b7b16637bbf57.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -12,17 +12,17 @@ metadata={
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/cobblestone_floor_08/cobblestone_floor_08_nor.jpg"
-dest_files=["res://.godot/imported/cobblestone_floor_08_nor.jpg-ad571ae5c297bab0e48b7b16637bbf57.bptc.ctex"]
+dest_files=["res://.godot/imported/cobblestone_floor_08_nor.jpg-ad571ae5c297bab0e48b7b16637bbf57.s3tc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=true
+compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
