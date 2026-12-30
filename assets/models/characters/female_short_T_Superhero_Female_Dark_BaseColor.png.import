@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cepra5xmjdeup"
-path="res://.godot/imported/female_short_T_Superhero_Female_Dark_BaseColor.png-d2eafb3b5c16b365391f0eeb93ea2e6c.ctex"
+path.bptc="res://.godot/imported/female_short_T_Superhero_Female_Dark_BaseColor.png-d2eafb3b5c16b365391f0eeb93ea2e6c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "cc5cf3d46bc3b82ad80f245e55fa00ef"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/female_short_T_Superhero_Female_Dark_BaseColor.png"
-dest_files=["res://.godot/imported/female_short_T_Superhero_Female_Dark_BaseColor.png-d2eafb3b5c16b365391f0eeb93ea2e6c.ctex"]
+dest_files=["res://.godot/imported/female_short_T_Superhero_Female_Dark_BaseColor.png-d2eafb3b5c16b365391f0eeb93ea2e6c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

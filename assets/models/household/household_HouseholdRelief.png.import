@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0soly0qad2pq"
-path="res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.ctex"
+path.bptc="res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "64d55db369531a42977f2b116f3de983"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/household/household_HouseholdRelief.png"
-dest_files=["res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.ctex"]
+dest_files=["res://.godot/imported/household_HouseholdRelief.png-00bee13e12a8750929703825c864effe.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

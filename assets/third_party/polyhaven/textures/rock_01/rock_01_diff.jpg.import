@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4kpprk37red7"
-path="res://.godot/imported/rock_01_diff.jpg-a9c66a66032869a62c2e27681341d205.ctex"
+path.bptc="res://.godot/imported/rock_01_diff.jpg-a9c66a66032869a62c2e27681341d205.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/rock_01/rock_01_diff.jpg"
-dest_files=["res://.godot/imported/rock_01_diff.jpg-a9c66a66032869a62c2e27681341d205.ctex"]
+dest_files=["res://.godot/imported/rock_01_diff.jpg-a9c66a66032869a62c2e27681341d205.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

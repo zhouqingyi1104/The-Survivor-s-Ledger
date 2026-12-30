@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ybgsr2dfyxwo"
-path="res://.godot/imported/old_wood_floor_arm.jpg-aebec3c349ab7312a21813e23e03388b.ctex"
+path.bptc="res://.godot/imported/old_wood_floor_arm.jpg-aebec3c349ab7312a21813e23e03388b.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/old_wood_floor/old_wood_floor_arm.jpg"
-dest_files=["res://.godot/imported/old_wood_floor_arm.jpg-aebec3c349ab7312a21813e23e03388b.ctex"]
+dest_files=["res://.godot/imported/old_wood_floor_arm.jpg-aebec3c349ab7312a21813e23e03388b.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

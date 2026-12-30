@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c04676ucftq70"
-path="res://.godot/imported/female_short_T_Hair_2_Normal.png-893d77fa07c7fe8c21b35228591581f4.ctex"
+path.bptc="res://.godot/imported/female_short_T_Hair_2_Normal.png-893d77fa07c7fe8c21b35228591581f4.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fe4d11c18a959538dc53b84ffaac9a0f"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/characters/female_short_T_Hair_2_Normal.png"
-dest_files=["res://.godot/imported/female_short_T_Hair_2_Normal.png-893d77fa07c7fe8c21b35228591581f4.ctex"]
+dest_files=["res://.godot/imported/female_short_T_Hair_2_Normal.png-893d77fa07c7fe8c21b35228591581f4.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

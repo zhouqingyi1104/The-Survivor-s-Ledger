@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buinq71ofekm3"
-path="res://.godot/imported/ceramic_vase_02_rough_1k.jpg-29ae03824194a7f92a2b2acd272653e9.ctex"
+path.bptc="res://.godot/imported/ceramic_vase_02_rough_1k.jpg-29ae03824194a7f92a2b2acd272653e9.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/models/ceramic_vase_02/textures/ceramic_vase_02_rough_1k.jpg"
-dest_files=["res://.godot/imported/ceramic_vase_02_rough_1k.jpg-29ae03824194a7f92a2b2acd272653e9.ctex"]
+dest_files=["res://.godot/imported/ceramic_vase_02_rough_1k.jpg-29ae03824194a7f92a2b2acd272653e9.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

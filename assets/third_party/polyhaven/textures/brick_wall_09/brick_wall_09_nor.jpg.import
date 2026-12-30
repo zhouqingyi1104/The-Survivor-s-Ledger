@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://by8assnyyeco7"
-path="res://.godot/imported/brick_wall_09_nor.jpg-4557b6cc982534f89858c9472f499b71.ctex"
+path.bptc="res://.godot/imported/brick_wall_09_nor.jpg-4557b6cc982534f89858c9472f499b71.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/brick_wall_09/brick_wall_09_nor.jpg"
-dest_files=["res://.godot/imported/brick_wall_09_nor.jpg-4557b6cc982534f89858c9472f499b71.ctex"]
+dest_files=["res://.godot/imported/brick_wall_09_nor.jpg-4557b6cc982534f89858c9472f499b71.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

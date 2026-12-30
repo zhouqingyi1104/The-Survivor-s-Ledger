@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://raosx85dnfvo"
-path="res://.godot/imported/shrub_02_diff_1k.jpg-cebb89db74660367c689f2dbe900646e.ctex"
+path.bptc="res://.godot/imported/shrub_02_diff_1k.jpg-cebb89db74660367c689f2dbe900646e.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/models/shrub_02/textures/shrub_02_diff_1k.jpg"
-dest_files=["res://.godot/imported/shrub_02_diff_1k.jpg-cebb89db74660367c689f2dbe900646e.ctex"]
+dest_files=["res://.godot/imported/shrub_02_diff_1k.jpg-cebb89db74660367c689f2dbe900646e.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

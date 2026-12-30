@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbs3bpfunr3a4"
-path="res://.godot/imported/brown_planks_09_arm.jpg-e44fbde0fde7950b5c7be06505bfdb3d.ctex"
+path.bptc="res://.godot/imported/brown_planks_09_arm.jpg-e44fbde0fde7950b5c7be06505bfdb3d.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/brown_planks_09/brown_planks_09_arm.jpg"
-dest_files=["res://.godot/imported/brown_planks_09_arm.jpg-e44fbde0fde7950b5c7be06505bfdb3d.ctex"]
+dest_files=["res://.godot/imported/brown_planks_09_arm.jpg-e44fbde0fde7950b5c7be06505bfdb3d.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

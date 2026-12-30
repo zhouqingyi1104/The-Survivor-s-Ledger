@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://diu04yj4u3sld"
-path="res://.godot/imported/moon-motion-v7_Shoes_Tex.png-dbe27cae13846d8d19d704d109a2d8e5.ctex"
+path.bptc="res://.godot/imported/moon-motion-v7_Shoes_Tex.png-dbe27cae13846d8d19d704d109a2d8e5.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e6b7a4571d6519739dc2274141c2a71b"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/third_party/413games/moon-motion-v7_Shoes_Tex.png"
-dest_files=["res://.godot/imported/moon-motion-v7_Shoes_Tex.png-dbe27cae13846d8d19d704d109a2d8e5.ctex"]
+dest_files=["res://.godot/imported/moon-motion-v7_Shoes_Tex.png-dbe27cae13846d8d19d704d109a2d8e5.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

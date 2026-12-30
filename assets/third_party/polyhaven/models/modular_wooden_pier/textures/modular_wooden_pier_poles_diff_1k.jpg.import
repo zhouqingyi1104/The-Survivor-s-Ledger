@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://kumaxqm3uova"
-path="res://.godot/imported/modular_wooden_pier_poles_diff_1k.jpg-f77c61c96faba05fb98e1bbf14dc743b.ctex"
+path.bptc="res://.godot/imported/modular_wooden_pier_poles_diff_1k.jpg-f77c61c96faba05fb98e1bbf14dc743b.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/models/modular_wooden_pier/textures/modular_wooden_pier_poles_diff_1k.jpg"
-dest_files=["res://.godot/imported/modular_wooden_pier_poles_diff_1k.jpg-f77c61c96faba05fb98e1bbf14dc743b.ctex"]
+dest_files=["res://.godot/imported/modular_wooden_pier_poles_diff_1k.jpg-f77c61c96faba05fb98e1bbf14dc743b.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4dtn2t085bf0"
-path="res://.godot/imported/moon-motion-v7_Moon clothing shader bake-Clothes_Tex.png-efa89de50a3b6a23029f5741ea69e903.ctex"
+path.bptc="res://.godot/imported/moon-motion-v7_Moon clothing shader bake-Clothes_Tex.png-efa89de50a3b6a23029f5741ea69e903.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8c897efd4a522cee57a21c106789c017"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/third_party/413games/moon-motion-v7_Moon clothing shader bake-Clothes_Tex.png"
-dest_files=["res://.godot/imported/moon-motion-v7_Moon clothing shader bake-Clothes_Tex.png-efa89de50a3b6a23029f5741ea69e903.ctex"]
+dest_files=["res://.godot/imported/moon-motion-v7_Moon clothing shader bake-Clothes_Tex.png-efa89de50a3b6a23029f5741ea69e903.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

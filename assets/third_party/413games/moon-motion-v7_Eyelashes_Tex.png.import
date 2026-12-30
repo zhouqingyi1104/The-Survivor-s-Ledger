@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btal1a2tx0mfj"
-path="res://.godot/imported/moon-motion-v7_Eyelashes_Tex.png-99e24a4939f94b3d2f6b4195808b5750.ctex"
+path.bptc="res://.godot/imported/moon-motion-v7_Eyelashes_Tex.png-99e24a4939f94b3d2f6b4195808b5750.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b659c4dedc15b0444baae2c6f56e163d"
@@ -14,12 +15,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/third_party/413games/moon-motion-v7_Eyelashes_Tex.png"
-dest_files=["res://.godot/imported/moon-motion-v7_Eyelashes_Tex.png-99e24a4939f94b3d2f6b4195808b5750.ctex"]
+dest_files=["res://.godot/imported/moon-motion-v7_Eyelashes_Tex.png-99e24a4939f94b3d2f6b4195808b5750.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

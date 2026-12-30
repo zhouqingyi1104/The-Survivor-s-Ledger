@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b1teh5nw0f7fp"
-path="res://.godot/imported/grey_roof_tiles_arm.jpg-1002c40b3e65f19f2afff356a0a8f8fd.ctex"
+path.bptc="res://.godot/imported/grey_roof_tiles_arm.jpg-1002c40b3e65f19f2afff356a0a8f8fd.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/polyhaven/textures/grey_roof_tiles/grey_roof_tiles_arm.jpg"
-dest_files=["res://.godot/imported/grey_roof_tiles_arm.jpg-1002c40b3e65f19f2afff356a0a8f8fd.ctex"]
+dest_files=["res://.godot/imported/grey_roof_tiles_arm.jpg-1002c40b3e65f19f2afff356a0a8f8fd.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

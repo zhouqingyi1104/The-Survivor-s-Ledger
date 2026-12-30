@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c1a86pfyxslad"
-path="res://.godot/imported/street_male_locks.png-b1a5b96b165e2b06855c94fcabe5355f.ctex"
+path.bptc="res://.godot/imported/street_male_locks.png-b1a5b96b165e2b06855c94fcabe5355f.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/folk/street_male_locks.png"
-dest_files=["res://.godot/imported/street_male_locks.png-b1a5b96b165e2b06855c94fcabe5355f.ctex"]
+dest_files=["res://.godot/imported/street_male_locks.png-b1a5b96b165e2b06855c94fcabe5355f.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

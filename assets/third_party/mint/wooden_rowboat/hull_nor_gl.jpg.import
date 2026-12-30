@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0npgbnx4dm5l"
-path="res://.godot/imported/hull_nor_gl.jpg-53889945908f0523eb1c08bb3febfe71.ctex"
+path.bptc="res://.godot/imported/hull_nor_gl.jpg-53889945908f0523eb1c08bb3febfe71.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/third_party/mint/wooden_rowboat/hull_nor_gl.jpg"
-dest_files=["res://.godot/imported/hull_nor_gl.jpg-53889945908f0523eb1c08bb3febfe71.ctex"]
+dest_files=["res://.godot/imported/hull_nor_gl.jpg-53889945908f0523eb1c08bb3febfe71.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

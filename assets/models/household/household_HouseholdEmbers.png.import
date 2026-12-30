@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8ryyy6l6dohy"
-path="res://.godot/imported/household_HouseholdEmbers.png-50815f222f45cbc2e6e7ed7c52efc85c.ctex"
+path.bptc="res://.godot/imported/household_HouseholdEmbers.png-50815f222f45cbc2e6e7ed7c52efc85c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/models/household/household_HouseholdEmbers.png"
-dest_files=["res://.godot/imported/household_HouseholdEmbers.png-50815f222f45cbc2e6e7ed7c52efc85c.ctex"]
+dest_files=["res://.godot/imported/household_HouseholdEmbers.png-50815f222f45cbc2e6e7ed7c52efc85c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
