@@ -10,7 +10,7 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机 0.15.1 来自 `4e993fe`。进入 `build/city-20261229/delivery/Windows-0.15.1/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。首次进城需要等待。点「看城图」比较过桥路线和到店时辰。若转动视角时卡顿，可在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [试玩记录与首次加载耗时](docs/50-windows-release.md#临川城试玩包) |
+| Windows 试玩包 | 本机 0.15.2 来自 `37bb9d6`。进入 `build/dawn-20261230/delivery/Windows-0.15.2/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。开局时等渡船画面消失，进城点「看城图」比较过桥路线和到店时辰。转镜头卡顿时，在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [首次加载和帧时间](docs/50-windows-release.md#开局和画面优化) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 
