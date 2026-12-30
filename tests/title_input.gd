@@ -90,6 +90,7 @@ func keyboard_journey(main: Control, before: Resource) -> void:
 	if not await activate("按所选开局"): return
 	check(Game.screen == "pre" and Game.run.difficulty == "mild", "纯键盘自选开局没有进入指定难度的城镇")
 	check(main._opening == null, "进入实景没有释放预读引用")
+	check(ResourceLoader.has_cached(main.SCREENS.pre), "进入临川时没有在主线程准备好入口脚本")
 	var reused := false
 	for material: ShaderMaterial in main._screen.world.season._materials.values():
 		if material.shader == preload("res://scripts/world/market_ground.gd").SURFACE and material.get_shader_parameter("paving_color") == before:
@@ -149,8 +150,14 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var passed: bool = Game.screen == "roles"
 	print("Title mouse click: ", "PASS" if passed else "FAIL")
+	var peak := 0
 	while not warming._todo.is_empty() or not warming._pending.is_empty():
+		peak = maxi(peak, warming._pending.size())
 		await get_tree().process_frame
+	check(peak <= 3, "标题预读挤占加载线程")
+	check(ResourceLoader.has_cached(Assets.ROWBOAT), "船体未和码头贴图一起预读")
+	check(ResourceLoader.has_cached(Assets.BODIES[Assets.HERO_BODY]), "主角模型未能预读")
+	check(warming._held.all(func(item): return not item is Script), "不要在资源线程解析带有内部类的入口脚本")
 	var before := ResourceLoader.get_cached_ref(paving)
 	check(before is Texture2D and before in warming._held, "标题没有预读临川的青石路面")
 	check(ResourceLoader.has_cached(Assets.ROWBOAT.get_base_dir().path_join("hull_diff.jpg")), "备荒开局缺少河埠纹理")
@@ -158,8 +165,9 @@ func _ready() -> void:
 	warming = null
 	await keyboard_journey(main, before)
 	await world_shortcuts(main)
-	print("键盘开局与结算：%d 处失败" % failures)
 	main.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	check(not is_instance_valid(main) and Sfx._streams.is_empty(), "离开标题或实景没有释放声音和入口")
+	print("键盘开局与结算：%d 处失败" % failures)
 	get_tree().quit(0 if passed and failures == 0 else 1)

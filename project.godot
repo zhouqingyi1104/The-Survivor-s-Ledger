@@ -150,6 +150,8 @@ locale/fallback="zh_CN"
 [rendering]
 
 renderer/rendering_method="forward_plus"
+; 首入临川产生约 40 MiB 的驱动缓存，合并首帧附近的重复写盘。正常退出仍写完增量。
+rendering_device/pipeline_cache/save_chunk_size_mb.windows=24.0
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.937, 0.902, 0.824, 1)

@@ -163,6 +163,10 @@ func quit_game() -> void:
 	var tree := get_tree()
 	var started := Time.get_ticks_msec()
 	Sfx.end_session()
+	# 标题预读的模型也可能在排队编译。停发新任务，保持能处理关闭事件，收齐在途结果。
+	while _opening != null and not _opening.settled():
+		await tree.process_frame
+		if not is_inside_tree(): return
 	var until := started+_release_ms(started,Engine.get_frames_drawn())
 	# create_timer 会把按下退出前已经过去的慢帧也算进去。按真实时钟让混音和绘制继续。
 	while Time.get_ticks_msec()<until:
@@ -261,12 +265,15 @@ func _show(target: String) -> void:
 		if frame == Engine.get_frames_drawn():
 			await get_tree().process_frame
 			if not is_instance_valid(current) or _page != current or _quitting: return
+		while _opening != null and not _opening.settled():
+			await get_tree().process_frame
+			if not is_instance_valid(current) or _page != current or _quitting: return
+	if _page != null and _opening != null: _opening.collect()
 	_screen = UI.full_rect(load(SCREENS[target]).new())
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
-	# 切到实景前收回在途文件，直接让 load() 复用缓存。创建树后才释放多余引用。
+	# 只接手已发出的请求，创建树后释放预读引用。
 	var entering := "uses_world" in _screen
-	if entering and _opening != null: _opening.collect()
 	if _page != null: _page.advance(1)
 	_holder.add_child(_screen)
 	if _page != null:

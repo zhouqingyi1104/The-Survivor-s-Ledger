@@ -17,16 +17,19 @@ func begin(target: String) -> void:
 	_window = get_window()
 	_previous = _window.title
 	_place = PLACES[target]
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.12, 0.17, 0.88)
+	add_child(UI.full_rect(shade))
 	var column := UI.vbox(12)
 	column.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	column.grow_vertical = Control.GROW_DIRECTION_BOTH
 	column.position.y -= 92
 	add_child(column)
-	var nameplate := UI.heading(_place, 48, Color("#43382c"))
+	var nameplate := UI.heading(_place, 48, Color("#ffebc5"))
 	nameplate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(nameplate)
-	_detail = UI.label("", 22, Color("#8e3e30"))
+	_detail = UI.label("", 22, Color("#eac58e"))
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_detail)
 	advance(0)
@@ -55,6 +58,6 @@ func _draw() -> void:
 	var now := Time.get_ticks_msec() * 0.004
 	for i in 5:
 		var tide := 0.5 + 0.5 * sin(now - i * 0.82)
-		var ink := Color("#9c453b")
+		var ink := Color("#f7ba6b")
 		ink.a = 0.30 + 0.65 * tide
 		draw_circle(center + Vector2((i - 2) * 16, -3.5 * tide), 2.5 + tide, ink, true, -1, true)

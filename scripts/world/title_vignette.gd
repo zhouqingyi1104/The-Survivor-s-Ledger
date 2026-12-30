@@ -119,8 +119,8 @@ func _wall() -> void:
 		Arch.set_lantern(lamp, true)
 		_lamps.append([lamp.node, lamp.light, -1.7 if side == 0 else 1.7])
 	# 院里透出来的一点暖光：门缝里能看见有人在
-	var inner := K.light(self, Color("#ffab5e"), 2.4, 8.5, Vector3(0.0, 2.1, GATE_Z - 1.6))
-	inner.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	# 这盏灯不投影。给它指定双抛物面会让渲染器为全城额外准备一套阴影管线。
+	K.light(self, Color("#ffab5e"), 2.4, 8.5, Vector3(0.0, 2.1, GATE_Z - 1.6))
 	# 门前的石阶与石墩
 	K.box(self, Vector3(3.4, 0.16, 1.1), K.STONE, Vector3(0, 0.08, GATE_Z + 1.0))
 	for side in [-1, 1]:
