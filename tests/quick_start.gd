@@ -91,9 +91,18 @@ func test_quick_no_save() -> void:
 	var quick := menu_button("新开一卷")
 	check(quick != null and quick.tooltip_text.contains("寻常年景") and quick.tooltip_text.contains("落第书生"),
 		"「新开一卷」没说清用什么身份和难度")
+	var win := get_window()
+	var original := win.title
+	var captions: Array[String] = []
+	var capture := func(): captions.append(win.title)
+	win.title_changed.connect(capture)
 	Game.speed = 3
 	await click(quick)
 	await frames(10)
+	win.title_changed.disconnect(capture)
+	check(captions == ["劫余录 · 渡入临川 · 读取行卷", "劫余录 · 渡入临川 · 铺设街巷",
+		"劫余录 · 渡入临川 · 绘制首帧", original], "开卷工序未按序交给启动器：%s" % [captions])
+	check(not main.turning_page() and win.title == original and main._screen != null, "进城首帧后还在等候")
 	check(Game.screen == "pre", "点一次「新开一卷」没有直接进城备劫：%s" % Game.screen)
 	check(Game.speed == 1 and Game.run.get("hundred_days") is Dictionary, "百日卷不继承旧的快进")
 	var run: Dictionary = Game.run

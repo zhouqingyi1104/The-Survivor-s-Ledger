@@ -37,6 +37,7 @@ func activate(text: String) -> bool:
 
 func world_shortcuts(main: Control) -> void:
 	Game.go("title")
+	var caption := get_window().title
 	var visits := []
 	var record := func(where: String): visits.append(where)
 	Game.screen_changed.connect(record)
@@ -47,6 +48,8 @@ func world_shortcuts(main: Control) -> void:
 	Game.hold_screen = false
 	Game.go("post")
 	for i in 6: await get_tree().process_frame
+	check(not main.turning_page() and get_window().title == caption and main._holder.get_child_count() == 1,
+		"连切实景后旧请求重复建屏或留下遮挡")
 	await key(KEY_TAB)
 	check(main.has_modal("inventory"), "宅院默认 Tab 行囊快捷键被焦点导航吞掉")
 	await key(KEY_ESCAPE)

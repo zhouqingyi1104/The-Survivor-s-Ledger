@@ -84,7 +84,7 @@ function Check-NoExport {
     Check (-not ([IO.File]::ReadAllText($env:LEDGER_BUILD_TEST_LOG).Contains('--export-'))) 'invalid dependency reached exporter'
 }
 try {
-    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1', 'windows_integrity.ps1', 'windows_launcher.cs', 'windows_launcher_resources.cs', 'windows_build_key.ps1', 'windows_pck_encryption.ps1')) {
+    foreach ($name in @('build_windows.ps1', 'windows_templates.ps1', 'assert_release_pack.ps1', 'windows_integrity.ps1', 'windows_launcher.cs', 'windows_crossing.cs', 'windows_launcher_resources.cs', 'windows_build_key.ps1', 'windows_pck_encryption.ps1')) {
         Copy-Item -LiteralPath (Join-Path $repo "tools/$name") -Destination (Join-Path $fixture "tools/$name")
     }
     Copy-Item -LiteralPath (Join-Path $repo 'export_presets.cfg') -Destination (Join-Path $fixture 'export_presets.cfg')

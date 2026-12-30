@@ -147,6 +147,13 @@ internal static class LedgerLauncher
             SetMissingDriverPaths(start);
             using (Process game = Process.Start(start))
             {
+                if (!args.Contains("--headless") && Environment.UserInteractive)
+                {
+                    // A deferred paint or a missing desktop must not interrupt the game,
+                    // change its exit code or release the integrity locks early.
+                    try { RiverCrossing.WhileRunning(game); }
+                    catch (Exception ex) { Console.Error.WriteLine("加载画面不可用：" + ex.Message); }
+                }
                 game.WaitForExit();
                 return game.ExitCode;
             }

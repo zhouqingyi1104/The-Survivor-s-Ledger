@@ -34,9 +34,10 @@ function Install-LedgerIntegrityLauncher {
         }
         [LedgerLauncherResources]::Export($executable, $resourcePath)
         $source = Join-Path $PSScriptRoot 'windows_launcher.cs'
+        $crossing = Join-Path $PSScriptRoot 'windows_crossing.cs'
         Push-Location -LiteralPath $work
         try {
-            & $csc /nologo /optimize+ /debug- /target:winexe /platform:x64 /codepage:65001 /r:System.Windows.Forms.dll /resource:runtime.txt,ledger.runtime /win32res:game.res /out:launcher.exe $source
+            & $csc /nologo /optimize+ /debug- /target:winexe /platform:x64 /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /resource:runtime.txt,ledger.runtime /win32res:game.res /out:launcher.exe $source $crossing
         } finally { Pop-Location }
         if ($LASTEXITCODE -ne 0) { throw "Could not compile Windows integrity launcher: $LASTEXITCODE" }
         Assert-LedgerX64Pe $launcherPath

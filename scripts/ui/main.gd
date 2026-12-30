@@ -6,6 +6,7 @@ const Demo = preload("res://scripts/dev/demo.gd")
 const MenuFocus = preload("res://scripts/ui/menu_focus.gd")
 
 const OpeningTextures = preload("res://scripts/world/opening_textures.gd")
+const WorldEntry = preload("res://scripts/ui/world_entry.gd")
 
 const SCREENS := {
 	"title": "res://scripts/ui/screens/title_screen.gd",
@@ -35,6 +36,7 @@ var _reading_wash: ColorRect
 var _was_reading := false
 var _play_time := preload("res://scripts/core/play_time.gd").new()
 var _opening: OpeningTextures
+var _page: WorldEntry
 var _quitting := false
 var _world_started_ms := -1
 var _world_started_frame := -1
@@ -138,6 +140,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_finish_page()
 	if _opening != null:
 		_opening.collect()
 		_opening = null
@@ -155,6 +158,7 @@ func _notification(what: int) -> void:
 func quit_game() -> void:
 	if _quitting: return
 	_quitting = true
+	_finish_page()
 	process_mode = Node.PROCESS_MODE_DISABLED
 	var tree := get_tree()
 	var started := Time.get_ticks_msec()
@@ -210,8 +214,26 @@ func _first_world_frame(start: int, drawn := -1) -> void:
 		_cold_draw_until = now+COLD_DRAW_MS
 
 
+func turning_page() -> bool:
+	return _page != null
+
+
+func _finish_page() -> void:
+	if _page == null: return
+	if RenderingServer.frame_post_draw.is_connected(_finish_page):
+		RenderingServer.frame_post_draw.disconnect(_finish_page)
+	_page.finish()
+	_page = null
+
+
 func _show(target: String) -> void:
 	if _quitting: return
+	_finish_page()
+	var from_title := _screen != null and "opens_in_city" in _screen
+	if target in WorldEntry.PLACES and DisplayServer.get_name() != "headless":
+		_page = WorldEntry.new()
+		add_child(UI.full_rect(_page))
+		_page.begin(target)
 	_clear_page_hints()
 	if Game.reading()!=_was_reading:
 		# 进出试读都舍掉另一卷还在淡出的提示，避免混淆本段局面。
@@ -226,13 +248,31 @@ func _show(target: String) -> void:
 	if _screen != null:
 		_holder.remove_child(_screen)
 		_screen.queue_free()
+		_screen = null
+	# 先把接到点击的反馈送上屏。只让出标题离场的一帧，不设等待秒数。
+	# 切屏或关窗会作废旧请求。演示和同帧中转仍可同步接管。
+	if from_title and _page != null:
+		_backdrop.show()
+		_reading_wash.hide()
+		var current := _page
+		var frame := Engine.get_frames_drawn()
+		await get_tree().process_frame
+		if not is_instance_valid(current) or _page != current or _quitting: return
+		if frame == Engine.get_frames_drawn():
+			await get_tree().process_frame
+			if not is_instance_valid(current) or _page != current or _quitting: return
 	_screen = UI.full_rect(load(SCREENS[target]).new())
 	_backdrop.visible = not ("uses_world" in _screen)
 	_reading_wash.visible = target in ["challenge", "dead", "ending"]
 	# 切到实景前收回在途文件，直接让 load() 复用缓存。创建树后才释放多余引用。
 	var entering := "uses_world" in _screen
 	if entering and _opening != null: _opening.collect()
+	if _page != null: _page.advance(1)
 	_holder.add_child(_screen)
+	if _page != null:
+		_page.advance(2)
+		_page.hide()
+		RenderingServer.frame_post_draw.connect(_finish_page, CONNECT_ONE_SHOT)
 	if entering:
 		_opening = null
 	elif target == "title" and _opening == null and DisplayServer.get_name() != "headless":
@@ -250,6 +290,7 @@ func _show(target: String) -> void:
 
 
 func _process(_delta: float) -> void:
+	if turning_page(): return
 	if _opening != null: _opening.step()
 	if not _toast_entries.is_empty(): _place_notices()
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
@@ -283,6 +324,9 @@ func _focus_scope() -> Control:
 
 
 func _input(event: InputEvent) -> void:
+	if turning_page():
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_pressed() or (event is InputEventMouseMotion and event.button_mask != 0):
 		_play_time.activity(Time.get_ticks_msec())
 	var key_event := event as InputEventKey
