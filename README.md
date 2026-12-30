@@ -10,7 +10,7 @@
 
 | 你手上有什么 | 从哪里开始 |
 |---|---|
-| Windows 试玩包 | 本机 0.15.2 来自 `37bb9d6`。进入 `build/dawn-20261230/delivery/Windows-0.15.2/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。开局时等渡船画面消失，进城点「看城图」比较过桥路线和到店时辰。转镜头卡顿时，在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [首次加载和帧时间](docs/50-windows-release.md#开局和画面优化) |
+| Windows 试玩包 | 本机 0.15.4 来自 `5da2ba2`。进入 `build/lanes-20261230/delivery/Windows-0.15.4/` 或完整解压试玩包，双击外层「劫余录.exe」。可离线玩五幕百日剧情、十项手册练习和 52 份试读。点「新开一卷」，渡船退场后就能走动。临川桥两岸先出现，远处街巷边走边加载。点「看城图」比较过桥路线和到店时辰。如需降低显卡负载，可在「设置 → 画面」选「流畅」。[玩家指南](docs/player-guide.md) · [百日试读](docs/player-guide.md#续写或试读) · [进城耗时和画面实测](docs/50-windows-release.md#临川分区加载) |
 | 仓库源码 | 用 Godot 4.7.2 打开 [project.godot](project.godot)，首次导入完成后按 F5 运行项目。默认渲染器为 Forward+。 |
 | 已按项目目录放好 Windows 引擎 | 双击 [启动游戏.bat](启动游戏.bat)。它使用 `tools/godot/Godot_v4.7.2-stable_win64.exe` 并尝试启动本地世情桥接器。 |
 
@@ -46,11 +46,11 @@ Windows 默认玩家目录为 `%APPDATA%\Godot\app_userdata\劫余录\`。其中
 
 `tools/test_manifest.json` 列出各档实际覆盖与排除原因。日志和 `results.json` 位于 `build/test-runs/<运行ID>/`。全量测试留给发布候选。桥接器另有本地 Node 测试 `node --test tools/director/bridge.test.mjs`。[测试清单](tools/test_manifest.json) · [运行器与 CI](docs/49-test-entry-ci.md)
 
-已有匹配的导出模板时，可从指定提交生成独立程序。下面的命令输出至本机候选目录。构建所用源码、引擎、模板与成品指纹随包记录。
+已有匹配的导出模板时，可从指定提交生成独立程序。`-BakeOpening` 在隔离目录生成临川街区和材质样本，需要可用的 Vulkan 设备。构建所用源码、引擎、模板与成品指纹随包记录。
 
 ```powershell
 $sourceCommit = git rev-parse HEAD
-powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit $sourceCommit -Mode release -WithFirstClear -OutDir build/windows-release-candidate
+powershell.exe -NoProfile -File tools/build_windows_clean.ps1 -Commit $sourceCommit -Mode release -WithFirstClear -BakeOpening -OutDir build/windows-release-candidate
 ```
 
 模板校验与导出步骤见[Windows 构建](docs/28-windows-build.md)。本机各试玩包的源码提交、已测范围与后续验收见[优化路线图 A3/A4](docs/37-optimization-roadmap.md#阶段-a--试玩与反馈)。
