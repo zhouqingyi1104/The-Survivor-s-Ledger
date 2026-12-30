@@ -11,7 +11,8 @@ using System.Windows.Forms;
 // independently until that draw completes. No files, global hooks or focus changes.
 internal sealed class RiverCrossing : Form
 {
-    private const string Prefix = "劫余录 · ";
+    private const string GameTitle = "劫余录";
+    private const string Prefix = GameTitle + " · ";
     private static readonly string[] Stages = { "读取行卷", "铺设街巷", "绘制首帧" };
     private readonly Stopwatch clock = new Stopwatch();
     private readonly StringBuilder title = new StringBuilder(96);
@@ -42,21 +43,45 @@ internal sealed class RiverCrossing : Form
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int count);
 
-    // Only the child process's own main window can request the painting.
+    private delegate bool WindowVisitor(IntPtr handle, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor visit, IntPtr data);
+
+    // A graphics helper can be the first visible window of the child. It can
+    // remain alive without a title for the entire session. Check ownership
+    // before reading a caption and never remember that window as the game.
+    private bool ReadGameTitle(IntPtr handle, int gameId)
+    {
+        int owner;
+        if (handle == IntPtr.Zero || GetWindowThreadProcessId(handle, out owner) == 0 ||
+            owner != gameId || !IsWindowVisible(handle) || !ActiveGame(handle)) return false;
+        if (GetWindowText(handle, title, title.Capacity) == 0) return false;
+        string value = title.ToString();
+        if (value != GameTitle && !value.StartsWith(Prefix, StringComparison.Ordinal)) return false;
+        window = handle;
+        return true;
+    }
+
     // GetWindowText across processes reads the OS caption even if the game is busy.
     private bool ReadPage(Process game, out string place, out int step)
     {
         place = "";
         step = -1;
-        int owner;
-        if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out owner) == 0 || owner != game.Id)
+        IntPtr front = GetForegroundWindow();
+        if (front != IntPtr.Zero)
         {
-            game.Refresh();
-            window = game.MainWindowHandle;
-            if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out owner) == 0 || owner != game.Id)
-                return false;
+            if (!ReadGameTitle(front, game.Id)) return false;
         }
-        if (GetWindowText(window, title, title.Capacity) <= Prefix.Length) return false;
+        else if (!ReadGameTitle(window, game.Id))
+        {
+            // A private desktop can lack a foreground window. Only accept the
+            // child's active window, including when its main handle changes.
+            window = IntPtr.Zero;
+            EnumWindows(delegate(IntPtr candidate, IntPtr data)
+            {
+                return !ReadGameTitle(candidate, game.Id);
+            }, IntPtr.Zero);
+            if (window == IntPtr.Zero) return false;
+        }
         string value = title.ToString();
         if (!value.StartsWith(Prefix, StringComparison.Ordinal)) return false;
         int offset = value.LastIndexOf(" · ", StringComparison.Ordinal);
@@ -108,7 +133,7 @@ internal sealed class RiverCrossing : Form
         base.Dispose(disposing);
     }
 
-    private bool ActiveGame()
+    private static bool ActiveGame(IntPtr window)
     {
         var front = GetForegroundWindow();
         if (front != IntPtr.Zero) return front == window;
@@ -147,7 +172,7 @@ internal sealed class RiverCrossing : Form
         destination = place;
         var origin = Point.Empty;
         Rect area;
-        if (!ActiveGame() || IsIconic(window) || !IsWindowVisible(window) ||
+        if (!ActiveGame(window) || IsIconic(window) || !IsWindowVisible(window) ||
             !GetClientRect(window, out area) || !ClientToScreen(window, ref origin) ||
             area.right < 160 || area.bottom < 90)
         {
@@ -162,7 +187,7 @@ internal sealed class RiverCrossing : Form
         }
         if (!Visible)
         {
-            if (!ActiveGame()) return;
+            if (!ActiveGame(window)) return;
             Show();
             change = true;
         }
