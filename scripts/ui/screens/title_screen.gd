@@ -15,6 +15,8 @@ const GOLD := Color("#d8b26a")
 
 var _vig
 var _winter: SubViewport
+var _snowfall: TextureRect
+var _winter_layers := 0
 var opens_in_city := true
 
 
@@ -30,7 +32,14 @@ func build() -> void:
 	_vig = Vignette.new()
 	vp.add_child(_vig)
 	var bg := TextureRect.new()
+	_snowfall = bg
 	bg.texture = vp.get_texture()
+	if Vignette.Stream.available():
+		# 先画渡口。让视口建立正确的光照、抗锯齿管线，不在第一次绘制时等所有模型。
+		_winter_layers = _vig.cam.cull_mask
+		_vig.cam.cull_mask = 0
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		bg.hide()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -187,6 +196,16 @@ func build() -> void:
 	# 入场：整屏淡入
 	modulate = Color(1, 1, 1, 0.0)
 	create_tween().tween_property(self, "modulate", Color(1, 1, 1, 1), 1.1)
+
+
+func reveal_winter() -> void:
+	if _winter_layers == 0: return
+	_vig.cam.cull_mask = _winter_layers
+	_winter_layers = 0
+	_winter.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_snowfall.show()
+	_snowfall.modulate.a = 0.0
+	_snowfall.create_tween().tween_property(_snowfall, "modulate:a", 1.0, 0.35)
 
 
 func _process(_delta: float) -> void:

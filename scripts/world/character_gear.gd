@@ -7,7 +7,7 @@ static var _panels := {}
 static func mesh(file: String, part: String) -> Mesh:
 	var key := file + "/" + part
 	if not _meshes.has(key):
-		var scene := load(DIR + file + ".glb") as PackedScene
+		var scene := preload("res://scripts/world/city_models.gd").read(DIR + file + ".glb") as PackedScene
 		var root := scene.instantiate()
 		var all := root.find_children("*", "MeshInstance3D", true, false)
 		if root is MeshInstance3D:

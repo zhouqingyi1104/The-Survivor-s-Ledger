@@ -40,6 +40,11 @@ func _collect() -> void:
 	print("[palette] home ", _written.size())
 	main.queue_free()
 	await process_frame
+	var baker := load("res://tools/pipeline/city_baker.gd") as GDScript
+	if baker == null or not baker.can_instantiate() or not baker.new().bake():
+		push_error("Cannot export Linchuan street geometry.")
+		quit(4)
+		return
 	var scene := PackedScene.new()
 	var status := scene.pack(_catalog)
 	_catalog.free()

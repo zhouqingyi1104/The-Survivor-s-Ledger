@@ -2,6 +2,7 @@ extends RefCounted
 ## 第三方美术资源（清单和许可证见 docs/03-art-assets.md）：
 ##   Poly Haven（CC0）家具模型和 PBR 贴图、cs-studio 中式铺面（免费，不得再分发）、Quaternius 人物和动画（CC0）。
 
+const Models = preload("res://scripts/world/city_models.gd")
 const ROWBOAT := "res://assets/third_party/mint/wooden_rowboat/wooden_rowboat.gltf"
 const PH_MODELS := "res://assets/third_party/polyhaven/models/%s/%s.gltf"
 const PH_TEX := "res://assets/third_party/polyhaven/textures/%s/%s_%s.jpg"
@@ -27,7 +28,7 @@ static var _mats := {}
 
 static func _scene(path: String) -> PackedScene:
 	if not _scenes.has(path):
-		_scenes[path] = load(path) if ResourceLoader.exists(path) else null
+		_scenes[path] = Models.read(path) if ResourceLoader.exists(path) else null
 	return _scenes[path]
 
 

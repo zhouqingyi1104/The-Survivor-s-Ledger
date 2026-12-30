@@ -122,6 +122,11 @@ func _ready() -> void:
 	await get_tree().create_timer(0.2).timeout
 	const Assets = preload("res://scripts/world/assets.gd")
 	var paving: String = Assets.PH_TEX % ["stone_floor", "stone_floor", "diff"]
+	var winter = main._screen._vig
+	winter.set_parallax(Vector2(0.75, 0.25))
+	check(winter._parallax == Vector2(0.25, -0.25), "窗口内的视差跟随失效")
+	winter.set_parallax(Vector2(-32000, 64000))
+	check(winter._parallax == Vector2.ZERO, "鼠标离开窗口把院门推到画外")
 	var warming = main._opening
 	if warming == null:
 		push_error("标题没有安排预读")

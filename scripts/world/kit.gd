@@ -287,6 +287,36 @@ static func light(parent: Node3D, color: Color, energy: float, rng: float, pos: 
 	return l
 
 
+## 一次写入整批实例。无图形设备的导出器不会保存逐件 set_instance_transform 的结果，
+## 因而显式打包三行仿射矩阵和可选的 RGBA，同时算出街块裁剪需要的真实范围。
+static func instances(mesh: Mesh, poses: Array, dyes: Array = []) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = not dyes.is_empty()
+	batch.mesh = mesh
+	batch.instance_count = poses.size()
+	var stride := 16 if batch.use_colors else 12
+	var buffer := PackedFloat32Array()
+	buffer.resize(poses.size() * stride)
+	var box := mesh.get_aabb()
+	var bounds: AABB
+	for i in poses.size():
+		var t: Transform3D = poses[i]
+		bounds = t * box if i == 0 else bounds.merge(t * box)
+		for axis in 3:
+			var j := i * stride + axis * 4
+			buffer[j] = t.basis.x[axis]
+			buffer[j + 1] = t.basis.y[axis]
+			buffer[j + 2] = t.basis.z[axis]
+			buffer[j + 3] = t.origin[axis]
+		if batch.use_colors:
+			var color: Color = dyes[i]
+			for channel in 4: buffer[i * stride + 12 + channel] = color[channel]
+	batch.buffer = buffer
+	batch.custom_aabb = bounds
+	return batch
+
+
 ## 把 root 下面不会再变的基本体（方块、圆柱、棱柱、球……）按材质合并成一个网格。
 ## 场景是上千个小方块拼的，不合并每块都是一次绘制调用（阴影再翻倍）。
 ## 不碰的：skip 里的节点连同子孙（会动的门扇、按局面重画的堆、要描边的物件、会显隐的门板），

@@ -32,6 +32,7 @@ const MODEL_SHOPS := {
 const Plan = preload("res://scripts/core/city_plan.gd")
 const Pavement = preload("res://scripts/world/market_ground.gd")
 const Quarter = preload("res://scripts/world/market_quarter.gd")
+const Stream = preload("res://scripts/world/city_stream.gd")
 const PLACES := Plan.PLACES
 const RIVER_Z := Plan.RIVER_Z
 const BRIDGE_HALF_WIDTH := Plan.BRIDGE_HALF_WIDTH
@@ -49,6 +50,7 @@ var _travel_speed := 0.0
 var _shop_facing := 0.0
 var walker: Node3D
 var walking := false
+var _skip_walk := false
 var _crowds := {}
 var _incoming := {}
 var _distant := {}
@@ -60,21 +62,50 @@ var _signs := []
 var _boards := {}
 var _rice_hoist: GrainHoist
 var _path: Array = []
+var districts: Stream
+var _live: Dictionary
+var _daylight := 0.0
+
+
+func start_by_view() -> void:
+	if Stream.available(): districts = Stream.new()
+
+
+func first_view(rig, loc: String) -> void:
+	if districts == null: return
+	_place_walker(loc)
+	rig.snap(true)
+	districts.first_view(self, rig.cam, loc)
+
+
+func _exit_tree() -> void:
+	if districts: districts.close()
 
 
 func _ready() -> void:
 	sky = SkyKit.make(self, 40.0, true)
 	sky.market = true
-	var water := _ground()
-	_quarter.dress(self, season, water)
-	for id in PLACES:
-		_building(id)
-	# 静态的方块按材质合并；关门才显示的门板留着
-	K.merge_static(self, _boards.values() + _crowds.values())
+	if districts:
+		districts.anchors(self)
+	else:
+		compose()
+		# 重游和无预制图册的开发场景仍可直接构造。
+		K.merge_static(self, _boards.values() + _crowds.values())
 	walker = Figure.new()
 	walker.step_sound = "step_stone"
 	walker.hero = true
 	add_child(walker)
+
+
+## 构建与实景共用分区边界和全部美术。构建器在树外收集，运行时只附加当前可见的分区。
+func compose(separate := false) -> Dictionary:
+	var water := _ground()
+	_quarter.dress(self, season, water, separate)
+	var shops := {}
+	for id: String in PLACES:
+		var house := _building(id)
+		shops[house] = id
+	return shops
 
 
 func _ground() -> ShaderMaterial:
@@ -183,7 +214,7 @@ func _temple_steps() -> void:
 	K.box(self, Vector3(17.25, 0.15, 8.4), season.ground(true, false), Vector3(0, 3.125, base - 11.4))
 
 
-func _building(id: String) -> void:
+func _building(id: String) -> Node3D:
 	var spot: Vector3 = PLACES[id][0]
 	var facing: float = PLACES[id][1]
 	var dir := Vector3(sin(deg_to_rad(facing)), 0, cos(deg_to_rad(facing)))
@@ -199,7 +230,7 @@ func _building(id: String) -> void:
 		_residence(root)
 		_place_label(id, center + Vector3(0, 4.8, -0.4))
 		_labels.home.set_meta("roof", _labels.home.position)
-		return
+		return root
 	var name_text: String = Pre.shop(id).name
 	if id == "temple":
 		w = 9.0
@@ -264,6 +295,7 @@ func _building(id: String) -> void:
 	boards.visible = false
 	_boards[id] = boards
 	_place_label(id, center + Vector3(0, h + 3.2, 0))
+	return root
 
 
 func _place_label(id: String, pos: Vector3) -> void:
@@ -415,17 +447,39 @@ func _decor(id: String, root: Node3D, w: float, d: float) -> void:
 
 # ---------- 按局面重画 ----------
 
-func sync(run: Dictionary) -> void:
-	season.apply({}, sky, 220)
+func install_hoist(xf: Transform3D) -> void:
+	_rice_hoist = GrainHoist.new()
+	_rice_hoist.transform = xf
+	add_child(_rice_hoist)
+	districts.finish.dress(_rice_hoist)
+
+
+func _grain(run: Dictionary) -> void:
+	if _rice_hoist == null: return
 	var grain := str(run.get("flags", {}).get("rain_grain", ""))
 	_rice_hoist.show_grain(grain == "beam", {"rice": 1, "millet": 1} if grain == "" else {})
+
+
+func block_arrived(key: String) -> void:
+	if key == "rice_shop": _grain(_live)
+	if PLACES.has(key): _sync_place(_live, key, true)
+	_quarter.light(_daylight)
+	districts.light(_daylight)
+
+
+func sync(run: Dictionary) -> void:
+	_live = run
+	season.apply({}, sky, 220)
+	_grain(run)
 	for id in PLACES:
 		_sync_place(run, id, true)
 	if not walking:
 		_place_walker(run.loc)
 	var hour := int(run.hour)
 	var t := clampf((hour - 3) / 6.0, 0.0, 1.0)
+	_daylight = t
 	_quarter.light(t)
+	if districts: districts.light(t)
 	if t < 0.5:
 		SkyKit.blend(sky, "dawn", "noon", t * 2.0, 220)
 	else:
@@ -452,6 +506,7 @@ func _sync_place(run: Dictionary, id: String, stagger := false) -> void:
 	var colors := {"正常": Color("#d6f0c4"), "拥挤": Color("#ffdb8a"), "哄抢": Color("#ffb3a2"), "关门": Color("#d8d0c2")}
 	label.modulate = colors.get(status, Color.WHITE)
 	_boards[id].visible = status == "关门"
+	if districts and not districts.show_crowd(id): return
 	var n: int = {"正常": 1, "拥挤": 5, "哄抢": 10, "关门": 0}.get(status, 0)
 	if Pre.shop(id).kind != "goods":
 		n = mini(n, 2)
@@ -508,6 +563,7 @@ func _set_crowd(id: String, n: int) -> void:
 		var f := Customer.new()
 		crowd.add_child(f)
 		f.join_shop(id, k, func(local: Vector3) -> float: return _street_height(crowd.transform * local))
+		if districts: districts.finish.dress(f)
 		f.set_distant(_distant.get(id, false))
 	if n >= 5:
 		var front: Customer = crowd.get_child(1)
@@ -612,10 +668,12 @@ func _place_walker(loc: String) -> void:
 
 func setup_walker(kind: String) -> void:
 	walker.setup(kind)
+	if districts: districts.finish.dress(walker)
 
 
 ## 结算、城图预览与实际行走共用起终点和拐点。
 func walk(from: String, dest: String) -> void:
+	if districts: districts.toward(dest)
 	var a: Vector3 = PLACES[from][0]
 	var path := Plan.route(from, dest)
 	_path.clear()
@@ -624,13 +682,19 @@ func walk(from: String, dest: String) -> void:
 	walker.position = a
 	walker.position.y = _street_height(a)
 	_travel_speed = 0.0
+	_skip_walk = false
 	walking = true
 
 
 func _process(delta: float) -> void:
-	if is_inside_tree(): _update_crowds()
+	if is_inside_tree():
+		if districts: districts.step(self, get_viewport().get_camera_3d())
+		_update_crowds()
 	if not walking:
 		walker.face_travel(Vector3(sin(_shop_facing), 0.0, cos(_shop_facing)), delta)
+		return
+	if _skip_walk and districts.destination_ready():
+		finish_walk()
 		return
 	var flat := Vector3(walker.position.x, 0, walker.position.z)
 	while not _path.is_empty() and flat.is_equal_approx(_path[0]):
@@ -657,6 +721,11 @@ func _process(delta: float) -> void:
 func finish_walk() -> void:
 	if not walking:
 		return
+	if districts and not districts.destination_ready():
+		# 连点抢在街区读取之前时继续走动，资源一到便直接落脚，不占住主线程。
+		_skip_walk = true
+		return
+	_skip_walk = false
 	if not _path.is_empty():
 		walker.position = _path.back()
 		walker.position.y = _street_height(walker.position)

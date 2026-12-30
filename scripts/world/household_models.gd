@@ -1,12 +1,12 @@
 extends RefCounted
 ## 共用小件的网格和图集。每一堆库存只提交一次，存货增减无需重新造网格。
 
-const LIBRARY := preload("res://assets/models/household/household.glb")
+const Models = preload("res://scripts/world/city_models.gd")
 static var _meshes := {}
 
 static func mesh(id: StringName) -> Mesh:
 	if _meshes.is_empty():
-		var library := LIBRARY.instantiate()
+		var library := (Models.read(Models.HOUSEHOLD) as PackedScene).instantiate()
 		for piece: MeshInstance3D in library.find_children("*", "MeshInstance3D", true, false):
 			# 导入器从 atlas 的首种材料推断颜色用法，显式保留 glTF 的线性染色。
 			var finish := piece.mesh.surface_get_material(0) as BaseMaterial3D
@@ -31,10 +31,7 @@ static func stock(parent: Node3D, id: StringName, count: int) -> void:
 	var amount := clampi(count, 0, maximum)
 	if amount == 0:
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh(id)
-	mm.instance_count = amount
+	var poses := []
 	for i in amount:
 		var form := Basis.IDENTITY
 		var center := Vector3.ZERO
@@ -54,7 +51,7 @@ static func stock(parent: Node3D, id: StringName, count: int) -> void:
 			&"Timber":
 				form = Basis(Vector3.UP, 0.026 * sin(i * 2.0))
 				center = Vector3(0.084 * sin(i * 2.6), 0.084 + floori(i / 3.0) * 0.165, (i % 3 - 1) * 0.202)
-		mm.set_instance_transform(i, Transform3D(form, center))
+		poses.append(Transform3D(form, center))
 	var pile := MultiMeshInstance3D.new()
-	pile.multimesh = mm
+	pile.multimesh = preload("res://scripts/world/kit.gd").instances(mesh(id), poses)
 	parent.add_child(pile)

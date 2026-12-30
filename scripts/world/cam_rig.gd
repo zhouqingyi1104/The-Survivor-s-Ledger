@@ -79,6 +79,8 @@ func release() -> void:
 	_override = false
 
 
-func snap() -> void:
+func snap(update_now := false) -> void:
 	if target != null:
 		_focus = target.global_position + Vector3(0, 1.0, 0)
+		# 首次绘制前就能用实际相机视锥挑选街区。
+		if update_now: _process(0.0)

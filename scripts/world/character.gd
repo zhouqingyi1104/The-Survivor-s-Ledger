@@ -13,10 +13,10 @@ const WEAVE_NORMAL := preload("res://assets/models/folk/dyed_weave_normal.png")
 const HERO_LOCOMOTION := preload("res://assets/models/folk/hero_locomotion.res")
 const DAILY_QUATERNIUS := preload("res://assets/models/folk/daily_quaternius.res")
 const DAILY_MIXAMO := preload("res://assets/models/folk/daily_mixamo.res")
-const OPEN_BOOK := preload("res://assets/models/folk/open_reading_book.res")
+const OPEN_BOOK := "res://assets/models/folk/open_reading_book.res"
 const NIGHT_QUATERNIUS := preload("res://assets/models/folk/night_quaternius.res")
 const NIGHT_MIXAMO := preload("res://assets/models/folk/night_mixamo.res")
-const NIGHT_BLADE := preload("res://assets/models/folk/night_blade.res")
+const NIGHT_BLADE := "res://assets/models/folk/night_blade.res"
 const COMBAT_HIT_BEAT := 0.105
 
 const BODIES := K.Assets.BODIES
@@ -622,7 +622,7 @@ func _attach_blade() -> void:
 	var x := fingers.slide(y).normalized()
 	_blade = MeshInstance3D.new()
 	_blade.name = "BattleBlade"
-	_blade.mesh = NIGHT_BLADE
+	_blade.mesh = load(NIGHT_BLADE)
 	_blade.transform = Transform3D(Basis(x, y, x.cross(y)), fingers * _skeleton_scale() * 0.78)
 	_bone("hand_r").add_child(_blade)
 	var tip := Marker3D.new()
@@ -695,7 +695,7 @@ func _show_reading_book(active: bool) -> void:
 	if _reading_book == null:
 		if not active: return
 		_reading_book = MeshInstance3D.new()
-		_reading_book.mesh = OPEN_BOOK
+		_reading_book.mesh = load(OPEN_BOOK)
 		_reading_book.rotation.x = -0.42
 		_reading_book.scale = Vector3.ONE * 0.70
 		add_child(_reading_book)

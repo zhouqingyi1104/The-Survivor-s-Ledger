@@ -9,8 +9,8 @@ const PLACES := [
 
 ## 远景由同一套导入网格离线合批。原身、头发和衣服沿用同一个骨架，单独保留每人的外袍染色。
 const DISTANT := {
-	"male_short": preload("res://assets/models/folk/market_male_short.res"),
-	"female_short": preload("res://assets/models/folk/market_female_short.res"),
+	"male_short": "res://assets/models/folk/market_male_short.res",
+	"female_short": "res://assets/models/folk/market_female_short.res",
 }
 var _near_meshes: Array[MeshInstance3D] = []
 var _far_mesh: MeshInstance3D
@@ -64,7 +64,7 @@ func _prepare_distance(robe: Color) -> void:
 	_far_mesh = MeshInstance3D.new()
 	_far_mesh.name = "Distant"
 	_far_mesh.visible = false
-	_far_mesh.mesh = DISTANT[_look.body]
+	_far_mesh.mesh = K.Assets.Models.read(DISTANT[_look.body])
 	_far_mesh.skin = body.skin
 	_far_mesh.skeleton = body.skeleton
 	_far_mesh.transform = body.transform

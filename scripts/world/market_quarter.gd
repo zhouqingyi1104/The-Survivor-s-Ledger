@@ -13,10 +13,11 @@ static var _skyline: Array[ArrayMesh] = []
 
 var _lamps := []
 var _silk: StandardMaterial3D
+var outskirts: Node3D
 
 
-func dress(root: Node3D, season: Season, water: ShaderMaterial) -> void:
-	_beyond(root)
+func dress(root: Node3D, season: Season, water: ShaderMaterial, separate := false) -> void:
+	_beyond(root, separate)
 	# 观前街东巷的小院、河街米行背后的仓房、东头临河酒家和西市民宅。
 	var near := K.node(root, Vector3.ZERO, Vector3.ZERO, "Riverside")
 	for a in [
@@ -92,18 +93,15 @@ static func _shrubs(near: Node3D) -> void:
 			for k in range(i, banks.size(), pieces.size()):
 				if (banks[k][1] > Plan.RIVER_Z) == south: subset.append(k)
 			if subset.is_empty(): continue
-			var shrub := MultiMesh.new()
-			shrub.transform_format = MultiMesh.TRANSFORM_3D
-			shrub.mesh = item.mesh
-			shrub.instance_count = subset.size()
+			var poses := []
 			for j in subset.size():
 				var k := subset[j]
 				var a: Array = banks[k]
 				var basis := Basis(Vector3.UP, float(k) * 1.77).scaled(Vector3.ONE * float(a[2]))
-				shrub.set_instance_transform(j, Transform3D(basis, Vector3(a[0], 0, a[1])))
+				poses.append(Transform3D(basis, Vector3(a[0], 0, a[1])))
 			var group := MultiMeshInstance3D.new()
 			group.name = "Brush%d_%d" % [i, int(south)]
-			group.multimesh = shrub
+			group.multimesh = K.instances(item.mesh, poses)
 			group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			group.visibility_range_end = 40.0
 			group.visibility_range_end_margin = 3.0
@@ -112,7 +110,20 @@ static func _shrubs(near: Node3D) -> void:
 
 
 ## 每个街口方向都能看到街巷的延伸。中远景只走共用材质，避免多套远处瓦片、家具和阴影。
-static func _beyond(root: Node3D) -> void:
+func _beyond(root: Node3D, separate: bool) -> void:
+	outskirts = K.node(root, Vector3.ZERO, Vector3.ZERO, "Backstreets")
+	if separate:
+		# 合批之前先按方向分开城墙，避免四周街巷合成一个覆盖全城的包围盒。
+		_backstreets(outskirts)
+	else:
+		_fixed_backdrop(outskirts)
+	# 靠近街口的民宅仍参与阴影，不合入远景。
+	for row in [[-24.8,-23.0,0],[-15.3,-27.8,0],[24.4,-23.9,-90],[24.4,-15.1,-90],
+			[25.3,20.66,180],[14.43,-28.35,0]]:
+		_roofline(root, row[0], row[1], row[2], int(row[0] * 5.2))
+
+
+static func _fixed_backdrop(block: Node3D) -> void:
 	# 城外街巷完全静止。只在第一次进城时于树外拼装，缓存网格，不留临时节点与世界状态。
 	if _skyline.is_empty():
 		var model := Node3D.new()
@@ -124,16 +135,11 @@ static func _beyond(root: Node3D) -> void:
 			surface.set_material(group[0])
 			_skyline.append(surface.commit())
 		model.free()
-	var block := K.node(root, Vector3.ZERO, Vector3.ZERO, "Backstreets")
 	for mesh in _skyline:
 		var instance := MeshInstance3D.new()
 		instance.mesh = mesh
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		block.add_child(instance)
-	# 靠近街口的民宅仍参与阴影，不合入远景。
-	for row in [[-24.8,-23.0,0],[-15.3,-27.8,0],[24.4,-23.9,-90],[24.4,-15.1,-90],
-			[25.3,20.66,180],[14.43,-28.35,0]]:
-		_roofline(root, row[0], row[1], row[2], int(row[0] * 5.2))
 
 
 static func _backstreets(backdrop: Node3D) -> void:

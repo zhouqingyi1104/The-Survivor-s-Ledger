@@ -1,6 +1,7 @@
 extends RefCounted
 ## 标题前三帧只顾交互。随后分批预读开局需要的资源，实景仍负责实例化和局面同步。
 const Assets = preload("res://scripts/world/assets.gd")
+const Stream = preload("res://scripts/world/city_stream.gd")
 const STREET := ["cobblestone_floor_001", "stone_floor", "bark_brown_01"]
 const COURT := ["old_wood_floor", "stone_floor", "brown_mud_dry"]
 const COMMON := ["rock_face_03", "brown_planks_09", "rock_01", "cobblestone_floor_08", "brick_wall_09"]
@@ -12,10 +13,36 @@ var _pending: Array[String] = []
 # ResourceLoader 的缓存是弱引用。实景接手后释放这份临时引用。
 var _held: Array[Resource] = []
 var _first_frame := -1
+var preparing_cover := false
+static var _requested := false
+
+
+## 应用画质后即可并行准备管线。标题接手请求，直接打开存档、演示或提前退出也会回收。
+static func prepare_cover() -> void:
+	if not _requested and Stream.available() and ResourceLoader.exists(Stream.SAMPLE):
+		_requested = ResourceLoader.load_threaded_request(Stream.SAMPLE, "ArrayMesh", false) == OK
+
+
+static func release_cover() -> void:
+	if _requested:
+		ResourceLoader.load_threaded_get(Stream.SAMPLE)
+		_requested = false
 
 
 func _init(city: bool) -> void:
 	_first_frame = Engine.get_frames_drawn() + 3
+	prepare_cover()
+	if _requested:
+		preparing_cover = true
+		_requested = false
+		_pending.append(Stream.SAMPLE)
+	if city and Stream.available():
+		# 船只、家具已随各自的河埠和铺面打包。只预读公共路面与角色。
+		_todo.assign([Stream.INDEX, Stream.path(Stream.ROAD), Assets.Models.resolve(Assets.BODIES[Assets.HERO_BODY])])
+		for body in ["male_short", "female_short"]:
+			_todo.append(Assets.Models.resolve(Assets.BODIES[body]))
+		_todo.append(Assets.Models.resolve(Assets.ANIM_LIB))
+		return
 	for id in (STREET if city else COURT) + COMMON:
 		for layer in ["diff", "nor", "arm"]:
 			if id == "brown_mud_dry" and layer == "diff": continue
@@ -75,4 +102,5 @@ func collect(wait := true) -> void:
 			continue
 		var item := ResourceLoader.load_threaded_get(path)
 		if item != null: _held.append(item)
+		if path == Stream.SAMPLE: preparing_cover = false
 		_pending.remove_at(index)

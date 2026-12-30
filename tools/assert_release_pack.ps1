@@ -1,5 +1,5 @@
 # Inspect the standalone Windows release PCK in place. Never mount or execute its contents.
-param([Parameter(Mandatory = $true)][string]$PackPath, [byte[]]$EncryptionKey, [string]$OpeningCache)
+param([Parameter(Mandatory = $true)][string]$PackPath, [byte[]]$EncryptionKey, [string]$OpeningCache, [string[]]$Streets)
 $ErrorActionPreference = 'Stop'
 $encrypted = $PSBoundParameters.ContainsKey('EncryptionKey')
 if ($encrypted) {
@@ -94,6 +94,12 @@ try {
     if ($shaders.Count) { throw 'Missing compiled shader in release PCK.' }
     if ($shaderCount) {
         if (-not $names.Contains('scenes/OpeningPalette.scn')) { throw 'Missing opening palette.' }
+        if ($PSBoundParameters.ContainsKey('Streets')) {
+            foreach ($entry in @('Index.scn', 'Cover.res', 'Relief.res', 'TitleSnow.res', 'TitleWall.res', 'road.scn') + $Streets) {
+                if (-not $names.Contains('scenes/streets/' + $entry)) { throw "Missing city asset: $entry" }
+            }
+            Write-Output "City block audit PASS ($($Streets.Count) generated files)."
+        }
         Write-Output "Vulkan shader audit PASS ($shaderCount exact compiler outputs)."
     }
     $protection = if ($encrypted) { ', encrypted directory and every file verified' } else { '' }

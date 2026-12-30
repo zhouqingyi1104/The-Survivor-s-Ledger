@@ -251,7 +251,11 @@ func _show(target: String) -> void:
 		close_modal(key)
 	if _screen != null:
 		_holder.remove_child(_screen)
-		_screen.queue_free()
+		if from_title and _page != null:
+			# 先送出渡口的第一帧，再回收雪景视口。
+			RenderingServer.frame_post_draw.connect(_screen.queue_free, CONNECT_ONE_SHOT)
+		else:
+			_screen.queue_free()
 		_screen = null
 	# 先把接到点击的反馈送上屏。只让出标题离场的一帧，不设等待秒数。
 	# 切屏或关窗会作废旧请求。演示和同帧中转仍可同步接管。
@@ -266,6 +270,8 @@ func _show(target: String) -> void:
 			await get_tree().process_frame
 			if not is_instance_valid(current) or _page != current or _quitting: return
 		while _opening != null and not _opening.settled():
+			# 快速开局时利用材质准备时间，并行预读路面和角色。就绪即停发新请求。
+			if target == "pre" and _opening.preparing_cover: _opening.step()
 			await get_tree().process_frame
 			if not is_instance_valid(current) or _page != current or _quitting: return
 	if _page != null and _opening != null: _opening.collect()
@@ -298,7 +304,10 @@ func _show(target: String) -> void:
 
 func _process(_delta: float) -> void:
 	if turning_page(): return
-	if _opening != null: _opening.step()
+	if _opening != null:
+		_opening.step()
+		if not _opening.preparing_cover and _screen != null and _screen.has_method("reveal_winter"):
+			_screen.reveal_winter()
 	if not _toast_entries.is_empty(): _place_notices()
 	if Game.no_save or Game.screen not in ["pre", "post", "explore", "old_street", "fog"]:
 		return

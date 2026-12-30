@@ -31,6 +31,14 @@ func _ready() -> void:
 	city.walker = City.Figure.new()
 	var failures := 0
 	var cases := 0
+	cases += 1
+	if not _visible_blocks():
+		failures += 1
+		push_error("临川可见街区：漏掉屏幕边界或把空隙当成了实物")
+	cases += 1
+	if not _batch_bounds():
+		failures += 1
+		push_error("临川实例的变换、染色或裁剪范围不正确")
 	for source in City.PLACES:
 		for destination in City.PLACES:
 			if source == destination:
@@ -67,6 +75,10 @@ func _ready() -> void:
 		if not _run_to_shop(city, hz):
 			failures += 1
 			push_error("起步、转弯、收步或到店位置异常：%d Hz" % hz)
+	cases += 1
+	if not _skip_while_loading(city):
+		failures += 1
+		push_error("跳过赶路时，铺面未就绪就落脚，或就绪后未准确到店")
 	city.walker.free()
 	city.free()
 	var ground := Ground.new()
@@ -114,6 +126,50 @@ func _ready() -> void:
 	print("City routes: %d cases, %d failures" % [cases, failures])
 	await get_tree().process_frame
 	get_tree().quit(0 if failures == 0 else 1)
+
+
+## 主动模拟后台还未回传的青云观，不能用阻塞读取来完成连点。
+func _skip_while_loading(city: City) -> bool:
+	var results := []
+	city.arrived.connect(func(id: String): results.append(id))
+	city.districts = City.Stream.new()
+	city.walk("home", "temple")
+	city.districts.remaining["temple"] = AABB()
+	city.finish_walk()
+	if not city.walking or not results.is_empty(): return false
+	city.districts.remaining.erase("temple")
+	city._process(1.0 / 60.0)
+	city.finish_walk()
+	var dest: Vector3 = City.PLACES.temple[0]
+	return not city.walking and results.size() == 1 and city.walker.position.x == dest.x and city.walker.position.z == dest.z
+
+
+## 两件物体都在画外，即使它们的公共包围盒横跨画面，也不应提前读取。
+func _visible_blocks() -> bool:
+	var stream := City.Stream.new()
+	var planes := [Plane(Vector3.LEFT, 1.0), Plane(Vector3.RIGHT, 1.0), Plane(Vector3.UP, 2.0)]
+	var west := AABB(Vector3(-3, 0, 0), Vector3.ONE)
+	var east := AABB(Vector3(2, 0, 0), Vector3.ONE)
+	stream.remaining["bank"] = west.merge(east)
+	stream._pieces["bank"] = [west, east]
+	if not City.Stream.in_view(planes, west.merge(east)) or stream.intersects("bank", planes): return false
+	stream._pieces["bank"].append(AABB(Vector3(1, 0, 0), Vector3.ONE))
+	if not stream.intersects("bank", planes): return false
+	return not City.Stream.in_view(planes, AABB(Vector3(0, 2.1, 0), Vector3.ONE))
+
+
+## 无图形设备的导出器只保留显式写入的批次数据。按三行四列核对一次非对称变换。
+func _batch_bounds() -> bool:
+	var mesh := BoxMesh.new()
+	var offset := Transform3D(Basis(Vector3(0, 0, -2), Vector3.UP, Vector3.RIGHT), Vector3(-5, 3, 7))
+	var poses := [Transform3D.IDENTITY, offset]
+	var batch := City.K.instances(mesh, poses, [Color.WHITE, Color(1, 0.5, 0.25, 1)])
+	var rows := PackedFloat32Array([0, 0, 1, -5, 0, 1, 0, 3, -2, 0, 0, 7])
+	var bounds := mesh.get_aabb().merge(offset * mesh.get_aabb())
+	if batch.buffer.size() != 32 or batch.buffer.slice(16, 28) != rows: return false
+	if batch.buffer.slice(28) != PackedFloat32Array([1, 0.5, 0.25, 1]) or batch.custom_aabb != bounds: return false
+	var plain := City.K.instances(mesh, poses)
+	return plain.buffer.size() == 24 and plain.buffer.slice(12) == rows and plain.custom_aabb == bounds
 
 
 ## 两处近岸有系舟。核对导入的网格、吃水和码头间隙，防止改导入轴向后穿板或漂在水面上。

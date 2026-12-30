@@ -7,6 +7,7 @@ const K = preload("res://scripts/world/kit.gd")
 const Arch = preload("res://scripts/world/arch.gd")
 const SkyArt = preload("res://scripts/world/sky.gd")
 const Yard = preload("res://scripts/world/yard_materials.gd")
+const Stream = preload("res://scripts/world/city_stream.gd")
 const Figure = preload("res://scripts/world/figure.gd")
 
 const GATE_Z := 0.0
@@ -30,6 +31,12 @@ func _ready() -> void:
 	for row in _lamps + _figs:
 		moving.append(row[0])
 	K.merge_static(self, moving)
+	if Stream.available():
+		var finish := Stream.Finish.new()
+		finish.dress(self)
+		for batch: MultiMeshInstance3D in find_children("*", "MultiMeshInstance3D", true, false):
+			if batch.material_override is BaseMaterial3D:
+				batch.material_override = finish.surface(batch.material_override)
 	_camera()
 
 
@@ -62,7 +69,8 @@ func _process(delta: float) -> void:
 
 ## 鼠标位置（0..1），给一点点视差，别太抢。
 func set_parallax(p: Vector2) -> void:
-	_parallax = p - Vector2(0.5, 0.5)
+	# 窗口失去焦点时，系统可能返回一个极远的屏幕坐标。
+	_parallax = p - Vector2(0.5, 0.5) if p.is_finite() and p == p.clamp(Vector2.ZERO, Vector2.ONE) else Vector2.ZERO
 
 
 # ---------- 搭景 ----------
@@ -106,14 +114,16 @@ func _sky() -> void:
 
 
 func _ground() -> void:
-	K.box(self, Vector3(70, 0.3, 70), Yard.snow(), Vector3(0, -0.15, 0))
+	var snow: ShaderMaterial = load(Stream.ROOT + "TitleSnow.res") if Stream.available() else Yard.snow()
+	K.box(self, Vector3(70, 0.3, 70), snow, Vector3(0, -0.15, 0))
 	K.box(self, Vector3(26, 0.05, 3.0), Yard.street(), Vector3(0, 0.017, 5.4))
 
 
 func _wall() -> void:
+	var plaster: Material = load(Stream.ROOT + "TitleWall.res") if Stream.available() else null
 	for side in [-1.0, 1.0]:
-		Arch.wall(self, Vector3(side * 1.88, 0, GATE_Z), Vector3(side * 11.0, 0, GATE_Z), 3.4)
-	var portal := Arch.gate(self, Vector3(0, 0, GATE_Z), 2.67, 3.35)
+		Arch.wall(self, Vector3(side * 1.88, 0, GATE_Z), Vector3(side * 11.0, 0, GATE_Z), 3.4, Rect2(), plaster)
+	var portal := Arch.gate(self, Vector3(0, 0, GATE_Z), 2.67, 3.35, plaster)
 	for side in 2:
 		var lamp: Dictionary = portal.lanterns[side]
 		Arch.set_lantern(lamp, true)

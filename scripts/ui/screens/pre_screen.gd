@@ -55,6 +55,7 @@ func _pan_to(id: String) -> void:
 
 func build_world() -> void:
 	world = CityWorld.new()
+	world.start_by_view()
 	add_child(world)
 	world.setup_walker(Game.run.role)
 	world.arrived.connect(_on_arrived)
@@ -68,6 +69,9 @@ func build_world() -> void:
 	rig.orbit_started.connect(_cancel_turn)
 	rig.max_dist = 48.0
 	world.add_child(rig)
+	if world.districts:
+		_frame(Game.run.loc)
+		world.first_view(rig, Game.run.loc)
 
 
 func build_overlay() -> void:

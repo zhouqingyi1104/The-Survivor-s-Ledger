@@ -596,16 +596,8 @@ static func lay_tiles(parent: Node3D, width: float, depth: float, material: Mate
 	for variant in poses.size():
 		if poses[variant].is_empty():
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = _clay_tile(tile_w, tile_d, variant)
-		mm.instance_count = poses[variant].size()
-		for index in mm.instance_count:
-			mm.set_instance_transform(index, poses[variant][index])
-			mm.set_instance_color(index, dyes[variant][index])
 		var batch := MultiMeshInstance3D.new()
-		batch.multimesh = mm
+		batch.multimesh = K.instances(_clay_tile(tile_w, tile_d, variant), poses[variant], dyes[variant])
 		batch.material_override = material
 		# 瓦下的整块屋面已经投影，留住筒瓦本身的受光和檐口起伏。
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

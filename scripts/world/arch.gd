@@ -44,12 +44,9 @@ static func _ridge_caps(parent: Node3D, length: float, rise: float, material: Ma
 				tile.add_vertex(Vector3.RIGHT * section.x + radial * section.y)
 	tile.generate_tangents()
 	tile.index()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = tile.commit()
-	mm.instance_count = count + 2
-	for i in mm.instance_count:
+	var poses := []
+	var dyes := []
+	for i in count + 2:
 		var end := signi(2 * i - count - 1)
 		var terminal := mini(i, count + 1 - i)
 		var lift := 0.11 if terminal == 0 else (0.032 if terminal == 1 else 0.0)
@@ -58,10 +55,10 @@ static func _ridge_caps(parent: Node3D, length: float, rise: float, material: Ma
 		var turn := Basis(Vector3.BACK, end * deg_to_rad(angle))
 		if end < 0:
 			turn *= Basis(Vector3.UP, PI)
-		mm.set_instance_transform(i, Transform3D(turn, center))
-		mm.set_instance_color(i, HomeHouse.TILE_DYES[posmod(hash(i), HomeHouse.TILE_DYES.size())])
+		poses.append(Transform3D(turn, center))
+		dyes.append(HomeHouse.TILE_DYES[posmod(hash(i), HomeHouse.TILE_DYES.size())])
 	var batch := MultiMeshInstance3D.new()
-	batch.multimesh = mm
+	batch.multimesh = K.instances(tile.commit(), poses, dyes)
 	batch.material_override = material
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(batch)
@@ -137,14 +134,15 @@ static func hall(parent: Node3D, pos: Vector3, rot_y: float, w: float, d: float,
 
 
 ## 院墙一段（沿 X 或 Z 的直墙），粉墙 + 黛瓦压顶。
-static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0, opening := Rect2()) -> void:
+static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0, opening := Rect2(), plaster: Material = null) -> void:
+	if plaster == null: plaster = HomeHouse.plaster()
 	var mid := (a + b) / 2.0
 	var length := a.distance_to(b)
 	var along_x: bool = absf(b.x - a.x) > absf(b.z - a.z)
 	var size := Vector3(length, h, 0.36) if along_x else Vector3(0.36, h, length)
 	var trim := K.node(parent, mid, Vector3(0, 0 if along_x else 90, 0))
 	if not opening.has_area():
-		K.solid(parent, size, HomeHouse.plaster(), Vector3(mid.x, h / 2.0, mid.z))
+		K.solid(parent, size, plaster, Vector3(mid.x, h / 2.0, mid.z))
 	else:
 		# 洞口按墙体局部 X/Y 给出。整段墙仍共用连续的墙帽和勒脚。
 		for span: Rect2 in [Rect2(-length / 2, 0, opening.position.x + length / 2, h),
@@ -152,7 +150,7 @@ static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0, opening := Re
 				Rect2(opening.position.x, 0, opening.size.x, opening.position.y),
 				Rect2(opening.position.x, opening.end.y, opening.size.x, h - opening.end.y)]:
 			var center := span.get_center()
-			K.solid(trim, Vector3(span.size.x, span.size.y, 0.36), HomeHouse.plaster(), Vector3(center.x, center.y, 0))
+			K.solid(trim, Vector3(span.size.x, span.size.y, 0.36), plaster, Vector3(center.x, center.y, 0))
 	var plinth := minf(0.48, h * 0.28)
 	var block := Assets.pbr("rock_face_03", 2.8, Color("#a5acaa"))
 	var count := maxi(1, roundi(length / 0.94))
@@ -166,10 +164,11 @@ static func wall(parent: Node3D, a: Vector3, b: Vector3, h := 3.0, opening := Re
 
 
 ## 门楼：两扇可动的门（做破损、撞门的动画），门钉、春联、灯笼。返回各部件。
-static func gate(parent: Node3D, pos: Vector3, width := 2.6, h := 3.0) -> Dictionary:
+static func gate(parent: Node3D, pos: Vector3, width := 2.6, h := 3.0, plaster: Material = null) -> Dictionary:
+	if plaster == null: plaster = HomeHouse.plaster()
 	var n := K.node(parent, pos)
 	for sx in [-1, 1]:
-		K.solid(n, Vector3(0.6, h + 0.6, 0.6), HomeHouse.plaster(), Vector3(sx * (width / 2.0 + 0.3), (h + 0.6) / 2.0, 0))
+		K.solid(n, Vector3(0.6, h + 0.6, 0.6), plaster, Vector3(sx * (width / 2.0 + 0.3), (h + 0.6) / 2.0, 0))
 		var paper := Vector3(sx * (width / 2.0 + 0.3), h - 1.73, 0.31)
 		K.box(n, Vector3(0.22, 1.6, 0.02), K.CINNABAR, paper)
 		Signs.verse(n, 3 if sx > 0 else 2, Vector2(0.216, 1.59), paper + Vector3(0, 0, 0.011))

@@ -195,6 +195,9 @@ try {
 			})
 			if ($caches.Count -ne 1) { throw 'Expected exactly one fresh Godot Vulkan shader export.' }
 			$auditOptions.OpeningCache = $caches[0]
+			$streets = Join-Path $root 'scenes/streets'
+			Assert-LedgerPlainPath $streets
+			$auditOptions.Streets = @(Get-ChildItem -LiteralPath $streets -File | ForEach-Object { $_.Name })
 		}
 		& (Join-Path $PSScriptRoot 'assert_release_pack.ps1') -PackPath $pck -EncryptionKey $key @auditOptions
 		. (Join-Path $PSScriptRoot 'windows_integrity.ps1')
@@ -208,7 +211,11 @@ try {
 	$packText = if ($embedded) { "资源已嵌入 exe。" } else { "请保持 exe 和同名 pck 在同一文件夹。" }
 	if ($playerRelease) {
 		$packText = "请保留完整的 runtime 文件夹。启动时会离线校验引擎和资源。如果提示校验失败，请从原下载渠道重新解压完整包。"
-		$packText += "`r`n首次进城或更新显卡驱动后，渡船画面可能停留较久。等街巷出现即可操作，无需再点一次。"
+		if ($BakeOpening) {
+			$packText += "`r`n点「新开一卷」后，渡船画面表示正在进城。看到临川桥和两岸铺面就能走动，无需等远处街巷载入。"
+		} else {
+			$packText += "`r`n首次进城或更新显卡驱动后，渡船画面可能停留较久。等街巷出现即可操作，无需再点一次。"
+		}
 	}
 	# 档案落点跟 Game.res_is_readonly 走：便携包的运行时不是导出模板，res:// 是本文件夹，能写就写在这里
 	$memoryText = if ($Mode -eq "portable") {

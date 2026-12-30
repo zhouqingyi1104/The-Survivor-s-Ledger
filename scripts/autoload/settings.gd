@@ -5,6 +5,7 @@ extends Node
 const InputCfg = preload("res://scripts/core/input_cfg.gd")
 const VideoCfg = preload("res://scripts/core/video_cfg.gd")
 const ReadingLens = preload("res://scripts/ui/reading_lens.gd")
+const OpeningTextures = preload("res://scripts/world/opening_textures.gd")
 
 var reading_lens: ReadingLens
 
@@ -15,7 +16,12 @@ func _ready() -> void:
 	var video := VideoCfg.read()
 	VideoCfg.apply(video)
 	VideoCfg.apply_quality(get_viewport(), int(video.quality))
+	OpeningTextures.prepare_cover()
 	set_reading_scale(int(video.reading_scale))
+
+
+func _exit_tree() -> void:
+	OpeningTextures.release_cover()
 
 
 func set_reading_scale(percent: int) -> void:
