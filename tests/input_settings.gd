@@ -124,6 +124,12 @@ func _initialize() -> void:
 		check(VideoCfg.read().quality == VideoCfg.BALANCED, "画质脏值回到均衡")
 	for mode in [VideoCfg.ECONOMY, VideoCfg.BALANCED, VideoCfg.FINE]:
 		VideoCfg.apply_quality(root, mode)
+		check(is_equal_approx(root.mesh_lod_threshold, [3.0, 2.0, 1.0][mode]), "画质档应按远处误差调整网格细节")
+		check(VideoCfg.shadow_size(4096) == (2048 if mode == VideoCfg.ECONOMY else 4096) and VideoCfg.shadow_size(1024) == 1024,
+			"流畅档减小大阴影图，切档需恢复且不放大小阴影图")
+		var small := VideoCfg.title_size(Vector2i(1280, 720))
+		check(small == (Vector2i(1600, 900) if mode == VideoCfg.FINE else Vector2i(1280, 720)), "小窗口标题远景仅在精细档超采样")
+		check(VideoCfg.title_size(Vector2i(1920, 1080)) == Vector2i(1600, 900), "大窗口保留远景原尺寸")
 		for renderer in [&"forward_plus", &"mobile", &"gl_compatibility"]:
 			check(VideoCfg.foot_contact(renderer) == (mode == VideoCfg.FINE and renderer == &"forward_plus"), "脚下投影只在 Forward+ 精细档启用")
 	VideoCfg.apply_quality(root, VideoCfg.ECONOMY)
@@ -133,6 +139,7 @@ func _initialize() -> void:
 	var expected := VideoCfg.economy_aa(RenderingServer.get_current_rendering_method())
 	check(root.msaa_3d == Viewport.MSAA_DISABLED and root.screen_space_aa == expected and is_equal_approx(root.scaling_3d_scale, 0.8), "流畅档使用八成 3D 分辨率")
 	VideoCfg.apply_quality(root, -1)
+	check(root.mesh_lod_threshold == 2.0 and VideoCfg.shadow_size(4096) == 4096, "脏画质值恢复均衡的模型与阴影")
 	check(root.msaa_3d == Viewport.MSAA_2X and root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and root.scaling_3d_scale == 1.0, "未知档恢复均衡与原尺寸")
 	VideoCfg.apply(VideoCfg.defaults())
 

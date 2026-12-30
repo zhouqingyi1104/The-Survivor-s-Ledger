@@ -307,6 +307,9 @@ func check_quality() -> void:
 		check(button.button_group.get_pressed_button() == button, "只可选一档画质")
 		var expected: int = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 		check(get_viewport().msaa_3d == expected and backdrop.msaa_3d == expected, "场景和标题远景同时切换")
+		check(get_viewport().mesh_lod_threshold == [3.0, 2.0, 1.0][q] and backdrop.mesh_lod_threshold == get_viewport().mesh_lod_threshold,
+			"切档时标题与场景的远处细节需同步")
+		check(backdrop.size == VideoCfg.title_size(get_window().size), "切档后标题远景尺寸没有跟随窗口")
 		check(DisplayServer.window_get_size() == window_size and VideoCfg.read().reading_scale == 100, "切画质改变了窗口或阅读设置")
 
 

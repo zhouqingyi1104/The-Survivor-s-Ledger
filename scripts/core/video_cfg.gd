@@ -11,6 +11,8 @@ const SIZES := [[1280, 720], [1600, 900], [1920, 1080]]
 const ECONOMY := 0
 const BALANCED := 1
 const FINE := 2
+# 每个网格按投影到屏幕上的误差选择导入时已生成的细节级别。精细沿用原阈值。
+const LOD_PIXELS := [3.0, 2.0, 1.0]
 const QUALITY_NAMES := ["流畅", "均衡", "精细"]
 const READING_SCALES := [100, 150, 200]
 
@@ -63,6 +65,10 @@ static func apply_quality(view: Viewport, value: int) -> void:
 	quality = value if value in range(QUALITY_NAMES.size()) else BALANCED
 	apply_to_view(view)
 	if not view.is_inside_tree(): return
+	if RenderingServer.get_current_rendering_method() in [&"forward_plus", &"mobile"]:
+		var size := int(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/size"))
+		var half_depth := bool(ProjectSettings.get_setting_with_override("rendering/lights_and_shadows/directional_shadow/16_bits"))
+		RenderingServer.directional_shadow_atlas_set_size(shadow_size(size), half_depth)
 	for inset: Viewport in view.get_tree().get_nodes_in_group(&"quality_views"):
 		if inset != view: apply_to_view(inset)
 	for holder: WorldEnvironment in view.get_tree().get_nodes_in_group(&"adaptive_sky"):
@@ -80,7 +86,19 @@ static func economy_aa(renderer: StringName) -> Viewport.ScreenSpaceAA:
 	return Viewport.SCREEN_SPACE_AA_DISABLED
 
 
+static func shadow_size(original: int) -> int:
+	return mini(original, 2048) if quality == ECONOMY else original
+
+
+static func title_size(window: Vector2i) -> Vector2i:
+	# 只调整雪夜远景。按两档分配，拖拽窗口时不用反复重建渲染目标。
+	if quality != FINE and window.x <= 1280 and window.y <= 720:
+		return Vector2i(1280, 720)
+	return Vector2i(1600, 900)
+
+
 static func apply_to_view(view: Viewport) -> void:
+	view.mesh_lod_threshold = LOD_PIXELS[quality]
 	var light := quality == ECONOMY
 	view.msaa_3d = Viewport.MSAA_DISABLED if light else (Viewport.MSAA_4X if quality == FINE else Viewport.MSAA_2X)
 	view.screen_space_aa = economy_aa(RenderingServer.get_current_rendering_method()) if light else Viewport.SCREEN_SPACE_AA_DISABLED

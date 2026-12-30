@@ -14,14 +14,16 @@ const SEAL := Color("#9c453b")
 const GOLD := Color("#d8b26a")
 
 var _vig
+var _winter: SubViewport
 var opens_in_city := true
 
 
 func build() -> void:
 	# ---- 背景：3D 远景 ----
 	var vp := SubViewport.new()
-	vp.size = Vector2i(1600, 900)
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_winter = vp
+	vp.size = VideoCfg.title_size(get_window().size)
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	vp.add_to_group(&"quality_views")
 	VideoCfg.apply_to_view(vp)
 	add_child(vp)
@@ -190,6 +192,8 @@ func build() -> void:
 func _process(_delta: float) -> void:
 	if _vig == null:
 		return
+	var size := VideoCfg.title_size(get_window().size)
+	if _winter.size != size: _winter.size = size
 	var m := get_viewport().get_mouse_position()
 	var s := get_viewport().get_visible_rect().size
 	if s.x > 1.0 and s.y > 1.0:
